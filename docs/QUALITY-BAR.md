@@ -24,6 +24,24 @@ Every skill must clear this bar before it ships. CI enforces the mechanical part
 8. **In-scope framing.** Authorized-use note near the top; `authorization: required` unless it is genuinely `lab-only`.
 9. **No targeting data.** No hardcoded real victim domains, customer data, or live credentials in examples.
 
+## Depth tier (v0.2+) — what makes a skill "best-in-class"
+
+Beyond the baseline above, a deepened skill adds:
+
+1. **Payload Arsenal.** A curated, current, copy-paste set covering the real variants of the surface — per stack / DBMS / engine / framework. Inline a high-signal selection in `SKILL.md`; put the exhaustive set in a companion `arsenal.md` in the same skill folder and reference it from the Payload Arsenal section. Every payload annotated with when/why it works.
+2. **Bypass Playbook.** WAF / filter / CSP / encoding / normalization / protocol bypasses, each tied to the defense it defeats and the observable it leaves. Big sets go in a companion `bypasses.md`.
+3. **Verified, dated currency.** The `Current Techniques & Recent CVEs` table cites real, verified advisories/research (prefer 2024–present). No unverified CVE numbers — describe + cite the advisory instead. Bump `version` (e.g. 1.1.0) and `last_verified` on every refresh.
+4. **Richer decision trees.** Tell Claude what to do next from observed behaviour, including modern stacks (HTTP/2–3, serverless, cloud-native, current frameworks) and edge cases.
+
+### Companion files
+
+A skill folder may contain, alongside `SKILL.md`:
+- `arsenal.md` — the full payload set.
+- `bypasses.md` — the full bypass set.
+- `references.md` — extended sourcing/notes.
+
+`SKILL.md` stays ≤900 lines and is the loaded entry point; it must explicitly reference any companion file so Claude reads it on demand. Companion files are not size-capped but must stay accurate and sourced. The index and validator operate on `SKILL.md`; companion files ride along in the skill folder.
+
 ## What we deliberately exclude
 
 Content whose primary purpose is wrongdoing rather than authorized testing: indiscriminate/mass targeting, destructive payloads (ransomware, wipers) as drop-in tools, and telemetry/evasion material with no legitimate red-team framing. Defensive understanding of these (how they work, how to detect them) is fine; turnkey malicious tooling is not.

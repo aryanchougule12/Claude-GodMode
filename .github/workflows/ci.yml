@@ -25,3 +25,5 @@ jobs:
         run: python3 tools/validate.py
       - name: Check generated index is not stale
         run: python3 tools/build_index.py --check
+      - name: Check skill freshness (fail on expired)
+        run: python3 tools/freshness.py --ci

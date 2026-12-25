@@ -1,7 +1,7 @@
 ---
 name: godmode-sqli
 description: "SQL injection for authorized web and API testing: detect and exploit error-based, UNION, boolean/time-based blind, out-of-band (OAST), second-order, and stacked-query SQLi across MySQL/MariaDB, PostgreSQL, MSSQL, Oracle, and SQLite, plus NoSQL, ORM, GraphQL, and JSON-operator injection. Covers input-vector mapping, DBMS fingerprinting, schema/data extraction, authentication bypass, privilege escalation and RCE paths, WAF/filter bypass, and sqlmap/ghauri automation. Load when testing a parameter, header, cookie, JSON field, or API filter that may reach a database, or when triaging a suspected SQLi."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: web
 surface: "Web application / API"
@@ -263,6 +263,10 @@ Before reporting a CVE-specific vector, verify the CVE number and affected versi
 
 ---
 
+## Payload Arsenal
+
+The curated payloads above cover the common path. The **full, copy-paste arsenal** — every DBMS variant for detection, time/boolean/error/UNION extraction, auth bypass, NoSQL/ORM operator injection, stacked-query escalation, and per-DBMS data/hash targets — is in [`arsenal.md`](arsenal.md) in this skill folder. Load it when you need the exhaustive set for a specific DBMS/context.
+
 ## WAF / Filter / Defense Bypass
 
 ```sql
@@ -277,7 +281,7 @@ Before reporting a CVE-specific vector, verify the CVE number and affected versi
 -- JSON wrapping (see Team82 above) to dodge signature engines
 ```
 
-Full technique set lives in `godmode-waf-bypass`. Validate each bypass against the specific WAF behavior you observe, not a generic list.
+The **full bypass playbook** — whitespace/keyword/encoding/logical/JSON bypasses, HTTP-layer tricks, origin-IP discovery, and the matching sqlmap tamper sets, each tied to the defense it defeats — is in [`bypasses.md`](bypasses.md). Cross-surface WAF evasion lives in `godmode-waf-bypass`. Always fingerprint the WAF (`wafw00f`) and craft against observed behavior, not a generic list.
 
 ---
 

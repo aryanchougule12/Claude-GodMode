@@ -1141,7 +1141,7 @@
       "surface": "Web application / API",
       "severity": "critical",
       "difficulty": "intermediate",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "last_verified": "2026-12-25",
       "path": "skills/web/godmode-sqli/SKILL.md",
       "description": "SQL injection for authorized web and API testing: detect and exploit error-based, UNION, boolean/time-based blind, out-of-band (OAST), second-order, and stacked-query SQLi across MySQL/MariaDB, PostgreSQL, MSSQL, Oracle, and SQLite, plus NoSQL, ORM, GraphQL, and JSON-operator injection. Covers input-vector mapping, DBMS fingerprinting, schema/data extraction, authentication bypass, privilege escalation and RCE paths, WAF/filter bypass, and sqlmap/ghauri automation. Load when testing a parameter, header, cookie, JSON field, or API filter that may reach a database, or when triaging a suspected SQLi.",
