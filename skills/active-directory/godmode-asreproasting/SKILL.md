@@ -1,7 +1,7 @@
 ---
 name: godmode-asreproasting
 description: "AS-REP roasting for authorized AD engagements: find accounts with Kerberos pre-authentication disabled (DONT_REQ_PREAUTH / userAccountControl 0x400000), request AS-REP responses and extract the encrypted blob (Rubeus, GetNPUsers.py, NetExec), then crack offline with hashcat mode 18200 ($krb5asrep$). Covers credential-less roasting from a username list, targeted AS-REP roasting via GenericWrite/GenericAll (flip DONT_REQ_PREAUTH), RC4 vs AES AS-REPs, user-enumeration via Kerberos error codes, OPSEC, and honeypot awareness. Load when you have (or can build) a domain user list and want passwords without needing valid credentials first."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "On-prem Active Directory (Kerberos)"
@@ -208,8 +208,20 @@ Always **restore the original UAC state** — leaving pre-auth disabled is both 
 | ongoing | **Kerberos user enumeration** (PREAUTH_REQUIRED vs PRINCIPAL_UNKNOWN) | All DCs | Kerbrute; builds the list, pre-auth not needed |
 | ongoing | **Targeted AS-REP roasting** via write-UAC after an ACL win | Writable users | chains from `godmode-ad-acl-abuse` |
 | ongoing | **Decoy no-preauth honeypots** | Mature blue teams | roasting one = high-fidelity alert; triage first |
+| ongoing | **"Spray then roast"** — a confirmed valid username list from Kerberos user-enum feeds both AS-REP roast and low-and-slow spray | All DCs | Kerbrute does both; combine credential-less phases |
+| ongoing | **AS-REP of accounts with SPNs** — a no-preauth account that also has an SPN can be roasted via the AS exchange (`Rubeus kerberoast /nopreauth`) as well as AS-REP roasted | Rare combo | cross-reference with `godmode-kerberoasting` |
 
 AS-REP roasting is a configuration/credential-hygiene issue, not a patchable CVE.
+
+---
+
+## Command Arsenal
+
+The commands above cover the common path. The **full, copy-paste command arsenal** — credential-less and authenticated roasting (GetNPUsers/Rubeus/NetExec variants), username-list construction (RID cycling, Kerbrute userenum, LDAP pulls, OSINT patterns), per-etype hashcat/John invocations, targeted flag-flip chains (PowerView/bloodyAD/Impacket), and BloodHound Cypher to triage no-preauth accounts — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set.
+
+## Bypass Playbook / OPSEC
+
+AS-REP roasting leaves distinctive Kerberos telemetry (4768 pre-auth-type 0) and the user-enumeration phase is noisy if sloppy. The full OPSEC playbook — throttling and curating the enum list to avoid a `PRINCIPAL_UNKNOWN` flood, RC4-vs-AES AS-REP realism, honeypot/no-preauth-decoy fingerprinting, targeted-flip cleanup, and tying each phase to its detection — is in [`bypasses.md`](bypasses.md).
 
 ---
 

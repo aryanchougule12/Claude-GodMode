@@ -1,7 +1,7 @@
 ---
 name: godmode-dcsync-dcshadow
 description: "DCSync and DCShadow for authorized AD engagements: abuse directory replication (MS-DRSR DRSGetNCChanges) to extract krbtgt, Administrator, and any account's NT hash / Kerberos keys / supplemental credentials with secretsdump.py or mimikatz lsadump::dcsync, without running code on a DC. Covers the replication rights required (DS-Replication-Get-Changes / -All / -In-Filtered-Set), granting them via WriteDACL at the domain root, targeted single-account sync, DCShadow (register a rogue DC to push stealthy directory changes / SID history / primaryGroupID), and the krbtgt-to-golden-ticket handoff. Load when you have Domain Admin-equivalent or replication rights and need domain credentials."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "On-prem Active Directory (directory replication)"
@@ -197,8 +197,20 @@ mimikatz # lsadump::dcshadow /push
 | ongoing | **`secretsdump -just-dc` via DRSUAPI** — no DC code-exec, no NTDS.dit copy | All DCs | the standard quiet method vs volume-shadow NTDS copy |
 | ongoing | **AES-key golden tickets** from DCSync'd krbtgt | All domains | avoids RC4 golden-ticket detections |
 | ongoing | **DCShadow SID-history push** | DA-level | T1207; evades target-DC modification auditing |
+| 2025 | **dMSA key extraction as a replication-free secrets route** (BadSuccessor residual, CVE-2025-53779) — dump a predecessor's keys without DRSUAPI in a domain you already own | Windows Server 2025 dMSA | Akamai; complements DCSync when you want to avoid 4662 — see `godmode-delegation-abuse` |
+| ongoing | **`-use-vss` / NTDS.dit copy fallback** when DRSUAPI DCSync is blocked/monitored | DC with local admin | louder on disk but avoids the 4662 replication signal; choose by what the client monitors |
 
 DCSync/DCShadow are protocol-feature abuses, not patchable CVEs — detection + least privilege are the controls.
+
+---
+
+## Command Arsenal
+
+The commands above cover the standard path. The **full, copy-paste command arsenal** — every DCSync route (secretsdump targeted/full/PtH/Kerberos/history, mimikatz, NetExec, NTDS.dit VSS fallback), replication-rights enumeration and the WriteDACL→grant→dump→revoke chain, DCShadow staging/push with cleanup, and the krbtgt→golden-ticket handoff — is in [`arsenal.md`](arsenal.md). Load it when you have replication rights or a WriteDACL edge at the domain root.
+
+## Bypass Playbook / OPSEC
+
+DCSync from a non-DC is a high-fidelity 4662 alert — the evasion game is minimizing what you pull, choosing DRSUAPI vs VSS by what the client monitors, AES-vs-RC4 golden-ticket hygiene, honeytoken-account awareness, and precise DCShadow revert. The full playbook — the targeted-vs-full decision, DRSUAPI/VSS trade-off, replication-source realism, AES-key golden tickets, canary-account avoidance, and tying each action to its 4662/DRSUAPI/4742-5141 observable — is in [`bypasses.md`](bypasses.md).
 
 ---
 

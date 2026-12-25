@@ -1,7 +1,7 @@
 ---
 name: godmode-kerberoasting
 description: "Kerberoasting for authorized AD engagements: enumerate accounts with SPNs, request TGS-REP tickets and extract the encrypted service-ticket blob (Rubeus, GetUserSPNs.py, NetExec), then crack offline with hashcat (mode 13100 for RC4/etype 23, 19600/19700 for AES etype 17/18). Covers targeted Kerberoasting via write access to servicePrincipalName, RC4-downgrade (encryption downgrade) tradecraft, AES-only accounts, machine vs user SPNs, roasting without credentials where possible, OPSEC-aware ticket requests, and honeypot/decoy-SPN awareness. Load when the domain has service accounts with SPNs and you need to crack their passwords to escalate."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "On-prem Active Directory (Kerberos)"
@@ -210,8 +210,21 @@ Tips: combine company-themed wordlists (name, products, `Season+Year+!`) with ru
 | ongoing | **Targeted Kerberoasting** via write-SPN after any ACL win | Any writable user | `targetedKerberoast.py`; chains from `godmode-ad-acl-abuse` |
 | 2023+ | **AES-only cracking** (19600/19700) as orgs enforce AES | Hardened domains | slower; prioritize weak-pw candidates, big GPU |
 | ongoing | **Decoy SPN honeypots** | Mature blue teams | roasting a honeytoken SPN = instant high-fidelity alert — triage SPNs first |
+| 2023+ | **`/nopreauth` Kerberoasting** — roast an SPN account that *also* has `DONT_REQ_PREAUTH`, with **no domain credentials** (abuses the AS exchange like AS-REP roast but yields a TGS blob) | Rubeus `/nopreauth` | rare combo but a full credential-less roast when it exists |
+| 2024-10 | **Microsoft Kerberoasting mitigation guidance** — Entra/AD hardening: AES enforcement, gMSA adoption, flagging RC4 TGS at scale | Defenders / purple | shifts realistic engagements toward AES cracking and managed accounts |
+| ongoing | **`/aes /tgtdeleg` roasting** — enumerate AES-enabled accounts and request AES TGS to blend with normal traffic (no RC4-downgrade signal), accepting slower cracking | Rubeus | the stealth trade: quieter request, harder crack |
 
 There is no single "Kerberoasting CVE" — it is a protocol-level design issue (weak passwords + offline crack). Report it as credential hygiene, not a patch.
+
+---
+
+## Command Arsenal
+
+The commands above cover the common path. The **full, copy-paste command arsenal** — every roasting route (Rubeus flag matrix, GetUserSPNs/targetedKerberoast variants, NetExec, kerberos-ticket roasting, no-cred `/nopreauth`), per-etype hashcat/John invocations with masks and rules, BloodHound Cypher for roastable→high-value triage, and encryption-type LDAP recon — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set for a specific context.
+
+## Bypass Playbook / OPSEC
+
+Kerberoasting has no "WAF" — the evasion game is **detection avoidance**: RC4-vs-AES choice, ticket-request cadence, honeypot avoidance, and account triage. The full OPSEC playbook — the RC4/AES decision matrix against 4769 etype detections, request-rate pacing, decoy-SPN fingerprinting, Protected-Users/AES-enforced realism, and the trade-offs of each Rubeus flag — is in [`bypasses.md`](bypasses.md).
 
 ---
 

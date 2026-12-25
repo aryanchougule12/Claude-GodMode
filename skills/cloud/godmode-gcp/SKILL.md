@@ -1,7 +1,7 @@
 ---
 name: godmode-gcp
 description: "Google Cloud Platform offensive testing for authorized cloud red-team and pentest engagements: service-account enumeration and impersonation (iam.serviceAccounts.getAccessToken / signJwt / signBlob, implicit delegation), the actAs (iam.serviceAccounts.actAs) PassRole-equivalent, metadata-server abuse via SSRF (compute instance OAuth tokens, required Metadata-Flavor header, scope limits), IAM privilege-escalation paths (Rhino/Praetorian catalogue), Cloud Storage and resource misconfig, and project-to-folder-to-organization pivots. Covers token minting, custom-role abuse, and GuardDuty/SCC-aware safe PoC. Load when a GCP project, service account key, gcloud session, or GCE SSRF is in scope and you need to enumerate, escalate, impersonate, or pivot."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: cloud
 surface: "Google Cloud Platform (GCP) project / IAM"
@@ -79,6 +79,21 @@ sources:
   - title: "MITRE ATT&CK — Cloud Instance Metadata API (T1552.005)"
     url: "https://attack.mitre.org/techniques/T1552/005/"
     kind: standard
+  - title: "Tenable — ConfusedComposer: privilege escalation in GCP Cloud Composer"
+    url: "https://www.tenable.com/blog/confusedcomposer-a-privilege-escalation-vulnerability-impacting-gcp-composer"
+    date: "2025-04"
+    kind: research
+  - title: "Tenable — ConfusedFunction: privilege escalation in GCP Cloud Functions"
+    url: "https://www.tenable.com/blog/confusedfunction-a-privilege-escalation-vulnerability-impacting-gcp-cloud-functions"
+    date: "2024"
+    kind: research
+  - title: "Tenable — ImageRunner: privilege escalation in GCP Cloud Run"
+    url: "https://www.tenable.com/blog/imagerunner-a-privilege-escalation-vulnerability-impacting-gcp-cloud-run"
+    date: "2025-01"
+    kind: research
+  - title: "Cisco Talos — Duping Cloud Functions: an emerging serverless attack vector"
+    url: "https://blog.talosintelligence.com/duping-cloud-functions-an-emerging-serverless-attack-vector/"
+    kind: research
 ---
 
 # Google Cloud Platform — Offensive Testing Methodology
@@ -219,17 +234,43 @@ GCP IAM is hierarchical: roles granted at the **org** or **folder** level are in
 
 ---
 
+## Command Arsenal
+
+The commands above cover the common path. The **full, copy-paste arsenal** — identity/permission enumeration (incl. programmatic `testIamPermissions`), the complete metadata dance (token/scopes/identity/attributes), the full impersonation set (`getAccessToken`/`signJwt`/`signBlob`/`implicitDelegation`/`generateIdToken` via gcloud *and* the IAM Credentials REST API), the `actAs`+service matrix (GCE/Functions/Run/Dataproc/Composer/Cloud Build/Deployment Manager) with the named **ConfusedFunction/ConfusedComposer/ImageRunner/Eventarc** service-to-service paths, IAM/custom-role abuse, storage/secret looting, org pivots, persistence, and Workload Identity Federation — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set.
+
+Permission-selection guide:
+- **Can I impersonate?** Check `getAccessToken` → else `signJwt` → `signBlob` → `implicitDelegation`. Don't stop at the first denial.
+- **Can I `actAs`?** Only useful paired with a create/deploy perm on a compute service — check both.
+- **Where's the token weak?** Read `.../default/scopes`; `cloud-platform` means no cap.
+
+## Bypass Playbook
+
+Reaching the metadata server past the `Metadata-Flavor: Google` + XFF-reject requirement (header-forwarding gadgets, `v1beta1` legacy endpoint, alternate IP encodings), the scope-cap reality (`signJwt` sidesteps instance scopes), and Cloud-Audit-Log / SCC / **VPC Service Controls** / org-policy-aware operation are in [`bypasses.md`](bypasses.md).
+
+Key operational facts while enumerating:
+```text
+Data Access audit logs are OFF by default (except BigQuery) -> list/get/testIamPermissions recon is often UNLOGGED.
+Admin Activity logs are ALWAYS ON -> every write (SetIamPolicy, keys create, GenerateAccessToken) is visible.
+VPC Service Controls can deny a valid token used from OUTSIDE the perimeter -> operate on the compromised workload.
+```
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
-| ongoing | **SA impersonation chains** (`getAccessToken`/`signJwt`/`signBlob`/implicit delegation) | Over-granted token-creator roles | Mint tokens without a key; climb SA→SA (Rhino; Praetorian) |
-| ongoing | **`actAs` + resource create** (GCE/Functions/Run/Dataproc/Cloud Build) | `actAs` plus a deploy permission | Inherit a privileged SA via a resource you run (Rhino) |
-| ongoing | **Metadata token theft via SSRF** (`Metadata-Flavor` + scopes cap) | GCE workloads | Token power = SA roles ∩ instance scopes; historical UNC2903 abuse (Mandiant) |
-| ongoing | **Org/folder-inherited bindings** | Hierarchical IAM | Org-level SA bindings = organization takeover; prioritize them (HackTricks Cloud) |
-| ongoing | **Over-broad custom roles** editable by low-priv principals | `iam.roles.update` | Add `setIamPolicy` to a widely-assigned role (Rhino) |
+| 2026 | **Eventarc PE → Service Agent via Pipelines** (Tenable TRA-2026-15) | Eventarc Advanced / Pipelines | Service-to-service escalation to a service agent; verify the advisory before relying on specifics (Tenable) |
+| 2025-04 | **ConfusedComposer** — Composer PyPI install reached a privileged SA via **Cloud Build's metadata** | Cloud Composer | Variant of ConfusedFunction; Google fixed it **Apr 13 2025** by dropping the Cloud Build SA for PyPI installs (Tenable TRA-2025-03) |
+| 2025-01 | **ImageRunner** — point a Cloud Run service at an image its SA could pull, inheriting the SA | Cloud Run | Google now requires the **creating principal** to hold image-pull permission (rolled out **Jan 28 2025**) (Tenable) |
+| 2024 | **ConfusedFunction** — deploying a Cloud Function spins up a Cloud Build instance with the **default Cloud Build SA**; abuse its broad perms | Cloud Functions | The emerging serverless-privesc class (Tenable TRA-2024-20; Talos) |
+| ongoing | **SA impersonation chains** (`getAccessToken`/`signJwt`/`signBlob`/implicit delegation) | Over-granted token-creator roles | Mint tokens without a key; climb SA→SA; `signJwt` works when `getAccessToken` is denied (Rhino; Praetorian) |
+| ongoing | **`actAs` + resource create** (GCE/Functions/Run/Dataproc/Composer/Cloud Build/Deployment Manager) | `actAs` plus a deploy permission | Inherit a privileged SA via a resource you run; `deploymentmanager.deployments.create` runs as the Google-APIs SA (Rhino) |
+| ongoing | **Metadata token theft via SSRF** (`Metadata-Flavor` + scopes cap) | GCE workloads | Token power = SA roles ∩ instance scopes; `cloud-platform` scope removes the cap; historical UNC2903 abuse (Mandiant) |
+| ongoing | **Workload Identity Federation loose attribute mapping** (GitHub/AWS/k8s → GCP SA) | WIF pools | GCP equivalent of a missing OIDC `sub`; keyless cross-cloud impersonation (see `godmode-cloud-privesc`) |
+| ongoing | **Org/folder-inherited bindings** / **over-broad custom roles** (`iam.roles.update`) | Hierarchical IAM | Org-level SA bindings = org takeover; add `setIamPolicy` to a widely-assigned role (Rhino; HackTricks Cloud) |
 
-Verify any CVE against the vendor advisory; GCP findings here are IAM-misconfiguration-driven, not CVE-driven.
+Verify any CVE against the vendor advisory; the named Confused*/ImageRunner issues were fixed on the dates shown — most other GCP findings are IAM-misconfiguration-driven, not CVE-driven.
 
 ---
 
@@ -245,19 +286,22 @@ Verify any CVE against the vendor advisory; GCP findings here are IAM-misconfigu
 
 ## Detection / Defender View
 
-- **Cloud Audit Logs:** `GenerateAccessToken` / `SignJwt` / `SignBlob` (impersonation); `CreateServiceAccountKey` (new SA keys — rare in healthy ops); `SetIamPolicy` additions; `roles.update` on custom roles; `compute.instances.insert` with an attached SA + startup script.
-- **SCC findings:** suspicious token generation, implicit delegation to a more-privileged account, anomalous IAM grants, public bucket exposure.
+- **Cloud Audit Logs:** `GenerateAccessToken` / `SignJwt` / `SignBlob` (impersonation); `CreateServiceAccountKey` (new SA keys — rare in healthy ops); `SetIamPolicy` additions; `roles.update`/`roles.create` on custom roles; `compute.instances.insert` with an attached SA + startup script; `functions`/`run`/`composer`/`dataproc`/`deploymentmanager` deploys with an attached SA. **Admin Activity is always on (writes are logged); Data Access is OFF by default — read-only recon is often unlogged.**
+- **Service-to-service privesc tells:** Cloud Build jobs created by a Function/Composer deploy running as the default Cloud Build SA (ConfusedFunction/ConfusedComposer); Cloud Run create/update by a principal lacking image-pull rights (ImageRunner, pre-fix).
+- **SCC / Event Threat Detection:** suspicious token generation, implicit delegation to a more-privileged account, anomalous IAM grants, added/leaked SA keys, public bucket exposure; VPC-SC perimeter violations.
 - **Metadata theft tell:** an instance's SA token used from an IP/resource that isn't the instance.
-- **Hunt:** new SA keys without change tickets; impersonation by principals that don't normally impersonate; org/folder IAM changes; `allUsers`/`allAuthenticatedUsers` bindings; custom-role permission additions.
+- **Hunt:** new SA keys without change tickets; impersonation by principals that don't normally impersonate; org/folder IAM changes; `allUsers`/`allAuthenticatedUsers` bindings; custom-role permission additions; WIF token exchanges with unexpected external subjects.
 
 ## Remediation
 
 - **Least privilege on SAs:** avoid `roles/owner`/`editor`; grant granular roles; never attach broadly-scoped SAs to internet-facing compute.
 - **Lock down impersonation:** restrict `serviceAccountTokenCreator`/`serviceAccountUser`/`actAs`; audit who can impersonate whom.
 - **Disable/limit SA keys:** prefer short-lived impersonation tokens and Workload Identity Federation over downloaded keys; use org policy `disableServiceAccountKeyCreation`.
-- **Metadata/SSRF:** set restrictive instance OAuth scopes (don't default to `cloud-platform`), fix SSRF, and use Workload Identity on GKE instead of node SAs.
-- **Custom roles:** review for over-broad permissions; restrict `iam.roles.update`.
-- **Hierarchy hygiene:** minimize org/folder-level grants; use org policies and VPC-SC; enable Data Access logs + SCC Premium.
+- **Metadata/SSRF:** set restrictive instance OAuth scopes (don't default to `cloud-platform`), fix SSRF, disable legacy `v1beta1` metadata, and use Workload Identity on GKE instead of node SAs.
+- **Service-to-service:** patch is upstream for ConfusedFunction/ConfusedComposer/ImageRunner — keep Cloud Build/Composer/Run current; grant the *deploying* principal only the minimal roles and never a broad default Cloud Build SA; scope `actAs` tightly.
+- **Workload Identity Federation:** require exact attribute conditions (subject/repo/aud); no loose `attribute.*` mappings — the GCP analogue of a missing OIDC `sub`.
+- **Custom roles:** review for over-broad permissions; restrict `iam.roles.update`/`create`.
+- **Hierarchy hygiene:** minimize org/folder-level grants; use org policies (`disableServiceAccountKeyCreation`, domain-restricted sharing) and VPC-SC; enable Data Access logs + SCC Premium / Event Threat Detection.
 
 ## Engagement Cheatsheet
 
@@ -289,4 +333,7 @@ curl -s -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMeta
 - Rhino Security Labs — GCP privilege escalation — https://rhinosecuritylabs.com/gcp/privilege-escalation-google-cloud-platform-part-1 and https://rhinosecuritylabs.com/gcp/iam-privilege-escalation-gcp/
 - Praetorian — GCP SA-based privesc paths — https://www.praetorian.com/blog/google-cloud-platform-gcp-service-account-based-privilege-escalation-paths/
 - Google Cloud — Service account impersonation — https://cloud.google.com/iam/docs/service-account-impersonation
+- Tenable — ConfusedComposer — https://www.tenable.com/blog/confusedcomposer-a-privilege-escalation-vulnerability-impacting-gcp-composer ; ConfusedFunction — https://www.tenable.com/blog/confusedfunction-a-privilege-escalation-vulnerability-impacting-gcp-cloud-functions ; ImageRunner — https://www.tenable.com/blog/imagerunner-a-privilege-escalation-vulnerability-impacting-gcp-cloud-run
+- Cisco Talos — Duping Cloud Functions (serverless attack vector) — https://blog.talosintelligence.com/duping-cloud-functions-an-emerging-serverless-attack-vector/
 - HackTricks Cloud — GCP — https://cloud.hacktricks.xyz/pentesting-cloud/gcp-security ; Mandiant UNC2903 — https://cloud.google.com/blog/topics/threat-intelligence/cloud-metadata-abuse-unc2903
+- Companion files in this skill: [`arsenal.md`](arsenal.md) (full command/impersonation set), [`bypasses.md`](bypasses.md) (metadata reach + audit-log/SCC/VPC-SC evasion).

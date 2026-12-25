@@ -1,7 +1,7 @@
 ---
 name: godmode-adcs-abuse
 description: "Active Directory Certificate Services (AD CS) abuse for authorized engagements: enumerate vulnerable CAs and templates with Certipy and Certify, then exploit the full ESC catalog (ESC1-ESC16) — enrollee-supplied SAN (ESC1), Any-Purpose/Enrollment-Agent EKU (ESC2/ESC3), template/PKI-object/CA-ACL abuse (ESC4/ESC5/ESC7), EDITF_ATTRIBUTESUBJECTALTNAME2 (ESC6), NTLM relay to web enrollment and ICPR RPC (ESC8/ESC11), weak/no security-extension and Schannel mapping (ESC9/ESC10), issuance-policy-to-group (ESC13), weak explicit mapping (ESC14), EKUwu application-policy injection CVE-2024-49019 (ESC15), and CA-wide security-extension disable (ESC16). Covers certificate theft/persistence, PKINIT, golden certificates, and 2025 enforcement. Load when AD CS is in scope or certipy find shows a vulnerable template."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "AD Certificate Services (PKI)"
@@ -280,8 +280,21 @@ Golden certificates are domain-takeover persistence — see `godmode-ad-persiste
 | 2025-02/09 | **StrongCertificateBindingEnforcement = 2** default (new domains Feb; existing Sept) | Patched DCs | blocks ESC9/16 Scenario A; use ESC6+SID SAN (Scenario B) |
 | 2022 | **Certifried (CVE-2022-26923)** — machine-account cert → DC impersonation | Pre-KB5014754 | origin of the SID security extension |
 | 2025-06 | **Kerberos/NTLM relay (CVE-2025-33073)** broadens ESC8/ESC11 coercion reach | Unsigned SMB targets | pair with coercion in `godmode-delegation-abuse` |
+| 2025-08 | **Certify 2.0** (SpecterOps) — rewritten C# enumeration now parses the CA config needed to flag newer ESCs (ESC11/ESC16) that Certify 1.0 missed | Windows operators | parity with Certipy's ESC coverage |
+| 2025 | **Certipy v5.x** — supports detection/exploitation across ESC1–ESC17; `auth -ldap-shell` acts over LDAP without a TGT | Current tooling | confirm `certipy <cmd> -h` for your build's flags |
+| 2025-09 | **Strong-mapping opt-out ends** — after the Sept 2025 update Microsoft no longer honors the `StrongCertificateBindingEnforcement` registry opt-out on patched DCs | Patched DCs | ESC9/10/16 Scenario A (UPN) dead; use ESC6 + SID SAN (Scenario B) |
 
-Verify every CVE and affected version against the vendor advisory before reporting.
+Verify every CVE and affected version against the vendor advisory before reporting. CVE-2024-49019 (ESC15) and CVE-2022-26923 (Certifried) are confirmed advisories; ESC13/14/16 are SpecterOps/Certipy-catalogued misconfigurations, not CVEs.
+
+---
+
+## Command Arsenal
+
+The core-technique commands above cover ESC1/3/4/6/7/8/9/15/16. The **full, copy-paste command arsenal** — every ESC (ESC1–ESC16) with its exact `certipy find`/`req`/`auth`/`ca`/`template`/`relay`/`account`/`forge`/`shadow` invocation, the Certify (Windows) equivalents, coercion pairings for ESC8/11, certificate-theft and golden-cert persistence, and the `certipy find` output fields that flag each ESC — is in [`arsenal.md`](arsenal.md). Load it when a specific ESC is in play.
+
+## Bypass Playbook / OPSEC
+
+The AD CS evasion game is **strong-mapping enforcement awareness** (which ESC still works standalone), EPA/channel-binding checks before relaying, SID-correctness, and cert/relay cleanup. The full playbook — the enforcement-level → viable-ESC decision matrix, ESC6+SID-SAN under binding=2, EPA/HTTPS relay prerequisites, enrolled-cert persistence hygiene, honeytoken-template awareness, and tying each ESC to its 4886/4887/4768-PKINIT/Kdcsvc-39/41 observable — is in [`bypasses.md`](bypasses.md).
 
 ---
 

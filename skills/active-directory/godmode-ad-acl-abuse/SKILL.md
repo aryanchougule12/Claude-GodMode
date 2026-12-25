@@ -1,7 +1,7 @@
 ---
 name: godmode-ad-acl-abuse
 description: "Active Directory DACL/ACE abuse for authorized engagements: turn dangerous object permissions into account takeover. Covers GenericAll, GenericWrite, WriteDACL, WriteOwner, Owns, AddMember/WriteSPN, ForceChangePassword, AllExtendedRights, and Shadow Credentials (writing msDS-KeyCredentialLink with Whisker/pyWhisker/Certipy shadow). Includes BloodHound edge-to-exploit mapping, abuse via PowerView/PowerSploit, Impacket (dacledit, owneredit, addcomputer, rbcd), bloodyAD, net rpc, targeted Kerberoast/AS-REP chains, GPO and OU ACL abuse, and cleanup/OPSEC. Load when BloodHound shows an outbound control edge from an account you own to a user, group, computer, GPO, or OU."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "On-prem Active Directory (DACLs)"
@@ -248,8 +248,21 @@ OU `GenericAll`/`WriteDACL` → you can set a DACL on the OU that *inherits* to 
 | ongoing | **Targeted Kerberoast/AS-REP** from any user-write edge | Writable user objects | recovers real password offline |
 | ongoing | **dacledit/owneredit/bloodyAD** cross-platform DACL rewriting from Linux | Any object you can WriteDACL/WriteOwner | no Windows host needed |
 | 2022+ | **RBCD from GenericWrite on a computer** (write `msDS-AllowedToActOnBehalfOfOtherIdentity`) | Computer objects | → `godmode-delegation-abuse` |
+| 2025-05 | **BadSuccessor (CVE-2025-53779)** — `CreateChild`/write over an OU to spawn a **dMSA** linked to a target (`msDS-ManagedAccountPrecededByLink`), inheriting its keys; a write primitive over an OU/dMSA becomes account takeover | Windows Server 2025 dMSA (patched Aug 2025, residual scenarios) | Akamai (Yuval Gordon); verify patch state — `godmode-delegation-abuse` covers the dMSA chain |
+| ongoing | **`certipy shadow auto`** one-command Shadow Credentials (add key → PKINIT → NT hash → remove) | Domains with PKINIT/AD CS | fastest stealth user takeover from a write edge |
+| ongoing | **GPO abuse from writable GPO/OU** (`pyGPOAbuse`/SharpGPOAbuse) — one-to-many host takeover | Editable GPOs linked to many hosts | high blast radius; scope tightly and clean up |
 
-Shadow Credentials is a design-level abuse of Key Trust mapping, not a single CVE — it works wherever the prerequisites exist.
+Shadow Credentials is a design-level abuse of Key Trust mapping, not a single CVE — it works wherever the prerequisites exist. BadSuccessor is a genuine CVE (CVE-2025-53779); verify the target's patch level before relying on the pre-patch behavior.
+
+---
+
+## Command Arsenal
+
+The commands above cover the common edges. The **full, copy-paste command arsenal** — every BloodHound control edge mapped to exact Windows (PowerView/Whisker/Rubeus/SharpGPOAbuse) and Linux (Impacket dacledit/owneredit/addcomputer/rbcd, bloodyAD, pyWhisker, Certipy, net rpc, pyGPOAbuse) tooling, plus read-before-write capture for clean restore, GUID references for extended rights, and per-object (user/group/computer/GPO/OU) recipes — is in [`arsenal.md`](arsenal.md). Load it when you have a specific edge to abuse.
+
+## Bypass Playbook / OPSEC
+
+DACL abuse *changes the directory* — the OPSEC game is choosing the least-detectable primitive and restoring exactly. The full playbook — the Shadow-Creds-vs-roast-vs-reset stealth ranking, read-before-write / restore discipline, inheritance-blast-radius control, honeytoken-object awareness, PKINIT prerequisite checks, and tying each abuse to its 5136/4662/4728/4724/4738 observable — is in [`bypasses.md`](bypasses.md).
 
 ---
 

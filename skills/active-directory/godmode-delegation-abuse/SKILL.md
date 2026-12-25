@@ -1,7 +1,7 @@
 ---
 name: godmode-delegation-abuse
 description: "Kerberos delegation abuse for authorized AD engagements: exploit unconstrained delegation (TGT capture + coercion), constrained delegation (S4U2self/S4U2proxy, protocol transition, alternate-service-name trick), and resource-based constrained delegation (RBCD via writable msDS-AllowedToActOnBehalfOfOtherIdentity + machine-account creation). Covers authentication coercion (PetitPotam/MS-EFSRPC, PrinterBug/MS-RPRN, DFSCoerce, ShadowCoerce, Coercer), NTLM/Kerberos relay chains (ntlmrelayx, krbrelayx), CVE-2025-33073 Kerberos reflection, and Rubeus/impacket getST workflows. Load when BloodHound shows delegation flags, you can write RBCD attributes, or you can coerce a DC/host to authenticate."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "On-prem Active Directory (Kerberos delegation)"
@@ -72,6 +72,14 @@ sources:
   - title: "Microsoft advisory — PetitPotam / CVE-2021-36942"
     url: "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2021-36942"
     kind: advisory
+  - title: "Akamai — BadSuccessor: Abusing dMSA to Escalate Privileges (CVE-2025-53779)"
+    url: "https://www.akamai.com/blog/security-research/abusing-dmsa-for-privilege-escalation-in-active-directory"
+    date: "2025-05"
+    kind: research
+  - title: "Akamai — BadSuccessor is Dead: Analyzing the BadSuccessor Patch"
+    url: "https://www.akamai.com/blog/security-research/badsuccessor-is-dead-analyzing-badsuccessor-patch"
+    date: "2025-08"
+    kind: research
   - title: "HackTricks — Constrained / Unconstrained / RBCD delegation"
     url: "https://book.hacktricks.xyz/windows-hardening/active-directory-methodology/constrained-delegation"
     kind: research
@@ -214,6 +222,23 @@ No creds to make a machine account? Use **Shadow Credentials** on a computer you
 
 ---
 
+## dMSA / BadSuccessor (CVE-2025-53779, Windows Server 2025)
+
+Windows Server 2025 introduced **delegated Managed Service Accounts (dMSA)**, which can "supersede" a predecessor account and inherit its privileges/keys via `msDS-ManagedAccountPrecededByLink`. **BadSuccessor** (Akamai, May 2025) abused this: with **`CreateChild` or write over an OU** (not Domain Admin), an attacker creates a dMSA, links it to any target — including a DC or Domain Admin — and the KDC hands the dMSA a key package containing the predecessor's keys, yielding immediate takeover. Akamai found ~91% of surveyed environments had non-admins able to run it in the default config.
+
+```bash
+# Pre-patch / residual: create a dMSA in a writable OU and link it to a privileged predecessor.
+# Verify the DC's patch state (CVE-2025-53779, patched Aug 2025) before relying on this.
+bloodyAD -u attacker -p pass -d domain.local --host DC_IP add dmsa 'EVILDMSA' 'OU=Workstations,DC=domain,DC=local'
+# Link to the target (msDS-ManagedAccountPrecededByLink) + set the supersession state, then
+# authenticate as the dMSA and request its key package (KERB-DMSA-KEY-PACKAGE) to get the
+# predecessor's keys. Tooling: SharpSuccessor / bloodyAD / native Set-ADServiceAccount.
+```
+
+**Patch state matters:** the Aug 2025 update (CVE-2025-53779) closes the full-takeover path, but Akamai notes residual scenarios (credential acquisition when you already control both principals). Chains from an OU-write ACL edge (`godmode-ad-acl-abuse`). Clean up any created dMSA.
+
+---
+
 ## Relay Chains (coercion → LDAP/ADCS)
 
 Coercion + relay bypasses the need to crack anything:
@@ -246,8 +271,20 @@ Once you have a service account's key (from constrained delegation, roasting, or
 | ongoing | **RBCD via writable computer object** (GenericWrite + MAQ>0) | Any writable computer | the most common modern delegation win |
 | ongoing | **Alternate-service-name S4U swap** (`/altservice`) | Constrained delegation | one SPN → cifs/host/ldap/mssql on the host |
 | ongoing | **DFSCoerce / ShadowCoerce / Coercer** as spooler/EFSRPC get patched | Various RPC interfaces | cycle methods when one is blocked |
+| 2025-05 | **BadSuccessor (CVE-2025-53779)** — dMSA supersession from an OU-write edge → inherit a privileged account's keys | Windows Server 2025 dMSA | Akamai; patched Aug 2025, residual scenarios — verify patch state |
+| 2025-06 | **CVE-2025-33073 patch is incomplete** — Synacktiv bypassed the June fix via RPC/DCOM and HTTP(WebClient) coercion paths | Hosts without SMB signing | enforce SMB signing, not the patch alone |
 
-Verify CVEs and patch state against vendor advisories before reporting.
+Verify CVEs and patch state against vendor advisories before reporting. CVE-2021-36942 (PetitPotam), CVE-2025-33073 (reflection), and CVE-2025-53779 (BadSuccessor/dMSA) are confirmed advisories.
+
+---
+
+## Command Arsenal
+
+The commands above cover the common chains. The **full, copy-paste command arsenal** — every delegation route end-to-end (unconstrained TGT capture with Rubeus monitor/krbrelayx, constrained S4U with altservice swaps, RBCD create→write→S4U→cleanup), the complete coercion matrix (PetitPotam/PrinterBug/DFSCoerce/ShadowCoerce/Coercer/MS-FSRVP), relay chains to LDAP/ADCS, the dMSA/BadSuccessor flow, and enumeration one-liners — is in [`arsenal.md`](arsenal.md). Load it when a specific delegation primitive or coercion is in play.
+
+## Bypass Playbook / OPSEC
+
+The delegation evasion game is **coercion-method cycling** (each patched individually), signing/EPA prerequisite checks before any relay, MAQ-zero workarounds, honeypot-delegation awareness, and exact cleanup of created machine accounts and RBCD attributes. The full playbook — the coercion-method fallback order, LDAP/SMB-signing and EPA gating, Shadow-Creds alternative when MAQ=0, "sensitive/cannot be delegated" target avoidance, alternate-service-swap tricks, and tying each step to its 4769-S4U/4741/5136 observable — is in [`bypasses.md`](bypasses.md).
 
 ---
 

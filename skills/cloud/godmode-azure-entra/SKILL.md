@@ -1,7 +1,7 @@
 ---
 name: godmode-azure-entra
 description: "Azure and Entra ID (Azure AD) offensive testing for authorized cloud red-team engagements: tenant and directory recon (AADInternals, ROADtools/roadrecon), device-code and OAuth consent phishing to capture tokens and Primary Refresh Tokens, rogue device registration, managed-identity and service-principal abuse, Azure RBAC and directory-role privilege escalation, Microsoft Graph API abuse, and hybrid identity attacks (Entra Connect, Pass-Through Authentication, Seamless SSO). Covers token theft/replay, Conditional Access realities, and sign-in log detection. Load when a tenant, M365, Azure subscription, or Entra ID is in scope, or you hold a token/credential/managed identity and need to recon, phish, escalate, or pivot."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: cloud
 surface: "Microsoft Entra ID (Azure AD) / Azure"
@@ -53,6 +53,9 @@ tools:
   - microburst
   - graphrunner
   - teamfiltration
+  - tokentactics
+  - tokensmith
+  - entratokenaid
 prerequisites:
   - godmode-rules-of-engagement
 related:
@@ -85,6 +88,29 @@ sources:
   - title: "MITRE ATT&CK — Steal Application Access Token (T1528)"
     url: "https://attack.mitre.org/techniques/T1528/"
     kind: standard
+  - title: "Cloud Security Alliance — OAuth device code phishing surge (37x)"
+    url: "https://labs.cloudsecurityalliance.org/research/csa-research-note-oauth-device-code-phishing-surge-20260405/"
+    date: "2026-04"
+    kind: research
+  - title: "BleepingComputer — Device code phishing plants rogue devices in 305 Entra tenants"
+    url: "https://www.bleepingcomputer.com/news/security/device-code-phishing-campaign-plants-rogue-devices-in-305-entra-tenants/"
+    date: "2026-12"
+    kind: research
+  - title: "TrustedSec — Weaponization of token theft: a red team perspective"
+    url: "https://trustedsec.com/blog/weaponization-of-token-theft-a-red-team-perspective"
+    kind: research
+  - title: "NetSPI — Bypassing Entra Conditional Access via Nested App Authentication"
+    url: "https://www.netspi.com/blog/technical-blog/cloud-penetration-testing/"
+    kind: research
+  - title: "f-bader/TokenTactics v2 — FOCI refresh-token abuse"
+    url: "https://github.com/f-bader/TokenTacticsV2"
+    kind: tool
+  - title: "dafthack/GraphRunner — post-compromise Microsoft Graph toolkit"
+    url: "https://github.com/dafthack/GraphRunner"
+    kind: tool
+  - title: "Elastic Security — Entra ID device-bound PRT replay detection"
+    url: "https://www.elastic.co/security-labs/entra-id-oauth-phishing-detection"
+    kind: research
 ---
 
 # Azure & Entra ID — Offensive Testing Methodology
@@ -229,17 +255,44 @@ These are the bidirectional bridges: cloud compromise can reach on-prem and vice
 
 ---
 
+## Command Arsenal
+
+The commands above cover the common path. The **full, copy-paste arsenal** — the well-known first-party/**FOCI** client IDs, outsider recon (AADInternals/OIDC metadata), every token-acquisition path (device-code via AADInternals/roadtx/TokenTactics/TokenSmith/EntraTokenAid, consent via GraphRunner, spray via TeamFiltration), rogue device + PRT (`roadtx device/prt`), authenticated recon (roadrecon, az CLI, Graph SDK), the directory-role / app-SP / Azure-RBAC / managed-identity privesc set, the managed-identity IMDS dance (VM vs App Service endpoints), Graph API abuse, and the hybrid (Entra Connect / PTA / Seamless SSO / Golden SAML) kit — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set.
+
+Token-tooling selection guide:
+- **FOCI refresh-token exchange** (one RT → many first-party tokens): TokenTactics v2 — the Microsoft Authentication Broker client (`29d9ed98-...`) is the Storm-2372 favourite because its RT enables device registration → PRT.
+- **Device-code flow, scriptable:** roadtx / AADInternals; **TokenSmith** (Go) adds an Intune-CA-bypass option and feeds GraphRunner/roadrecon.
+- **Graph post-compromise (search/exfil/consent-app):** GraphRunner.
+- **Offline directory map:** roadrecon gather + gui.
+
+## Bypass Playbook
+
+Conditional Access bypass surfaces (device-code where CA only gates interactive web; MFA-satisfied **FOCI RT**/PRT replay; client-ID swap to a weaker-CA app; rogue compliant-device; legacy/ROPC; trusted-location/platform; **Nested App Authentication**, NetSPI) and sign-in/audit-log-aware operation (including token-protection/CAE realities and Identity Protection scoring) are in [`bypasses.md`](bypasses.md).
+
+Highest-signal detection fields to keep in mind while operating:
+```text
+SigninLogs:  authenticationProtocol = deviceCode ; originalTransferMethod = deviceCodeFlow
+AuditLogs:   "Register device" (ROADtools default OS build 10.0.19041.928) ;
+             "Consent to application" ; "Update application – Certificates and secrets" ; "Add member to role"
+```
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
-| 2026-12 | **Device-code phishing → ROADtools rogue device registration** at scale (305 tenants) | Entra tenants without CA on device-code/registration | Rogue devices default to build `10.0.19041.928` (hunting signal) (Huntress; Unit 42) |
-| 2025 | **PRT / token theft bypassing phishing-resistant assumptions** | Hybrid & cloud identities | State-affiliated tooling matched ROADtools token management (Microsoft; Volexity-reported UTA0355) |
+| 2026-05 | **EvilTokens device-code phishing-as-a-service** (Telegram, Feb 2026) → ~37x surge in device-code phishing pages | Any tenant without CA on device-code flow | Commoditized; AI-assisted lures ("GhostCode") (CSA / Push Security / Coralogix) |
+| 2026-12 | **Device-code phishing → ROADtools rogue device registration** at scale (400+ devices, 305 tenants) | Tenants without CA on device-code/registration | Rogue devices default to build `10.0.19041.928`; PRT survives password reset → remove devices first (Huntress; BleepingComputer) |
+| 2025-02+ | **Storm-2372 — Microsoft Authentication Broker client-ID abuse** (`29d9ed98-...`) | Cloud + hybrid identities | RT from the broker client registers an attacker device and mints a PRT (Microsoft; Volexity UTA0355) |
+| ongoing | **FOCI family-refresh-token exchange** — one MFA-satisfied RT → tokens for other first-party clients (Graph, ARM, …) | Any tenant | TokenTactics v2; ~16/600 first-party clients are FOCI (Troopers22; SciTePress) |
+| 2026 | **TokenSmith** (Go) token generator with an **Intune Conditional-Access bypass** option; feeds GraphRunner/roadrecon | CA relying on device compliance | Lowers the bar for CA-aware token theft (Jumpsec; PT Security) |
+| ongoing | **Nested App Authentication CA bypass** | App-to-app / brokered auth | CA policies bypassable via NAA brokered token flows (NetSPI) |
 | ongoing | **Illicit consent grants** for durable, MFA-surviving Graph access | Tenants allowing user consent | Restrict to verified publishers / admin approval (GraphRunner) |
-| ongoing | **Managed identity abuse via IMDS** inside Azure resources | VMs/Functions with over-privileged MI | Mint ARM tokens → subscription escalation (HackTricks Cloud) |
-| ongoing | **PTASpy / Seamless SSO Silver Ticket** hybrid pivots | Entra Connect PTA / Seamless SSO | On-prem ↔ cloud credential capture/impersonation (AADInternals) |
+| ongoing | **Managed identity abuse via IMDS** inside Azure resources | VMs/Functions with over-privileged MI | Mint ARM/Key Vault/Graph tokens → subscription escalation; App Service uses `IDENTITY_HEADER`/`IDENTITY_ENDPOINT` not 169.254.169.254 (HackTricks Cloud) |
+| ongoing | **PTASpy / Seamless SSO Silver Ticket / Golden SAML** hybrid pivots | Entra Connect PTA / Seamless SSO / ADFS | On-prem ↔ cloud credential capture/impersonation (AADInternals) |
 
-Verify any CVE against Microsoft's advisory; most Entra findings are configuration/identity-flow abuses, not CVEs.
+Verify any CVE against Microsoft's advisory; most Entra findings are configuration/identity-flow abuses, not CVEs. Defenders increasingly ship token-protection/CAE and device-bound-PRT-replay detection (Elastic) — don't assume stolen tokens are durable.
 
 ---
 
@@ -255,8 +308,9 @@ Verify any CVE against Microsoft's advisory; most Entra findings are configurati
 
 ## Detection / Defender View
 
-- **Sign-in logs:** device-code authentications (authentication method = device code), especially from odd IPs; new-device registrations; impossible travel; legacy-auth or unusual client IDs.
-- **Rogue device signal:** device OS build `10.0.19041.928` (ROADtools default), bursts of registrations, devices registered right after a device-code sign-in.
+- **Sign-in logs (`SigninLogs`):** device-code authentications — field `authenticationProtocol = deviceCode` and `originalTransferMethod = deviceCodeFlow` — especially from odd IPs; impossible travel; legacy-auth or unusual/first-party client IDs (watch the Auth Broker `29d9ed98-...`); non-interactive sign-ins with replayed tokens.
+- **Rogue device signal:** device OS build `10.0.19041.928` (ROADtools default), bursts of registrations, devices registered right after a device-code sign-in; `AuditLogs` "Register device"/"Add device".
+- **Device-bound PRT replay:** first-party-app PRT redeemed from an unusual IP (Elastic detection) — a signal that token-protection/CAE should catch.
 - **Consent:** new enterprise-app / service-principal consents, especially multi-tenant apps requesting broad Graph scopes; audit log `Consent to application`.
 - **Privilege changes:** `Add member to role`, `Add app role assignment`, `Update application – Certificates and secrets`, new owners on privileged apps/SPs.
 - **Managed identity:** ARM activity from a resource's MI that deviates from its workload norm.
@@ -271,7 +325,9 @@ Verify any CVE against Microsoft's advisory; most Entra findings are configurati
 - **Least privilege + PIM:** just-in-time privileged roles; minimize standing Global Admins; separate admin accounts; cloud-only admins.
 - **Managed identities:** scope to least privilege; avoid Contributor/Owner on workloads; use user-assigned MIs with tight RBAC.
 - **Hybrid:** treat Entra Connect as Tier-0; harden/monitor PTA agents and Seamless SSO; rotate `AZUREADSSOACC$` key.
-- **Token hygiene:** short token lifetimes, Continuous Access Evaluation, revoke sessions on risk.
+- **Token hygiene:** short token lifetimes, Continuous Access Evaluation (CAE), and **token protection / device-bound tokens** to defeat RT/PRT replay; revoke sessions on risk.
+- **FOCI awareness:** a single MFA-satisfied refresh token redeems tokens for many first-party clients — treat any RT theft as full-scope; prefer phishing-resistant MFA + token protection over trusting MFA-once.
+- **Incident order matters:** a PRT **survives a password reset** — on compromise, *remove rogue devices first*, then call `revokeSignInSessions` (or admin session-revocation), then reset credentials. Resetting first leaves the attacker's PRT valid.
 
 ## Engagement Cheatsheet
 
@@ -304,4 +360,8 @@ curl -s -H "Metadata: true" "http://169.254.169.254/metadata/identity/oauth2/tok
 - Huntress — device code phishing → rogue registrations — https://www.huntress.com/blog/device-code-phishing-m365-registrations
 - Unit 42 — ROADtools misused in cloud attacks — https://unit42.paloaltonetworks.com/roadtools-cloud-attacks/
 - Microsoft — Defending against evolving identity attacks — https://www.microsoft.com/security/blog/2025/05/29/defending-against-evolving-identity-attack-techniques/
+- CSA — OAuth device-code phishing surge (37x) — https://labs.cloudsecurityalliance.org/research/csa-research-note-oauth-device-code-phishing-surge-20260405/ ; BleepingComputer — rogue devices in 305 tenants — https://www.bleepingcomputer.com/news/security/device-code-phishing-campaign-plants-rogue-devices-in-305-entra-tenants/
+- TrustedSec — Weaponization of token theft — https://trustedsec.com/blog/weaponization-of-token-theft-a-red-team-perspective ; TokenTactics v2 — https://github.com/f-bader/TokenTacticsV2 ; GraphRunner — https://github.com/dafthack/GraphRunner
+- NetSPI — Conditional Access bypass via Nested App Authentication; Elastic — device-bound PRT replay detection — https://www.elastic.co/security-labs/entra-id-oauth-phishing-detection
 - HackTricks Cloud — Azure — https://cloud.hacktricks.xyz/pentesting-cloud/azure-security
+- Companion files in this skill: [`arsenal.md`](arsenal.md) (full command/token-tooling set), [`bypasses.md`](bypasses.md) (Conditional Access bypass + sign-in-log evasion).
