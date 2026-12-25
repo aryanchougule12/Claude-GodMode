@@ -1,7 +1,7 @@
 ---
 name: godmode-dependency-confusion
-description: "Dependency-confusion / namespace-substitution testing for authorized assessments across npm, PyPI, NuGet, Maven, and RubyGems: detect internal/private package names leaked in source, lockfiles, CI logs, error messages, and source maps; understand the version-confusion and resolver-ordering root cause; and run a SAFE, coordinated proof-of-concept using a benign non-malicious canary (DNS/HTTP beacon only) published with program authorization. Remediation-heavy: scoped namespaces, private-registry pinning, hash-locked lockfiles, and resolver hardening. Load when you find references to internal packages or are assessing how an org pulls dependencies. Based on Alex Birsan's research."
-version: "1.0.0"
+description: "Dependency-confusion / namespace-substitution testing for authorized assessments across npm, PyPI, NuGet, Maven, and RubyGems: detect internal/private package names leaked in source, lockfiles, CI logs, error messages, and source maps; understand the version-confusion and resolver-ordering root cause; and run a SAFE, coordinated proof-of-concept using a benign non-malicious canary (DNS/HTTP beacon only) published with program authorization. Remediation-heavy: scoped namespaces, private-registry pinning, hash-locked lockfiles, and resolver hardening. Awareness of worm-driven abuse (Shai-Hulud npm worm). Load when you find references to internal packages or are assessing how an org pulls dependencies. Based on Alex Birsan's research."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: supply-chain
 surface: "Package registries (npm, PyPI, NuGet, Maven, RubyGems)"
@@ -68,6 +68,13 @@ sources:
   - title: "OWASP Top 10 CI/CD Security Risks (CICD-SEC-3 Dependency Chain Abuse)"
     url: "https://owasp.org/www-project-top-10-ci-cd-security-risks/"
     kind: standard
+  - title: "Unit 42 — Shai-Hulud npm supply-chain worm (self-replicating, install-script driven)"
+    url: "https://unit42.paloaltonetworks.com/npm-supply-chain-attack/"
+    date: "2025-11"
+    kind: research
+  - title: "OSV-Scanner — malicious-package (GHSA/MAL) advisories"
+    url: "https://github.com/google/osv-scanner"
+    kind: tool
 ---
 
 # Dependency Confusion — Namespace Substitution (Safe-PoC Methodology)
@@ -146,6 +153,21 @@ Ecosystem specifics:
 
 ---
 
+## Command Arsenal
+
+The recon above covers the common path. The **full, copy-paste arsenal** — exhaustive per-ecosystem internal-name harvesting (npm/Yarn/pnpm, PyPI/Poetry/Pipenv, NuGet, Maven/Gradle, RubyGems, Go, Cargo, Composer), claimability checks against each public registry, resolver-config inspection that proves public fallback, and automated detection (`confused`, `snync`, `osv-scanner`) — is in [`arsenal.md`](arsenal.md). **It is detection-only**: no live malicious-publishing recipes; any active proof uses a benign, authorized, short-lived canary on a confirmed-internal name (see below). Load it when mapping how an org resolves dependencies.
+
+Minimum high-signal set:
+```bash
+# harvest candidate internal names + prove claimability (no publishing)
+grep -rhoE '"@?[a-z0-9._-]+/?[a-z0-9._-]+":' package.json 2>/dev/null | tr -d '":'
+confused -l npm package.json; confused -l pip requirements.txt            # flags names not on public registry
+npm view <name> 2>&1 | head -1                                            # 'npm error 404' = claimable
+curl -s -o /dev/null -w '%{http_code}\n' https://pypi.org/pypi/<name>/json # 404 = claimable
+# prove the resolver would fall back to public (the exploitability condition)
+cat .npmrc pip.conf; grep -rE 'extra-index-url|registry=' . 2>/dev/null
+```
+
 ## Safe PoC — the only acceptable active test
 
 If (and only if) publishing is explicitly authorized, scoped to a confirmed-internal name, and coordinated:
@@ -184,6 +206,7 @@ npm unpublish <name>@99.99.99
 | ongoing | **Source-map / CI-log name leakage** feeds target discovery | SPA builds, verbose CI, public repos | webpack `.js.map` `sources[]`, 404s in logs |
 | ongoing | **Scope/namespace squatting** — register an org's public scope/prefix before they do | npm scopes, PyPI prefixes | register-and-hold defense recommended |
 | ongoing | **Registry defenses** — many registries now flag/limit mass dependency-confusion publishes | npm/PyPI abuse detection | coordinate to avoid takedowns/noise |
+| 2025-09/11 | **Shai-Hulud npm worm** — self-replicating malicious packages via install scripts; shows how a single confusable/claimed name becomes mass compromise (worm + credential theft) | npm ecosystem | Why claimable internal names matter at scale; Unit 42 / Trend Micro — detection, not a publishing recipe |
 
 ## Proving Impact (Safe PoC)
 
@@ -197,7 +220,7 @@ npm unpublish <name>@99.99.99
 - **Registry/CI telemetry:** a dependency named like an internal package suddenly resolving from the *public* registry; a public version far higher than the internal baseline; `preinstall`/`postinstall` on an internal-named package making outbound connections.
 - **Build logs:** install pulling a name that should be private; checksum/integrity mismatch vs. the lockfile; new transitive source for a known-internal name.
 - **Network:** build hosts beaconing to unknown domains during `npm ci`/`pip install`.
-- **Hunt:** monitor public registries for your org's internal names/scopes being registered by outsiders (many orgs defensively register their scope and internal names as placeholders); diff resolved sources over time via SBOM.
+- **Hunt:** monitor public registries for your org's internal names/scopes being registered by outsiders (many orgs defensively register their scope and internal names as placeholders); diff resolved sources over time via SBOM; feed OSV/GHSA **MAL** (malicious-package) advisories continuously — worm-driven campaigns (Shai-Hulud) turn one claimed name into cascading compromise, so a newly-claimed internal name is an incident, not a backlog item.
 
 ## Remediation
 
@@ -239,4 +262,6 @@ npm view <name>  (404?) ; curl -s -o /dev/null -w '%{http_code}' https://pypi.or
 - Microsoft — 3 Ways to Mitigate Risk Using Private Package Feeds — https://azure.microsoft.com/en-us/resources/3-ways-to-mitigate-risk-using-private-package-feeds/
 - npm scopes & private packages — https://docs.npmjs.com/cli/v10/using-npm/scope
 - OWASP Top 10 CI/CD Security Risks — https://owasp.org/www-project-top-10-ci-cd-security-risks/
-- Tools: confused https://github.com/visma-prodsec/confused · snync https://github.com/snyk-labs/snync
+- Unit 42 — Shai-Hulud npm worm — https://unit42.paloaltonetworks.com/npm-supply-chain-attack/
+- Tools: confused https://github.com/visma-prodsec/confused · snync https://github.com/snyk-labs/snync · osv-scanner https://github.com/google/osv-scanner
+- Companion file in this skill: [`arsenal.md`](arsenal.md) (exhaustive per-ecosystem internal-name detection + claimability + resolver-config checks; detection-only).

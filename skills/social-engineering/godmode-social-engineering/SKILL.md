@@ -1,7 +1,7 @@
 ---
 name: godmode-social-engineering
 description: "Human-layer attack methodology for AUTHORIZED red-team engagements: OSINT-driven pretexting, vishing (phone), smishing (SMS), help-desk / MFA-reset social engineering, voice-cloning considerations, and physical intrusion (tailgating, badge cloning concepts, USB drops) — with explicit legal/ethical guardrails and a strong detection/awareness defense section. Load when scoping or running a sanctioned social-engineering assessment of a client's own people and premises. Not phishing-email specifics (see godmode-phishing). No targeting of real individuals or orgs outside an authorized, consented scope."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: social-engineering
 surface: "Human and physical attack surface"
@@ -33,6 +33,7 @@ mitre:
   - T1200
   - T1091
   - T1078
+  - T1204
 tools:
   - set-toolkit
   - osint-tooling
@@ -65,6 +66,13 @@ sources:
   - title: "MITRE ATT&CK — Hardware Additions (T1200)"
     url: "https://attack.mitre.org/techniques/T1200/"
     kind: standard
+  - title: "CISA/FBI — Scattered Spider (help-desk social engineering) advisory"
+    url: "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-320a"
+    date: "2025"
+    kind: advisory
+  - title: "Yubico — Closing the door to help-desk social engineering with YubiKey and identity proofing"
+    url: "https://www.yubico.com/blog/closing-the-door-to-scattered-spider-threats-with-the-yubikey-and-identity-proofing/"
+    kind: blog
 ---
 
 # Social Engineering — Authorized Human-Layer Methodology
@@ -152,6 +160,10 @@ Drop **benign, tracked** USB devices (or BadUSB-style HID in scope) in common ar
 # USB device-control policy, user reporting.
 ```
 
+### Scenario catalog, pretext design & detection matrix
+
+The full scenario catalog (each human/physical technique → control tested → detection signal), OSINT pretext-design table, vishing call structure, physical safety rails, and the defender-view control matrix are in [`arsenal.md`](arsenal.md) — the authorized assessment playbook. Load it when scoping or writing up a sanctioned engagement. It stays methodology-level: no scripts to defraud real third parties.
+
 ---
 
 ## Current Techniques & Recent CVEs
@@ -160,12 +172,15 @@ The human layer evolves with tooling and AI; track what works now.
 
 | Date | Technique / trend | Tests / exploits | Defense & Source |
 |---|---|---|---|
-| 2025 | **Help-desk vishing for MFA reset** is the top initial-access pattern | Weak identity verification at service desk | Strong call-back/out-of-band verification — Mandiant / Unit 42 |
-| 2025 | **AI voice-cloning** makes exec/IT impersonation highly convincing | Trust in a familiar voice | Code words, out-of-band confirmation, caller verification — TechTarget case study |
-| ongoing | **Number-matching push coercion** (talk user into entering the shown number) | Number-matching MFA misunderstood as safe | Train "never enter a number you didn't initiate" |
+| 2025 | **Help-desk vishing for MFA/password reset** remains a top initial-access pattern (Scattered Spider-class, now used across the wider cybercrime ecosystem) | Weak identity verification at service desk | Out-of-band callback, supervisor sign-off, **MFA reset as a privileged action** — CISA/FBI, Mandiant, Unit 42 |
+| 2025 | **Caesars-style outsourced help-desk compromise** — convinced an outsourced desk to reset creds, led to large ransom | Outsourced/third-party help-desk verification gaps | Treat MFA reset as privileged; identity-proofing for high-risk resets — BleepingComputer |
+| 2025 | **VoIP/Google Voice vishing numbers** (>70% of one group's 2025 numbers) make caller-ID untrustworthy | Trust in inbound caller-ID | Never trust caller-ID; call back the number on record — Wells Fargo / reporting |
+| 2025 | **AI voice-cloning** makes exec/IT impersonation highly convincing | Trust in a familiar voice | Code words, out-of-band confirmation — Mandiant / case studies |
+| 2025 | **ClickFix-style caller-assisted "run this to fix"** reaches endpoint via the user | User instinct to follow helpful instructions | "Never run commands a caller gives you"; EDR on paste→shell lineage — Microsoft (ClickFix) |
+| ongoing | **Number-matching push coercion** (talk user into entering the shown number) | Number-matching MFA misunderstood as safe | Train "never enter a number you didn't initiate"; **FIDO2/passkeys** remove the step |
 | ongoing | **USB/HID drops** still achieve high plug-in rates | Device-control gaps + curiosity | USB device control, HID allowlisting, awareness |
 
-Attribute any statistic to its source; do not invent figures or incidents.
+Attribute any statistic to its source and treat vendor figures as estimates; do not invent figures or incidents. Help-desk vishing alone is not proof of a specific actor — it is used broadly.
 
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: godmode-cicd-pipeline
-description: "CI/CD pipeline exploitation for authorized assessments of GitHub Actions, GitLab CI, Jenkins, and Azure DevOps: poisoned pipeline execution (PPE), GitHub Actions script injection via untrusted ${{ github.* }} input, pwn requests (pull_request_target / workflow_run checking out and running fork code with secrets), self-hosted runner abuse and persistence, artifact/cache poisoning as a code-exec primitive, Jenkins Script Console / Groovy RCE and unauthenticated access, and GitLab CI .gitlab-ci.yml abuse. Load when reviewing or testing CI workflows, a repo's .github/workflows, a Jenkins/GitLab/Azure pipeline, or self-hosted runners."
-version: "1.0.0"
+description: "CI/CD pipeline exploitation for authorized assessments of GitHub Actions, GitLab CI, Jenkins, and Azure DevOps: poisoned pipeline execution (PPE), GitHub Actions script injection via untrusted ${{ github.* }} input, pwn requests (pull_request_target / workflow_run checking out and running fork code with secrets), self-hosted runner abuse and persistence, artifact/cache poisoning as a code-exec primitive, Jenkins Script Console / Groovy RCE and unauthenticated access, GitLab CI .gitlab-ci.yml abuse, and compromised third-party Actions (tj-actions/changed-files CVE-2025-30066, reviewdog CVE-2025-30154, Shai-Hulud worm propagation). Load when reviewing or testing CI workflows, a repo's .github/workflows, a Jenkins/GitLab/Azure pipeline, or self-hosted runners."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: cicd
 surface: "CI/CD pipelines (GitHub Actions, GitLab CI, Jenkins, Azure DevOps)"
@@ -77,6 +77,21 @@ sources:
     kind: advisory
   - title: "Praetorian — Gato (GitHub Actions attack toolkit)"
     url: "https://github.com/praetorian-inc/gato"
+    kind: tool
+  - title: "CISA — Supply-chain compromise of tj-actions/changed-files (CVE-2025-30066)"
+    url: "https://www.cisa.gov/news-events/alerts/2025/03/18/supply-chain-compromise-third-party-github-action-cve-2025-30066"
+    date: "2025-03"
+    kind: advisory
+  - title: "Unit 42 — GitHub Actions supply-chain attack: tj-actions / reviewdog (CVE-2025-30066 / 30154)"
+    url: "https://unit42.paloaltonetworks.com/github-actions-supply-chain-attack/"
+    date: "2025-03"
+    kind: research
+  - title: "Wiz — tj-actions/changed-files supply-chain attack incident"
+    url: "https://threats.wiz.io/all-incidents/tj-actionschanged-files-supply-chain-attack"
+    date: "2025-03"
+    kind: research
+  - title: "zizmor — static analysis for GitHub Actions security"
+    url: "https://github.com/woodruffw/zizmor"
     kind: tool
 ---
 
@@ -208,12 +223,52 @@ Other Jenkins paths: pipeline (`Jenkinsfile`) injection, build-parameter injecti
 - **GitLab CI:** `.gitlab-ci.yml` runs on shared/specific runners with CI/CD variables; MR pipelines from forks and `rules`/`when` misconfig create PPE. Protected variables leak to unprotected branches if not scoped. Group/project runners can be abused like self-hosted runners.
 - **Azure DevOps:** YAML pipelines, "Settable at queue time" variables, and the classic `pr` trigger on public projects allow fork-PR execution; service connections are the high-value secret.
 
+### Compromised third-party Actions (the supply-chain PPE)
+
+The pipeline's own code can be fine while a *referenced action* is backdoored — the 2025 class. **tj-actions/changed-files (CVE-2025-30066)**: an attacker who first compromised **reviewdog/action-setup (CVE-2025-30154)** pivoted to re-tag `tj-actions/changed-files` so a malicious commit (`0e58ed8…`) ran in 23,000+ repos, dumping each runner's secrets into the **public build log** (base64 memory-dump of the runner process). Because most consumers pinned by mutable tag (`@v46`/`@v35`), the re-tag shipped silently. **Shai-Hulud** (npm worm, Sep & Nov 2025) extends this into CI: on install it used a malicious GitHub Actions workflow it wrote into victim repos to exfiltrate secrets and clone private repos.
+
+```bash
+# Audit for mutable-tag action references (the exposure) and known-bad actions
+grep -rEn 'uses: *[^@]+@(v[0-9]+|main|master)' .github/workflows/     # tag/branch pin = re-tag risk
+grep -rEn 'tj-actions/|reviewdog/action-' .github/workflows/          # the 2025 compromised set
+# A pinned SHA is safe only if that SHA is clean — verify against the advisory, not the tag.
+# Detect log-dump exfil pattern in run logs (authorized): a step printing a base64 blob of /proc memory.
+```
+
+Report pattern: every `uses:` on a mutable tag is a standing supply-chain exposure; the fix is commit-SHA pinning + an org allowlist + `zizmor`/`poutine` in CI.
+
+---
+
+## Command Arsenal
+
+The blocks above cover the common path. The **full, copy-paste arsenal** — org/repo enumeration (`gato`, `poutine`, `zizmor`, `gh` + `grep` recipes per trigger), the complete script-injection field list and safe-callback payloads, pwn-request and `workflow_run`/artifact-poisoning exploit shapes, cache-poisoning steps, self-hosted-runner takeover and persistence commands, the Jenkins `/script`/`/scriptText`/`/cli` + credential-dump set, GitLab CI and Azure DevOps abuse, and the compromised-action audit — is in [`arsenal.md`](arsenal.md). Load it for the exhaustive set for a specific platform or PPE class.
+
+Minimum high-signal set:
+```bash
+gato enumerate -t <org>                                              # runners, secrets, injectable workflows
+poutine analyze_repo <org>/<repo>; zizmor .github/workflows/         # injection + misconfig
+grep -rEn 'pull_request_target|workflow_run|issue_comment|self-hosted|\$\{\{ *github\.(event|head_ref)' .github/
+curl -s -u user:token --data-urlencode 'script=println "id".execute().text' http://<jenkins>/scriptText
+# on a runner you reached (PPE): id; hostname; env   -> hand to godmode-cicd-secrets
+```
+
+## Bypass Playbook
+
+CI exploitation routinely steps around a guard — a trigger restriction, a secret mask, an approval gate. Each lever below ties to the control it defeats and the observable; the **full playbook** (branch/CODEOWNERS/environment-gate evasion, log-mask bypass, GitHub's 2026 fork-`pull_request_target` default, `zizmor`/CodeQL blind spots) is in [`bypasses.md`](bypasses.md).
+
+- **`pull_request` has no secrets** by design. *Bypass:* move the attack to `pull_request_target`/`workflow_run`/`issue_comment` which *do* carry secrets — or chain a low-priv `pull_request` run that poisons a cache/artifact a privileged job later trusts. *Observable:* privileged workflow runs triggered by fork activity.
+- **Secret masking** in logs is a literal string match. *Bypass:* transform the secret (base64/split/reverse/`sha256`) before printing, or dump process memory (the tj-actions technique) — the masker never sees the literal. *Observable:* high-entropy/base64 blobs in logs; a step reading `/proc/*/maps`.
+- **Environment protection / required reviewers** gate deploy jobs. *Bypass:* target a job that touches secrets *before* the gate, or an auto-approved path (bot reviewer, `workflow_run` that inherits approval); don't fight the gate, go around it. *Observable:* secret use in un-gated jobs.
+- **Commit-SHA pinning** stops re-tag attacks. *Bypass (defender-relevant):* a pinned SHA that is itself malicious still runs; and transitive/nested actions may be tag-pinned even when the top-level is SHA-pinned (how tj-actions reached SHA-pinned repos via `eslint-changed-files`). *Observable:* an action resolving to an unexpected commit; nested `uses:` on mutable tags.
+
 ---
 
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
+| 2025-03 | **tj-actions/changed-files — CVE-2025-30066** (enabled by reviewdog/action-setup **CVE-2025-30154**) re-tagged to dump runner secrets to public build logs across 23k+ repos | repos using the action on a mutable tag | Both in CISA KEV; pin to SHA + rotate; Unit 42 / Wiz |
+| 2025-09/11 | **Shai-Hulud worm** — npm postinstall writes a malicious GitHub Actions workflow into victim repos, exfiltrates secrets + clones private repos; 2.0 added destructive fallback | CI reachable from compromised npm deps | Rotate npm/PAT/SSH; Unit 42 / Trend Micro |
 | 2024-05 | **GitHub Actions cache poisoning** → privileged code exec / provenance bypass | repos sharing caches across trust levels | Adnan Khan; GitHub later limited post-job writes |
 | 2024 | **GHSL-2024-168 (Stencil), GHSA-cprm-c872-3fw7 (sdkman-cli)** PPE via PR code run after checkout | workflows running untrusted PR head w/ secrets | GitHub Security Lab / JFrog |
 | 2024-01 | **CVE-2024-23897** Jenkins CLI arbitrary file read (→ secret/credential disclosure, chainable to RCE) | Jenkins < 2.442 / LTS < 2.426.3 | verify version vs. advisory |
@@ -236,14 +291,14 @@ Confirm every CVE's affected versions against the vendor advisory before asserti
 - **Runner telemetry:** on self-hosted runners, EDR for new persistent processes, outbound to OAST domains, reads of `_work/` across repos, access to `169.254.169.254`.
 - **Jenkins:** access logs for `/script`, `/scriptText`, `/cli`; new/modified jobs; Groovy executions; auth on the whole instance.
 - **Cache/artifact:** anomaly on cache keys written by low-trust branches and restored by release jobs; artifact size/content changes between runs.
-- **Hunt:** workflows that `checkout` a PR `head.sha` then `run` build/test with `secrets:`; interpolated `${{ github.event.* }}` in `run:` steps.
+- **Hunt:** workflows that `checkout` a PR `head.sha` then `run` build/test with `secrets:`; interpolated `${{ github.event.* }}` in `run:` steps; `uses:` references on **mutable tags**, and any action whose resolved commit changed unexpectedly (the tj-actions re-tag pattern); base64/memory-dump blobs in build logs; a new `.github/workflows/*.yml` appearing from an automated commit (Shai-Hulud).
 
 ## Remediation
 
 - **Never run untrusted code with secrets.** Keep fork-PR validation on `pull_request` (no secrets). If `pull_request_target` is required, **do not check out the PR head**; if you must, split into a safe unprivileged build + a privileged step that only consumes vetted outputs, behind a maintainer approval gate (`environment` protection).
 - **Kill script injection.** Pass untrusted context via `env:` and quote `"$VAR"`; never inline `${{ github.event.* }}` into `run:`. Use `actions/github-script` with arguments, or `zizmor`/`poutine`/CodeQL Actions queries in CI.
 - **Least-privilege tokens.** Set `permissions:` to the minimum (default to `contents: read`); restrict `id-token: write`.
-- **Pin actions to commit SHAs**, not tags; allowlist actions org-wide.
+- **Pin actions to commit SHAs**, not tags; allowlist actions org-wide; **audit nested/transitive actions too** (tj-actions reached SHA-pinned repos via a tag-pinned nested action) and rotate any secret a compromised action could have seen. Run `zizmor`/`poutine` and watch GitHub/CISA advisories for compromised actions.
 - **Ephemeral self-hosted runners** (JIT), isolated from the corp network and from public-repo workflows; never use self-hosted runners on public repos without hardening.
 - **Scope caches/artifacts** by trust level; don't let PR workflows write caches/artifacts that release workflows consume.
 - **Jenkins:** require auth everywhere, disable/lock the Script Console, use folders + least-privilege, keep plugins patched.
@@ -278,4 +333,6 @@ gato enumerate -t <org>; poutine analyze_repo <org>/<repo>; grep -rEn 'pull_requ
 - OWASP Top 10 CI/CD Security Risks — https://owasp.org/www-project-top-10-ci-cd-security-risks/
 - Adnan Khan — GitHub Actions cache poisoning — https://adnanthekhan.com/2024/05/06/the-monsters-in-your-build-cache-github-actions-cache-poisoning/
 - JFrog — pull_request_target exploitation — https://research.jfrog.com/post/part-1-pull-request-target-exploitation/
-- Tools: Gato https://github.com/praetorian-inc/gato · poutine https://github.com/boostsecurityio/poutine
+- CISA — tj-actions/changed-files CVE-2025-30066 — https://www.cisa.gov/news-events/alerts/2025/03/18/supply-chain-compromise-third-party-github-action-cve-2025-30066 ; Unit 42 — https://unit42.paloaltonetworks.com/github-actions-supply-chain-attack/ ; Wiz incident — https://threats.wiz.io/all-incidents/tj-actionschanged-files-supply-chain-attack
+- Tools: Gato https://github.com/praetorian-inc/gato · poutine https://github.com/boostsecurityio/poutine · zizmor https://github.com/woodruffw/zizmor
+- Companion files in this skill: [`arsenal.md`](arsenal.md) (full command set per platform/PPE class) · [`bypasses.md`](bypasses.md) (trigger/mask/gate/pin evasion).

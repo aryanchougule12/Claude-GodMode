@@ -1,7 +1,7 @@
 ---
 name: godmode-phishing
 description: "Sanctioned phishing-simulation methodology for authorized security-awareness and red-team engagements: campaign design and infrastructure with GoPhish, adversary-in-the-middle (AiTM) concepts including Evilginx and the rise of device-code phishing, sender-authentication considerations (SPF/DKIM/DMARC) for deliverability and spoof resistance, pretext and landing-page design, payload-delivery concepts, and metrics/reporting — paired with strong detection and defense (DMARC enforcement, mail security, phishing-resistant MFA, user reporting). Load when scoping or running an AUTHORIZED, consented phishing simulation. No lures impersonating real brands or targeting real individuals."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: social-engineering
 surface: "Email / credential phishing simulation"
@@ -32,6 +32,7 @@ mitre:
   - T1557
   - T1621
   - T1656
+  - T1528
 tools:
   - gophish
   - evilginx
@@ -66,6 +67,18 @@ sources:
   - title: "FIDO Alliance — Phishing-resistant authentication (passkeys/FIDO2)"
     url: "https://fidoalliance.org/passkeys/"
     kind: standard
+  - title: "Barracuda — Threat Spotlight: how phishing kits evolved in 2025"
+    url: "https://blog.barracuda.com/2026/01/07/threat-spotlight-phishing-kits-evolved-2025"
+    date: "2026-01"
+    kind: research
+  - title: "Microsoft Security — Inside Tycoon2FA: how a leading AiTM phishing kit operated at scale"
+    url: "https://www.microsoft.com/en-us/security/blog/2026/03/04/inside-tycoon2fa-how-a-leading-aitm-phishing-kit-operated-at-scale"
+    date: "2026-03"
+    kind: research
+  - title: "Infosecurity Magazine — Sneaky 2FA joins Tycoon 2FA and EvilProxy in 2025 phishing surge"
+    url: "https://www.infosecurity-magazine.com/news/sneaky-2fa-joins-tycoon-2fa/"
+    date: "2025"
+    kind: blog
 ---
 
 # Phishing Simulation — Authorized Engagement Methodology
@@ -152,7 +165,16 @@ A fast-rising 2025–2026 trend: abuse a legitimate OAuth **device authorization
 
 ### Payload-delivery concepts
 
-Where in scope and approved, test whether the mail stack and endpoint catch malicious-attachment patterns (macro-enabled docs, ISO/LNK, HTML smuggling) at a **detection** level — measure what gets blocked/quarantined/alerted, not weaponization. Prefer benign marker payloads (a tracked, inert file) over live code.
+Where in scope and approved, test whether the mail stack and endpoint catch malicious-attachment patterns (macro-enabled docs, ISO/LNK, HTML smuggling, SVG scripting, PDF-embedded links) at a **detection** level — measure what gets blocked/quarantined/alerted, not weaponization. Prefer benign marker payloads (a tracked, inert file) over live code.
+
+### Quishing (QR) and ClickFix (concept)
+
+- **Quishing:** a QR code in the email body or an attachment moves the lure off the mail-URL-scanning path and onto the user's (often less-protected) mobile device. 2025–2026 kits split or nest QR codes to evade image/URL extraction. Test mobile vigilance and whether mail scanning renders/decodes QR codes. (Barracuda saw malicious QR in ~19% of kit-based attacks.)
+- **ClickFix:** instead of delivering a payload, the lure socially-engineers the *user* into copying a command and running it (fake "verify you're human" / "fix this error" → paste into Run or a terminal) — bypassing mail payload scanning entirely. Microsoft reported ClickFix as a leading initial-access vector in 2025. Test the human instinct and whether EDR catches a clipboard-paste → `mshta`/`powershell`/`cmd` lineage. Use a benign marker command only.
+
+### Assessment playbook & detection matrix
+
+The full objective→control→metric mapping, pretext categories, technique-category → detection matrix, infrastructure-hygiene checklist, and defender view are in [`arsenal.md`](arsenal.md) — the authorized assessment playbook. Load it when scoping a campaign or writing the coverage section of the report. It stays concept-level: no kits, no harvesting-page code, no AiTM/device-code lure configuration.
 
 ---
 
@@ -162,12 +184,16 @@ Phishing tradecraft shifts fast; track what bypasses current controls and what n
 
 | Date | Technique / trend | Bypasses | Defense that stops it / Source |
 |---|---|---|---|
-| 2025–2026 | **Device-code phishing surge** — token theft via OAuth device flow, no password/proxy | Phishing-resistant MFA | Conditional Access restricting device-code flow — Proofpoint |
+| 2025 | **Tycoon2FA dominates AiTM PhaaS** — Group-IB estimated ~89% of the AiTM PhaaS market / ~44% of credential-theft attacks in 2025 (vendor estimate); core infra disrupted ~early 2026 but activity persists | Legacy (OTP/push) MFA | FIDO2/passkeys; DMARC; CAE — Group-IB / Microsoft / SOCRadar |
+| 2025 | **Sneaky2FA + EvilProxy** round out the PhaaS surge; Sneaky2FA added Browser-in-the-Browser late 2025 | Legacy MFA, URL reputation | Phishing-resistant MFA; anti-BitB user training — Infosecurity / SOCRadar |
+| 2025 | **ClickFix "paste-to-fix"** — social-engineers the user to run a command; no mail payload to scan (Microsoft: a top initial-access vector in 2025) | Mail payload scanning entirely | EDR on clipboard→`mshta`/`powershell` lineage; user training — BleepingComputer |
+| 2025–2026 | **Quishing (QR) with split/nested codes** moves lure to mobile, evades URL extraction (~19% of kit attacks) | Mail URL scanning | QR-aware scanning; mobile MDM URL filtering — Barracuda |
+| 2025–2026 | **Device-code phishing surge** — token theft via OAuth device flow, no password/proxy; Tycoon2FA affiliates adopting it | Phishing-resistant MFA | Conditional Access restricting device-code flow — Proofpoint / Dark Reading |
+| 2025 | **PhaaS scale** — ~1M PhaaS attacks in Jan–Feb 2025; known kits doubled in 2025; ~90% of high-volume campaigns used a kit | — | DMARC enforcement, phishing-resistant MFA, CA policies — Barracuda |
 | ongoing | **AiTM via Evilginx + web-UI wrappers** relays MFA, steals session token | Traditional (OTP/push) MFA | FIDO2/passkeys (origin-bound); token-binding; impossible-travel — MITRE T1557 |
-| ongoing | **PhaaS kits** (Tycoon2FA-style) bundle AiTM + device-code, resilient to takedowns | Legacy MFA, URL reputation | DMARC enforcement, phishing-resistant MFA, CA policies |
 | ongoing | **Lookalike/newly-registered domains** for landing pages | URL reputation lag | NRD blocking, DMARC, link rewriting/detonation |
 
-Cite the vendor/advisory for any specific kit or CVE; do not invent CVE numbers or kit versions.
+Cite the vendor/advisory for any specific kit or CVE; do not invent CVE numbers or kit versions. Vendor market-share figures are estimates — attribute them as such.
 
 ---
 

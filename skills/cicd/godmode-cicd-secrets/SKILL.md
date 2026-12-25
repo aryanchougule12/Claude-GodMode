@@ -1,7 +1,7 @@
 ---
 name: godmode-cicd-secrets
-description: "CI/CD secret and cloud-identity abuse for authorized assessments: extract secrets from pipeline environments, logs, and build artifacts (GitHub Actions ACTIONS_RUNTIME_TOKEN / ArtiPACKED artifact leaks), abuse OIDC federation to assume cloud roles (GitHub/GitLab → AWS STS, GCP Workload Identity, Azure) when trust policies miss a scoped sub condition, steal runner registration/GITHUB tokens, poison artifacts and caches to exfiltrate, and exploit vault/secret-manager misconfiguration. Load when a pipeline exposes secrets, OIDC, or cloud credentials, after getting execution on a runner, or when reviewing CI secret handling and cloud trust policies."
-version: "1.0.0"
+description: "CI/CD secret and cloud-identity abuse for authorized assessments: extract secrets from pipeline environments, logs, and build artifacts (GitHub Actions ACTIONS_RUNTIME_TOKEN / ArtiPACKED artifact leaks), abuse OIDC federation to assume cloud roles (GitHub/GitLab → AWS STS, GCP Workload Identity, Azure) when trust policies miss a scoped sub condition, steal runner registration/GITHUB tokens, poison artifacts and caches to exfiltrate, exploit vault/secret-manager misconfiguration, and understand secret-dump-to-log compromises (tj-actions CVE-2025-30066) and worm-driven secret harvesting (Shai-Hulud + TruffleHog). Load when a pipeline exposes secrets, OIDC, or cloud credentials, after getting execution on a runner, or when reviewing CI secret handling and cloud trust policies."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: cicd
 surface: "CI/CD secrets, runner tokens, and cloud OIDC federation"
@@ -74,6 +74,17 @@ sources:
   - title: "TruffleHog — secret scanning"
     url: "https://github.com/trufflesecurity/trufflehog"
     kind: tool
+  - title: "Unit 42 — GitHub Actions supply-chain attack: tj-actions dumps secrets to logs (CVE-2025-30066)"
+    url: "https://unit42.paloaltonetworks.com/github-actions-supply-chain-attack/"
+    date: "2025-03"
+    kind: research
+  - title: "Unit 42 — Shai-Hulud npm worm: secret harvesting & public-repo exfiltration"
+    url: "https://unit42.paloaltonetworks.com/npm-supply-chain-attack/"
+    date: "2025-11"
+    kind: research
+  - title: "Chainguard / Octo-STS & GitHub OIDC hardening research"
+    url: "https://docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/using-openid-connect-with-reusable-workflows"
+    kind: docs
 ---
 
 # CI/CD Secrets & Cloud Identity Abuse — Methodology
@@ -187,6 +198,43 @@ A cache written by an untrusted branch and restored by a privileged job can smug
 
 CI often authenticates to HashiCorp Vault / cloud secret managers via a CI identity. Misconfigs: a Vault AppRole `secret_id` committed in the repo, a Vault policy far broader than the job needs, or a GitHub/GitLab→Vault JWT auth role with the same loose-`bound_claims` problem as OIDC above. Enumerate the Vault token's policies (`vault token capabilities <path>`) and read only what's in scope.
 
+### Secret-dump-to-log and worm harvesting (the 2025 class)
+
+A backdoored action can harvest the *whole* runner's secrets without you writing a payload. **tj-actions/changed-files (CVE-2025-30066)** base64-encoded a dump of the runner process memory into the **public build log**, exposing every secret and the `GITHUB_TOKEN` across 23k+ repos — anyone could read the logs after the fact. **Shai-Hulud** (npm worm) ran **TruffleHog** on the runner/host to find more secrets, exfiltrated them by committing to a public GitHub repo under the victim's account, and minted new workflows to persist. For an assessment, the lessons are concrete: (1) build **logs are a secret store** — scan historical logs; (2) any third-party action is a potential secret-exfil channel — a mutable-tag reference is a standing exposure; (3) **once a secret touches a runner that ran untrusted/compromised code, treat it as burned** and recommend rotation.
+
+```bash
+# Scan historical run logs for leaked/transformed secrets (authorized)
+gh run list -R <org>/<repo> --limit 50 --json databaseId -q '.[].databaseId' | while read id; do
+  gh run view "$id" -R <org>/<repo> --log 2>/dev/null; done | grep -iE 'AKIA|ghp_|gho_|eyJ|-----BEGIN'
+# A base64 blob in a log is the tj-actions tell — decode (authorized) to confirm it is a secret dump.
+# Public-repo exfil check (Shai-Hulud): look for an attacker-created public repo holding dumped secrets.
+```
+
+---
+
+## Command Arsenal
+
+The blocks above cover the common path. The **full, copy-paste arsenal** — runner-env/inter-step harvesting, static scanning (trufflehog/gitleaks/gato) across history and logs, the complete ArtiPACKED artifact-pull + `ACTIONS_RUNTIME_TOKEN` flow, the full OIDC→cloud exchange for AWS/GCP/Azure with claim inspection, runner-registration-token theft, cache-poisoning-for-exfil, and Vault/secret-manager enumeration — is in [`arsenal.md`](arsenal.md). Load it for the exhaustive set for a specific secret source or cloud.
+
+Minimum high-signal set:
+```bash
+printenv | grep -iE 'TOKEN|SECRET|KEY|PASSWORD|AWS_|AZURE_|GCP_|OIDC|ACTIONS_'      # runner env
+trufflehog git file://. --results=verified                                          # history
+OIDC=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+echo "$OIDC" | cut -d. -f2 | base64 -d 2>/dev/null | jq                             # inspect sub/aud
+aws sts assume-role-with-web-identity --role-arn <arn> --role-session-name poc --web-identity-token "$OIDC"
+aws sts get-caller-identity                                                         # read-only proof, stop
+```
+
+## Bypass Playbook
+
+Stealing a secret or an identity usually means stepping around a mask, a scope, or a trust condition. Each lever below ties to the control it defeats and the observable; the **full playbook** (log-mask defeats, OIDC `sub`/WIF/subject gap taxonomy per cloud, token-audience constraints, Vault `bound_claims` gaps) is in [`bypasses.md`](bypasses.md).
+
+- **Log masking** is a literal match. *Bypass:* transform the secret (base64/split/`sha256`/JSON) or dump process memory (tj-actions) so the literal never prints. *Observable:* entropy/base64 blobs in logs; `$GITHUB_OUTPUT` leakage.
+- **OIDC over long-lived keys** is meant to shrink blast radius. *Bypass:* the token is only as safe as the **cloud trust policy** — a missing/loose `sub` (or GCP WIF attribute condition, or Azure federated `subject`) lets *any* matching (or PPE'd fork) workflow assume the role. The finding is the policy, not the token. *Observable:* `AssumeRoleWithWebIdentity` with a `sub` that doesn't match an expected repo/branch/environment.
+- **Token audience binding** limits reuse. *Bypass:* request the token with the right `audience` for the target cloud — a token minted for `sts.amazonaws.com` is useless against GCP; mint per-cloud. *Observable:* OIDC token requests for unexpected audiences.
+- **`GITHUB_TOKEN` least privilege** limits what execution buys you. *Bypass:* find workflows with `write-all`/`administration`; those enable runner-registration theft and repo writes. *Observable:* `administration`-scope token use; new runner registrations.
+
 ---
 
 ## Current Techniques & Recent CVEs
@@ -194,6 +242,8 @@ CI often authenticates to HashiCorp Vault / cloud secret managers via a CI ident
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
 | 2026-03 | **OIDC trust-chain abuse → cloud admin (UNC6426)** via missing scoped `sub` after nx supply-chain compromise | AWS roles federating GitHub OIDC w/ loose trust | CSA research note |
+| 2025-03 | **tj-actions/changed-files (CVE-2025-30066)** base64-dumped runner process memory (all secrets + `GITHUB_TOKEN`) into **public build logs** across 23k+ repos | repos using the action on a mutable tag | Logs = secret store; rotate everything the runner held; Unit 42 (CISA KEV) |
+| 2025-09/11 | **Shai-Hulud worm** ran TruffleHog on runners/hosts, exfiltrated secrets by committing to a public repo under the victim's account, minted persistence workflows | CI reachable from compromised npm deps | Rotate npm/PAT/SSH/cloud keys; Unit 42 / Trend Micro |
 | 2024-08 | **ArtiPACKED** — `ACTIONS_RUNTIME_TOKEN` & full checkouts leaked in public artifacts; artifact-replace race | GitHub Actions artifact uploads | Unit 42 |
 | 2024 | **Cache poisoning → secret exfil / code injection** on restore in privileged jobs | shared caches across trust levels | CodeQL / Adnan Khan |
 | ongoing | **Loose OIDC `sub` / WIF attribute conditions** = any matching (or PPE'd) workflow assumes the role | GitHub/GitLab → AWS/GCP/Azure | Unit 42 OIDC misconfig; GitHub docs |
@@ -214,7 +264,7 @@ Verify advisory/version details against the source before asserting applicabilit
 - **GitHub:** OIDC token requests (`id-token`) from PR-triggered runs; artifact downloads of sensitive artifacts; new self-hosted runner registrations; `GITHUB_TOKEN` used for `administration` scope.
 - **Logs:** base64/entropy strings in build logs (masking-bypass); secrets appearing in `$GITHUB_OUTPUT`.
 - **Runner:** outbound to OAST/unknown hosts right after secrets are set; processes reading `.credentials`/`.runner`.
-- **Hunt:** cloud roles whose trust policy federates a CI provider with no `sub` condition; Vault JWT roles with wildcard `bound_claims`; artifacts containing `.git` or `ACTIONS_RUNTIME_TOKEN`.
+- **Hunt:** cloud roles whose trust policy federates a CI provider with no `sub` condition; Vault JWT roles with wildcard `bound_claims`; artifacts containing `.git` or `ACTIONS_RUNTIME_TOKEN`; **base64/memory-dump blobs in build logs** (tj-actions pattern) and historical logs that were public; TruffleHog execution on runners and attacker-created public repos holding dumped secrets (Shai-Hulud); any secret that touched a runner which ran a compromised/untrusted action — treat as burned and rotate.
 
 ## Remediation
 
@@ -222,7 +272,7 @@ Verify advisory/version details against the source before asserting applicabilit
 - **Gate privileged OIDC behind environments** with required reviewers; only grant `id-token: write` to the jobs that deploy.
 - **Short-lived everything.** Prefer OIDC over long-lived cloud keys; where keys exist, rotate and scope them; use projected/short-lived tokens.
 - **Don't put secrets where they leak.** No secrets in artifacts; exclude `.git` and env dumps from uploads; don't log transformed secrets; use OIDC not stored keys.
-- **Scan continuously.** trufflehog/gitleaks in CI and on history; fail builds on verified secrets; rotate anything found.
+- **Scan continuously.** trufflehog/gitleaks in CI and on history **and on build logs**; fail builds on verified secrets; rotate anything found. After any compromised-action advisory (tj-actions-style) or worm exposure (Shai-Hulud), **rotate every secret the affected runners could have seen** — a secret that touched a runner running untrusted code is burned.
 - **Harden runners & Vault.** Ephemeral/JIT runners; least-privilege Vault policies and tightly `bound_claims` JWT auth roles; never commit `secret_id`.
 - **Least-privilege `GITHUB_TOKEN`** (`contents: read` default; no `administration`).
 
@@ -258,4 +308,6 @@ aws sts get-caller-identity                         # read-only proof, stop here
 - GitHub Docs — Security hardening with OpenID Connect — https://docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/about-security-hardening-with-openid-connect
 - Unit 42 — OIDC Misconfigurations in CI/CD — https://unit42.paloaltonetworks.com/oidc-misconfigurations-in-ci-cd/
 - OWASP Top 10 CI/CD Security Risks — https://owasp.org/www-project-top-10-ci-cd-security-risks/
+- Unit 42 — tj-actions secret-dump-to-log (CVE-2025-30066) — https://unit42.paloaltonetworks.com/github-actions-supply-chain-attack/ ; Shai-Hulud worm — https://unit42.paloaltonetworks.com/npm-supply-chain-attack/
 - Tools: TruffleHog https://github.com/trufflesecurity/trufflehog · gitleaks https://github.com/gitleaks/gitleaks · Gato https://github.com/praetorian-inc/gato
+- Companion files in this skill: [`arsenal.md`](arsenal.md) (full harvest + OIDC-exchange set) · [`bypasses.md`](bypasses.md) (mask/OIDC-trust/audience/token-scope evasion).

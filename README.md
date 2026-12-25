@@ -333,7 +333,7 @@ Paste a `SKILL.md` into a Project's system prompt.
 |---|---|---|---|
 | [`godmode-fuzzing`](skills/fuzzing/godmode-fuzzing/SKILL.md) | high | 2026-12-25 | Coverage-guided fuzzing for authorized vulnerability research: build and tune harnesses for libFuzzer, AFL++ (fork/persistent mode, CMPLOG/R… |
 | [`godmode-vuln-classes`](skills/fuzzing/godmode-vuln-classes/SKILL.md) | high | 2026-12-25 | Reference taxonomy of memory-safety and logic vulnerability classes for authorized vuln research and exploit triage: stack/heap buffer overf… |
-| [`godmode-vuln-research`](skills/fuzzing/godmode-vuln-research/SKILL.md) | high | 2026-12-25 | Manual vulnerability research and bug hunting for authorized security work: source-and-sink / taint analysis, attack-surface mapping and red… |
+| [`godmode-vuln-research`](skills/fuzzing/godmode-vuln-research/SKILL.md) | high | 2026-12-25 | Manual vulnerability research and bug hunting for authorized security work: target selection, source-and-sink / taint analysis, attack-surfa… |
 
 ### Forensics & C2
 

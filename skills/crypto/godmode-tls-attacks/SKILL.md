@@ -1,7 +1,7 @@
 ---
 name: godmode-tls-attacks
 description: "TLS/SSL transport-security testing for authorized pentest and config review: protocol and cipher downgrade (SSLv2/3, TLS 1.0/1.1, EXPORT/anon/RC4/3DES, FREAK/Logjam/DROWN class), historic chosen-plaintext/oracle issues as config checks (POODLE, BEAST, CRIME/BREACH, Heartbleed, ROBOT, Sweet32, Lucky13), certificate-validation flaws (hostname/CN/SAN mismatch, expired/self-signed/weak-key/MD5-SHA1 chains, name-constraint and trust bugs), certificate/public-key pinning bypass on mobile and thick clients, STARTTLS stripping, SSH Terrapin prefix-truncation downgrade (CVE-2023-48795), and TLS 1.3 0-RTT early-data replay. Covers testing with testssl.sh, sslyze, nmap ssl-enum-ciphers, and openssl s_client. Load when assessing an HTTPS/TLS endpoint, MITM posture, mTLS, or a client that pins certificates."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: crypto
 surface: "TLS/SSL transport security (servers, clients, mTLS, mobile pinning)"
@@ -78,6 +78,22 @@ sources:
     url: "https://robotattack.org/"
     date: "2017-12"
     kind: research
+  - title: "CVE-2024-12797 — OpenSSL raw public keys (RPK) in TLS/DTLS: client may miss server auth failure (MITM)"
+    url: "https://openssl-library.org/news/secadv/20250211.txt"
+    date: "2025-02"
+    kind: advisory
+  - title: "CVE-2025-66199 — OpenSSL TLS 1.3 certificate-compression excessive memory allocation (handshake DoS)"
+    url: "https://cve.circl.lu/cve/CVE-2025-66199"
+    date: "2025"
+    kind: cve
+  - title: "RFC 8996 — Deprecating TLS 1.0 and TLS 1.1"
+    url: "https://www.rfc-editor.org/rfc/rfc8996"
+    date: "2021-03"
+    kind: standard
+  - title: "Terrapin scanner — SSH prefix-truncation downgrade detection"
+    url: "https://github.com/RUB-NDS/Terrapin-Scanner"
+    date: "2023-12"
+    kind: tool
   - title: "HackTricks — Pentesting SSL/TLS (443) and pinning bypass"
     url: "https://book.hacktricks.wiki/en/network-services-pentesting/pentesting-web/index.html"
     kind: research
@@ -208,12 +224,46 @@ Common pin locations to hook: `OkHttpClient`/`CertificatePinner`, `X509TrustMana
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
+| 2025-02 | **CVE-2024-12797** — TLS/DTLS **raw public keys (RPK)**: a client may fail to detect that the server was not authenticated, enabling MITM | OpenSSL 3.2–3.4 apps using `SSL_VERIFY_PEER` + RPK | RPK off by default; fixed 3.4.1/3.3.3/3.2.4; high severity — OpenSSL advisory 2025-02-11 |
+| 2025 | **CVE-2025-66199** — TLS 1.3 **certificate-compression** triggers excessive memory allocation → handshake DoS (no memory corruption / disclosure) | OpenSSL 3.3–3.6 servers/clients with cert compression | low severity; patch or cap decompressed cert size |
 | 2023-12 | **Terrapin — CVE-2023-48795** prefix-truncation downgrade | SSH (ChaCha20-Poly1305, CBC-EtM) | fixed by strict-kex; also AsyncSSH CVE-2023-46445/46446 — terrapin-attack.com |
 | 2023-09 | **Marvin** RSA PKCS#1v1.5 timing oracle (ROBOT successor) | TLS stacks still offering RSA kex / libs | prefer ECDHE-only; see godmode-crypto-attacks |
 | ongoing | **0-RTT early-data replay** | TLS 1.3 servers accepting non-idempotent early data | RFC 8446 §8 — restrict to idempotent requests |
-| 2021-08 | **TLS 1.0/1.1 formally deprecated (RFC 8996)** | any endpoint still offering them | now a baseline finding |
+| ongoing | **Post-quantum / hybrid KEX rollout** (`X25519MLKEM768` becoming a default group) — downgrade/negotiation edge cases & group-selection bugs (cf. OpenSSL `DEFAULT`-keyword group-pref issue) | TLS 1.3 servers/clients with PQ hybrid groups | new config-review surface: verify the preferred group actually negotiates and legacy groups aren't a downgrade lever |
+| 2021-03 | **TLS 1.0/1.1 formally deprecated (RFC 8996)** | any endpoint still offering them | now a baseline finding |
 
 Verify every CVE and affected-version range against the vendor advisory before reporting.
+
+---
+
+## Technique Arsenal
+
+The commands above cover the common path. The **full arsenal** — every weak-protocol/cipher confirmation one-liner, per-vuln `testssl.sh`/`sslyze`/`nmap` flag, certificate-abuse recipes (hostname/SAN/chain/weak-key/expired), the complete per-framework pinning-bypass script set (OkHttp/TrustManager/Conscrypt/Flutter/Xamarin/BoringSSL/Cordova), STARTTLS-strip harnesses, 0-RTT replay capture/replay, and the Terrapin check — is in [`arsenal.md`](arsenal.md). Load it for the exhaustive per-weakness set.
+
+```bash
+# baseline + machine-readable output for CI/diffing
+testssl.sh --full --jsonfile out.json target:443
+sslyze --json_out out.json target:443
+nmap -sV --script ssl-enum-ciphers,ssl-cert,ssl-dh-params -p 443 target
+# confirm a specific weak item is actually negotiable (offer != accept)
+openssl s_client -connect target:443 -tls1_1 </dev/null              # legacy proto?
+openssl s_client -connect target:443 -cipher 'DEFAULT@SECLEVEL=0:3DES:RC4' </dev/null
+# pinning bypass on an owned device
+objection -g com.target.app explore   # android sslpinning disable
+frida -U -f com.target.app -l frida-multiple-unpinning.js --no-pause
+```
+
+## Bypass Playbook
+
+Getting past the transport defence itself — downgrade enforcement, HSTS, pinning, mTLS, and 0-RTT protections — each tied to what it defeats and what it leaves observable. The **full playbook** (active-MITM ClientHello tampering, `TLS_FALLBACK_SCSV` probing, HSTS-strip/`sslstrip`+preload nuances, SNI/ALPN confusion, mTLS client-cert theft/reuse, Flutter/native deep-pinning, root/integrity-detection defeat ordering) is in [`bypasses.md`](bypasses.md).
+
+```text
+Downgrade protection (FALLBACK_SCSV) -> only matters if a weak proto is offered at all; prove the weak proto is negotiable first
+HSTS                                  -> first-visit / non-preloaded hosts strippable; preload+includeSubDomains closes it
+Certificate pinning (Java layer)      -> Frida/objection hooks; Flutter/native need BoringSSL-level hooks
+Pinning + root/integrity detection    -> defeat detection FIRST (Frida RootBeer/SafetyNet hooks), then the pin
+mTLS                                   -> extract client cert+key from the app/keystore, replay via mitmproxy --set client_certs
+```
 
 ---
 
@@ -273,5 +323,7 @@ objection -g com.target.app explore   # android sslpinning disable
 - testssl.sh — https://testssl.sh/ ; SSLyze — https://github.com/nabla-c0d3/sslyze
 - OWASP WSTG-CRYP-01 — https://owasp.org/www-project-web-security-testing-guide/
 - Terrapin — https://terrapin-attack.com/ ; ROBOT — https://robotattack.org/
-- RFC 8446 (TLS 1.3, 0-RTT) — https://www.rfc-editor.org/rfc/rfc8446 ; RFC 8996 (deprecate TLS 1.0/1.1)
+- RFC 8446 (TLS 1.3, 0-RTT) — https://www.rfc-editor.org/rfc/rfc8446 ; RFC 8996 (deprecate TLS 1.0/1.1) — https://www.rfc-editor.org/rfc/rfc8996
+- OpenSSL advisories: CVE-2024-12797 (RPK MITM) — https://openssl-library.org/news/secadv/20250211.txt ; CVE-2025-66199 (cert-compression DoS) — https://cve.circl.lu/cve/CVE-2025-66199
 - HackTricks TLS/pinning — https://book.hacktricks.wiki/
+- Companion files: [`arsenal.md`](arsenal.md) (full scan/cert/pinning recipes), [`bypasses.md`](bypasses.md) (downgrade/HSTS/pinning/mTLS bypass playbook)

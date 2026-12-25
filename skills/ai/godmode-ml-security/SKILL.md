@@ -1,7 +1,7 @@
 ---
 name: godmode-ml-security
 description: "Authorized adversarial machine-learning testing of classic ML/DL models and their pipelines: model extraction/stealing via query APIs, membership inference, model inversion/attribute inference, adversarial examples (evasion: FGSM/PGD/C&W, transfer and black-box), data poisoning and backdoor/trojan insertion (BadNets), and MLOps supply-chain attacks (malicious pickle/model-file deserialization, poisoned hubs). Maps to MITRE ATLAS, NIST AI 100-2 adversarial-ML taxonomy, and OWASP ML Security Top 10; uses ART, Counterfit, fickling, ModelScan. Load when red-teaming a model behind an inference API, auditing model files/weights for RCE, or testing training-data/pipeline integrity."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: ai
 surface: "ML/DL model & MLOps pipeline"
@@ -39,6 +39,7 @@ tools:
   - counterfit
   - fickling
   - modelscan
+  - picklescan
   - pytorch
 prerequisites:
   - godmode-rules-of-engagement
@@ -83,6 +84,14 @@ sources:
   - title: "protectai/modelscan — model serialization attack scanner"
     url: "https://github.com/protectai/modelscan"
     kind: tool
+  - title: "Unit 42 (Palo Alto) — RCE vulnerabilities in AI/ML Python libraries (incl. NVIDIA NeMo CVE-2025-23304)"
+    url: "https://unit42.paloaltonetworks.com/rce-vulnerabilities-in-ai-python-libraries/"
+    date: "2025"
+    kind: research
+  - title: "Rapid7 — From .pth to p0wned: abuse of pickle files in AI model supply chains"
+    url: "https://www.rapid7.com/blog/post/from-pth-to-p0wned-abuse-of-pickle-files-in-ai-model-supply-chains/"
+    date: "2025"
+    kind: research
 ---
 
 # Adversarial Machine Learning — Red-Teaming Models & Pipelines
@@ -199,7 +208,11 @@ A model file is code, not just weights. Python **pickle** (and anything built on
 
 - **Malicious pickle:** `__reduce__` returns `(os.system, ("<cmd>",))` so a reverse shell or RAT fires on `load`. Rapid7 and others have reported `.pth` pickle files weaponized to deploy RATs; "Sleepy Pickle" (Trail of Bits) hides a working model *and* a payload in one file so it still functions, evading casual inspection.
 - **Hub/registry risk:** typosquatted or poisoned models on public hubs; verify provenance, signatures, and scan before use. Many loading paths evade naive scanners — prefer safe formats.
-- **Safe formats:** **safetensors** carries only tensors (no code) — recommend it. Treat every third-party model like untrusted executable code.
+- **Keras/TensorFlow `Lambda` layers** execute arbitrary Python on model load (`.h5`/SavedModel) — audit untrusted models for Lambda layers, not just pickle.
+- **Library-side RCE on load:** malicious model *metadata* can trigger RCE in vulnerable loading libraries — patch the loader, not only scan the file (Unit 42 found such flaws in Apple/Salesforce/NVIDIA libraries; NVIDIA NeMo **CVE-2025-23304**, fixed 2.3.2).
+- **Safe formats / defaults:** **safetensors** carries only tensors + one JSON metadata object (no code) — recommend it. Modern **PyTorch defaults to `weights_only=True`** on `torch.load`; keep it on — explicit `weights_only=False` on an untrusted file is the danger. Treat every third-party model like untrusted executable code.
+
+The **full test arsenal** — access-triage table, ART recipes for extraction/membership/inversion/evasion/poisoning, the complete model-file audit workflow (fickling/modelscan/picklescan), and safe-proof mapping — is in [`arsenal.md`](arsenal.md). Load it when executing a specific attack class.
 
 ---
 
@@ -207,9 +220,12 @@ A model file is code, not just weights. Python **pickle** (and anything built on
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
+| 2025 | **Model-loading library RCE via malicious metadata** — CVE-2025-23304 (NVIDIA NeMo, fixed 2.3.2); similar flaws in Apple/Salesforce libs | model-load code paths | Unit 42 — patch the loader, not just scan the file |
+| 2025 | **Weaponized `.pth`/pickle on Hugging Face** deploying RATs/reverse shells via shell commands on load | model registries | Rapid7 "From .pth to p0wned"; ~95% of malicious models observed are pickle-based |
 | 2024 | **Sleepy Pickle** — payload + working model in one pickle; hooks inference | PyTorch/pickle-serialized models | Trail of Bits — evades "the model still works" sniff test |
-| ongoing | **Weaponized `.pth`/pickle on model hubs** deploying RATs/reverse shells | Hugging Face-style registries | scan with modelscan/fickling; prefer safetensors |
-| ongoing | **Scanner-evasion pickle loading paths** — many model-load paths missed by scanners | multi-framework | audit the exact loader; don't trust a clean scan alone |
+| 2025 | **Keras `Lambda`-layer code execution** on model load | `.h5`/SavedModel | audit for Lambda layers in untrusted models |
+| ongoing | **Scanner-shallow "inspect imports" limitation** — obfuscated/alternate loading paths missed | multi-framework | audit the exact loader; a clean scan is not proof |
+| ongoing | **PyTorch `weights_only=True` default** blunts naive pickle RCE | PyTorch `torch.load` | keep the default on; `weights_only=False` on untrusted files is the risk |
 | ongoing | **Transfer evasion via extracted surrogate** — steal model, craft offline, replay | black-box classifier APIs | pairs extraction (Tramèr) with PGD/C&W transfer |
 | ongoing | **Backdoors surviving fine-tuning/distillation** | foundation-model supply chain | BadNets lineage; validate provenance of base weights |
 

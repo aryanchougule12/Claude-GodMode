@@ -1,7 +1,7 @@
 ---
 name: godmode-hardware-interfaces
 description: "Embedded hardware debug/bus interface attacks for authorized engagements: identifying and interacting with UART, JTAG, SWD, SPI, and I2C on PCBs; pinout discovery (multimeter, logic analyzer/sigrok-PulseView, JTAGulator); getting a root UART console and interrupting the bootloader (U-Boot); SPI/eMMC flash dumping (flashrom, CH341A, SOIC-8 clip, Bus Pirate); JTAG/SWD debug access and flash read/write (OpenOCD, J-Link, ST-Link); and an introduction to fault-injection/voltage glitching for secure-boot bypass. Produces a firmware dump and/or an interactive root shell on the device. Load for PCB-level hardware hacking, chip-off/flash extraction, serial console access, or JTAG/SWD debugging of an embedded target."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: iot
 surface: "Embedded hardware (PCB debug/bus interfaces)"
@@ -80,6 +80,15 @@ sources:
   - title: "HackTricks — Hardware Hacking"
     url: "https://book.hacktricks.xyz/todo/hardware-hacking"
     kind: research
+  - title: "SEC Consult — SECGlitcher (Part 1): reproducible voltage glitching on STM32 MCUs"
+    url: "https://sec-consult.com/blog/detail/secglitcher-part-1-reproducible-voltage-glitching-on-stm32-microcontrollers/"
+    kind: research
+  - title: "PT SWARM — GigaVulnerability: readout-protection bypass on GigaDevice GD32 MCUs"
+    url: "https://swarm.ptsecurity.com/gigavulnerability-readout-protection-bypass-on-gigadevice-gd32-mcus/"
+    kind: research
+  - title: "NewAE ChipWhisperer — fault injection / side-channel platform"
+    url: "https://github.com/newaetech/chipwhisperer"
+    kind: tool
 ---
 
 # Hardware Debug & Bus Interface Attacks
@@ -214,7 +223,34 @@ Voltage/clock glitching briefly corrupts CPU execution to skip a check — e.g. 
 #   sweep timing+width until the check is skipped (a "glitch win")
 ```
 
-This is iterative, hardware-specific, and can corrupt/brick the target — use dedicated gear (ChipWhisperer-Husky, PicoEMP), characterize on a sacrificial identical unit, and treat a success as a serious finding (secure-boot/RDP bypass; CWE-1299/1263). Deep glitching methodology is its own discipline — this section only orients you.
+This is iterative, hardware-specific, and can corrupt/brick the target — use dedicated gear (ChipWhisperer-Husky, PicoEMP), characterize on a sacrificial identical unit, and treat a success as a serious finding (secure-boot/RDP bypass; CWE-1299/1263). Deep glitching methodology is its own discipline — this section only orients you. Reproducible public methodology exists for the common MCUs: SEC Consult's **SECGlitcher** drives a ChipWhisperer to downgrade STM32 readout protection (sweeping glitch *offset* and *width* against the bootloader's UART read-memory path), and PT SWARM's **GigaVulnerability** chains a debug-interface RDP1 bypass with a voltage glitch on GigaDevice GD32 parts. Key parameters are always glitch offset (when) and width (how long); probe position matters for EM.
+
+---
+
+## Command Arsenal
+
+Curated high-signal commands below. The **exhaustive, copy-paste arsenal** — pinout discovery (multimeter/PulseView/JTAGulator), full UART/U-Boot interaction, SPI/eMMC/NAND dumping across programmers, OpenOCD/J-Link/ST-Link flows per core, and glitching-rig setup — is in [`arsenal.md`](arsenal.md).
+
+```bash
+# --- UART console (3.3V TTL; cross TX/RX; share only GND, NEVER VCC) ---
+screen /dev/ttyUSB0 115200          # sweep baud if garbled: 115200/57600/38400/9600
+#   at U-Boot countdown: press a key -> printenv ; setenv bootargs "${bootargs} init=/bin/sh" ; boot
+
+# --- SPI flash dump in-circuit (SOIC-8 clip; hold SoC in reset to avoid bus contention) ---
+flashrom -p ch341a_spi -c "W25Q128.V" -r dump1.bin
+flashrom -p ch341a_spi -c "W25Q128.V" -r dump2.bin ; sha256sum dump*.bin   # dump twice, compare
+#   Bus Pirate as programmer: flashrom -p buspirate_spi:dev=/dev/ttyUSB0 -r dump.bin
+
+# --- JTAG/SWD (when UART is locked) ---
+openocd -f interface/jlink.cfg -f target/stm32f4x.cfg
+#   telnet localhost 4444 -> halt ; flash banks ; dump_image fw.bin 0x08000000 0x100000 ; reg
+
+# --- Logic analyzer / pinout discovery ---
+sigrok-cli -d fx2lafw --channels D0=TX,D1=RX --config samplerate=24m --samples 120M -o boot.sr
+#   PulseView: add UART decoder, sweep baud. JTAGulator: BYPASS/IDCODE scan to ID pins.
+```
+
+Feed every firmware dump to `godmode-firmware-analysis`; use the live console/shell for dynamic testing.
 
 ---
 
@@ -226,6 +262,8 @@ This is iterative, hardware-specific, and can corrupt/brick the target — use d
 | ongoing | **U-Boot `init=/bin/sh` boot-arg injection** — root shell with no credentials | Linux IoT with an open U-Boot console | classic; disable console / password U-Boot to fix |
 | ongoing | **In-circuit SPI dump via SOIC-8 clip + flashrom** — firmware extraction without desoldering | 25xx SPI NOR flash | hold SoC in reset to avoid bus contention |
 | ongoing | **Voltage/EM glitch of RDP/secure-boot** — skip the protection check to read flash / run unsigned code | MCUs relying only on RDP/secure-boot | ChipWhisperer/PicoEMP; CWE-1299 |
+| 2024 | **SECGlitcher — reproducible STM32 RDP downgrade** via ChipWhisperer voltage glitch on the bootloader read-memory path (offset+width sweep) | STM32 relying on RDP1 | SEC Consult; CWE-1299/1263 |
+| ongoing | **GigaVulnerability — GD32 readout-protection bypass** chaining a debug-interface RDP1 bypass with a voltage glitch | GigaDevice GD32 MCUs | PT SWARM; cite vendor advisory for the specific part |
 
 These are methodology items, not CVEs — device-specific glitch/JTAG findings should cite the vendor advisory for the affected model. Never invent CVE numbers.
 
@@ -276,4 +314,7 @@ openocd -f interface/jlink.cfg -f target/<soc>.cfg   # telnet 4444 -> halt; dump
 - Rapid7 — Intro to embedded hardware hacking — https://www.rapid7.com/blog/post/2019/02/20/iot-security-introduction-to-embedded-hardware-hacking/
 - Eclypsium — Bus Pirate 5 — https://eclypsium.com/blog/bus-pirate-5-the-swiss-arrrmy-knife-of-hardware-hacking/ ; Bus Pirate docs — https://docs.buspirate.com/
 - flashrom — https://www.flashrom.org/ ; OpenOCD — https://openocd.org/doc/html/index.html ; sigrok/PulseView — https://sigrok.org/wiki/PulseView
+- SEC Consult — SECGlitcher (STM32 voltage glitching) — https://sec-consult.com/blog/detail/secglitcher-part-1-reproducible-voltage-glitching-on-stm32-microcontrollers/
+- PT SWARM — GigaVulnerability (GD32 RDP bypass) — https://swarm.ptsecurity.com/gigavulnerability-readout-protection-bypass-on-gigadevice-gd32-mcus/
+- ChipWhisperer — https://github.com/newaetech/chipwhisperer ; full command set: [`arsenal.md`](arsenal.md)
 - HackTricks — Hardware Hacking — https://book.hacktricks.xyz/todo/hardware-hacking

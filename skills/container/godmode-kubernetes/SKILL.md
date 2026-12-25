@@ -1,7 +1,7 @@
 ---
 name: godmode-kubernetes
-description: "Kubernetes attack path methodology for authorized cluster assessments: recon (kubectl auth can-i, kube-hunter), RBAC abuse and privilege escalation (verb/resource combos, escalate/bind, token/secret access, impersonation), service-account token theft and reuse, exposed kubelet (10250) read/exec and the nodes/proxy RCE path, etcd and control-plane exposure, pod-to-node escape, admission-controller / Pod Security bypass, and cloud-metadata (IMDS) pivots from a pod. Tooling: kubectl, kube-hunter, peirates, kubeletctl, kdigger. Load when testing a Kubernetes cluster, a stolen kubeconfig/SA token, or a pod you control."
-version: "1.0.0"
+description: "Kubernetes attack path methodology for authorized cluster assessments: recon (kubectl auth can-i, kube-hunter), RBAC abuse and privilege escalation (verb/resource combos, escalate/bind, token/secret access, impersonation), service-account token theft and reuse, exposed kubelet (10250) read/exec and the nodes/proxy RCE path, etcd and control-plane exposure, pod-to-node escape, admission-controller / Pod Security bypass, and cloud-metadata (IMDS) pivots from a pod, and ingress-nginx IngressNightmare (CVE-2025-1974) admission-controller RCE. Tooling: kubectl, kube-hunter, peirates, kubeletctl, kdigger, rbac-police. Load when testing a Kubernetes cluster, a stolen kubeconfig/SA token, or a pod you control."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: container
 surface: "Kubernetes cluster (control plane, nodes, workloads)"
@@ -79,6 +79,21 @@ sources:
   - title: "Kubernetes — Role Based Access Control (RBAC) documentation"
     url: "https://kubernetes.io/docs/reference/access-authn-authz/rbac/"
     kind: docs
+  - title: "Wiz — IngressNightmare: CVE-2025-1974 unauthenticated RCE in ingress-nginx"
+    url: "https://www.wiz.io/blog/ingress-nginx-kubernetes-vulnerabilities"
+    date: "2025-03"
+    kind: research
+  - title: "Kubernetes Blog — ingress-nginx CVE-2025-1974"
+    url: "https://kubernetes.io/blog/2025/03/24/ingress-nginx-cve-2025-1974/"
+    date: "2025-03"
+    kind: advisory
+  - title: "Unit 42 — Modern Kubernetes Threats: crypto-exchange token-theft intrusion (2025)"
+    url: "https://unit42.paloaltonetworks.com/modern-kubernetes-threats/"
+    date: "2025"
+    kind: research
+  - title: "rbac-police — evaluate Kubernetes RBAC for privilege-escalation paths"
+    url: "https://github.com/PaloAltoNetworks/rbac-police"
+    kind: tool
 ---
 
 # Kubernetes — Cluster Attack Path Methodology
@@ -257,6 +272,47 @@ curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta
 # -> node IAM role creds -> pivot into the cloud account (hand to a cloud skill)
 ```
 
+### IngressNightmare — ingress-nginx admission-controller RCE (CVE-2025-1974)
+
+Wiz's IngressNightmare chain (Mar 2025) turns *pod-network reach to the ingress-nginx admission webhook* into **unauthenticated RCE as the controller** — which typically holds a service account that can read every Secret in the cluster, so RCE here is usually cluster takeover. The admission controller (port 8443, no auth from inside the pod network) parses attacker-supplied `Ingress` config and, via one of three injection bugs (CVE-2025-1097 `auth-tls-match-cn`, CVE-2025-1098 `mirror-*`/UID, CVE-2025-24514 `auth-url`), writes attacker-controlled directives into the NGINX config; CVE-2025-1974 then loads a shared library the attacker staged (e.g. via the client-body temp file) at config validation time.
+
+```bash
+# Is a vulnerable controller reachable? (pod network / in-cluster)
+kubectl get pods -A | grep -i ingress-nginx
+kubectl get validatingwebhookconfigurations -o yaml | grep -iE 'ingress-nginx|8443'
+# version check — vulnerable: < v1.11.0, v1.11.0–1.11.4, or v1.12.0 (fixed 1.11.5 / 1.12.1)
+kubectl -n ingress-nginx get deploy ingress-nginx-controller -o jsonpath='{..image}'
+# From a pod with network reach, POST a crafted AdmissionReview to the webhook (:8443) that
+# injects a config directive loading a staged .so -> RCE in the controller. Use the Wiz/public
+# PoC against an AUTHORIZED lab only; proof = `id`/read the controller SA token, not persistence.
+```
+
+Mitigation to look for (and to recommend if unpatched): the admission webhook disabled (`controller.admissionWebhooks.enabled=false`) or NetworkPolicy restricting who can reach :8443.
+
+---
+
+## Command Arsenal
+
+The blocks above cover the common path. The **full, copy-paste arsenal** — token/identity harvesting, exhaustive `auth can-i`/rbac-police/kubectl-who-can enumeration, every RBAC privesc primitive with the exact verb/resource and the command that abuses it, the complete kubelet (10250/10255) and `nodes/proxy` RCE set via `kubeletctl` and raw curl, etcd dumping, pod→node escape manifests, IMDS/metadata pivots for AWS/GCP/Azure, Peirates-driven end-to-end chains, and IngressNightmare — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set for a specific identity or exposure.
+
+Minimum high-signal set:
+```bash
+TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token); kubectl auth can-i --list   # who am I
+kubectl get secrets -A 2>/dev/null | head; kubectl auth can-i create pods                       # dangerous verbs
+kubeletctl -i --server <node> scan rce                                                          # kubelet exec
+kubectl auth can-i get nodes/proxy                                                              # read-only -> node RCE
+curl -s http://169.254.169.254/latest/meta-data/iam/security-credentials/ 2>/dev/null           # IMDS pivot
+```
+
+## Bypass Playbook
+
+Cluster attacks frequently step around authn/authz and policy rather than through it. Each lever below ties to the control it defeats and the observable; the **full playbook** (anonymous-auth and legacy-port reach, admission-controller/OPA/Kyverno evasion at concept level, audit-log gaps, IMDS hop-limit reasoning) is in [`bypasses.md`](bypasses.md).
+
+- **API-server RBAC & audit** — the kubelet (10250) and `nodes/proxy` paths execute in pods *without* re-checking API-server RBAC and are only partially audited. *Use:* a token with `nodes/proxy get` (common on metrics SAs) becomes node-wide pod RCE; note the audit gap in the report rather than relying on it. *Observable:* kubelet access logs on :10250 not sourced from the API server.
+- **Pod Security Admission `restricted`** — blocks privileged/hostPath pods. *Bypass (concept):* use a workload already exempt (CNI/CSI/monitoring often run privileged), a `baseline`/label-exempt namespace, or `serviceaccounts/token:create` to become an identity that can. *Observable:* admission-webhook denials; privileged-pod creation events.
+- **Admission webhooks themselves** are a target, not just a control — IngressNightmare and other webhook-reachability bugs give RCE from the pod network. *Observable:* unexpected `AdmissionReview` traffic to :8443.
+- **IMDSv2 hop-limit 1** blocks pod→metadata even when routing looks open. *Bypass:* none from a pod if enforced — pivot via node access instead; test before assuming the route works. *Observable:* egress to `169.254.169.254` from a pod.
+
 ---
 
 ## Current Techniques & Recent CVEs
@@ -264,9 +320,9 @@ curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
 | 2026-01 | **nodes/proxy GET → RCE** in any pod on reachable nodes | SAs with `nodes/proxy` get + kubelet reachability | "Read-only" token = node-pod RCE; Horizon3 |
-| 2025 | **SA token theft at scale** — 22% of cloud envs showed token-theft activity | any cluster with mounted/long-lived tokens | Unit 42 Modern Kubernetes Threats |
+| 2025-03 | **IngressNightmare — CVE-2025-1974** (chained w/ CVE-2025-1097/1098/24514) unauth RCE as ingress-nginx controller from the pod network → cluster takeover | ingress-nginx < 1.11.0, 1.11.0–1.11.4, 1.12.0 | CVSS 9.8; ~40% of clusters exposed; fixed 1.11.5 / 1.12.1 (Wiz) |
+| 2025 | **SA token theft → cloud compromise** — crypto-exchange intrusion scraped a CI/CD mgmt SA token; token-theft activity in 22% of cloud envs | clusters with mounted/long-lived tokens | Unit 42 Modern Kubernetes Threats |
 | 2024-12 | **Exposed kubelet 10250** unauth exec + token return (sampled in the wild) | internet-exposed/misconfigured kubelets | Aqua Nautilus |
-| ongoing | **IngressNightmare — CVE-2025-1974 et al.** ingress-nginx admission RCE | ingress-nginx controllers (unpatched) | verify version vs. advisory before claiming |
 | ongoing | **Projected bound tokens** (default since 1.24) limit replay window | tokens are time/audience-scoped | legacy secret tokens still never expire |
 
 Verify any CVE (version, fix) against the upstream advisory before relying on it.
@@ -284,8 +340,8 @@ Verify any CVE (version, fix) against the upstream advisory before relying on it
 - **Audit log (apiserver):** `clusterrolebinding`/`rolebinding` creates, `impersonate` headers, `serviceaccounts/token` creation, bulk `secrets list`, `pods/exec` from unusual SAs, `nodes/proxy` requests.
 - **Falco/Tetragon:** shell in a container reading the SA token path; outbound to `169.254.169.254` from a pod; new privileged/hostPath pod.
 - **Kubelet:** requests to 10250 exec/run endpoints not originating from the API server; any traffic to 10255.
-- **Network:** pods talking directly to node kubelet or etcd; unexpected egress to the cloud metadata IP.
-- **Hunt:** a "read-only"/monitoring SA suddenly exec-ing in pods (nodes/proxy); tokens used from IPs outside the cluster; anonymous API/kubelet access in logs.
+- **Network:** pods talking directly to node kubelet or etcd; unexpected egress to the cloud metadata IP; **unexpected `AdmissionReview`/HTTPS traffic to the ingress-nginx admission webhook (:8443) from arbitrary pods** (IngressNightmare).
+- **Hunt:** a "read-only"/monitoring SA suddenly exec-ing in pods (nodes/proxy); tokens used from IPs outside the cluster; anonymous API/kubelet access in logs; ingress-nginx controller spawning a shell or loading an unexpected `.so`; the controller SA reading Secrets it never read before.
 
 ## Remediation
 
@@ -295,7 +351,7 @@ Verify any CVE (version, fix) against the upstream advisory before relying on it
 - **Protect etcd.** mTLS client certs, network-restricted, **encryption at rest** for secrets.
 - **Pod Security Admission `restricted`** + policy engine (Kyverno/OPA): forbid privileged, hostPath, hostPID/Network, `allowPrivilegeEscalation`.
 - **Block IMDS from pods** (IMDSv2 + hop limit 1 on AWS; metadata firewall / Workload Identity on GCP/Azure) so pod ≠ node IAM.
-- **Patch** ingress controllers, API server, and keep nodes current.
+- **Patch** ingress controllers (**ingress-nginx ≥ 1.11.5 / 1.12.1** for IngressNightmare; if you can't upgrade, disable the admission webhook and/or NetworkPolicy-restrict :8443 to the API server), API server, and keep nodes current. Scope the ingress-nginx controller SA so RCE there isn't automatic cluster-admin.
 
 ## Engagement Cheatsheet
 
@@ -329,4 +385,6 @@ kubeletctl -i --server <node> scan rce
 - Aqua — Exploiting the Kubelet API — https://www.aquasec.com/blog/kubernetes-exposed-exploiting-the-kubelet-api/
 - Horizon3 — nodes/proxy to RCE — https://horizon3.ai/attack-research/when-read-only-isnt-k8s-nodes-proxy-get-to-rce/
 - Unit 42 — Modern Kubernetes Threats — https://unit42.paloaltonetworks.com/modern-kubernetes-threats/
-- Tools: kube-hunter https://github.com/aquasecurity/kube-hunter · peirates https://github.com/inguardians/peirates · kubeletctl https://github.com/cyberark/kubeletctl
+- Wiz — IngressNightmare (CVE-2025-1974) — https://www.wiz.io/blog/ingress-nginx-kubernetes-vulnerabilities ; Kubernetes blog — https://kubernetes.io/blog/2025/03/24/ingress-nginx-cve-2025-1974/
+- Tools: kube-hunter https://github.com/aquasecurity/kube-hunter · peirates https://github.com/inguardians/peirates · kubeletctl https://github.com/cyberark/kubeletctl · rbac-police https://github.com/PaloAltoNetworks/rbac-police
+- Companion files in this skill: [`arsenal.md`](arsenal.md) (full command set) · [`bypasses.md`](bypasses.md) (RBAC/audit/PSA/IMDS evasion).

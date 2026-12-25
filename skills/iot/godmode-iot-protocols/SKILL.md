@@ -1,7 +1,7 @@
 ---
 name: godmode-iot-protocols
 description: "IoT application/messaging protocol testing for authorized engagements: MQTT (unauthenticated brokers, topic enumeration and subscription, message sniffing, ACL bypass, retained/last-will abuse, payload injection to actuators), CoAP (resource discovery via /.well-known/core, unauthenticated GET/PUT/POST, DTLS posture, amplification exposure), AMQP, and local discovery/service protocols mDNS/DNS-SD, SSDP/UPnP (device enumeration, exposed SOAP control actions, IGD port-mapping abuse) plus IoT cloud/REST backend APIs. Focuses on consumer/IIoT device-to-cloud and LAN messaging, not industrial fieldbus (see godmode-ics-ot). Load for MQTT/CoAP/UPnP/mDNS testing, smart-device backend recon, or IoT message-layer assessment."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: iot
 surface: "IoT messaging & discovery protocols (MQTT/CoAP/mDNS/SSDP-UPnP)"
@@ -78,6 +78,15 @@ sources:
   - title: "CISA — UPnP / SSDP exposure and reflection guidance"
     url: "https://www.cisa.gov/news-events/alerts"
     kind: advisory
+  - title: "Eclipse Mosquitto — security advisories (incl. CVE-2026-110486 WebSocket heap overflow)"
+    url: "https://mosquitto.org/blog/"
+    kind: advisory
+  - title: "MQTTX / MQTT Explorer — broker enumeration clients"
+    url: "https://mqttx.app/"
+    kind: tool
+  - title: "aiocoap — Python CoAP client/library"
+    url: "https://github.com/chrysn/aiocoap"
+    kind: tool
 ---
 
 # IoT Messaging & Discovery Protocol Testing
@@ -214,6 +223,35 @@ Device-to-cloud APIs (recovered from firmware/traffic) are often the richest sur
 
 ---
 
+## Command Arsenal
+
+Curated high-signal commands below. The **exhaustive, copy-paste arsenal** — MQTT enumeration/ACL/retained/LWT + actuator injection, CoAP discovery/DTLS/amplification checks, mDNS/DNS-SD, SSDP/UPnP SOAP + IGD, Zigbee/BLE-bridge and RTSP notes, and IoT cloud-API testing — is in [`arsenal.md`](arsenal.md).
+
+```bash
+# --- Discover ---
+nmap -sSU -p T:1883,8883,5672,T:5683,U:5683,U:5353,U:1900 --open <target-or-cidr>
+tshark -i wlan0 -Y 'mqtt||coap||mdns||ssdp' -T fields -e ip.src -e _ws.col.Info
+
+# --- MQTT (the money step: anon subscribe to everything) ---
+mosquitto_sub -h <broker> -p 1883 -t '#' -v              # all topics (auth off if this returns data)
+mosquitto_sub -h <broker> -p 1883 -t '$SYS/#' -v         # broker version/clients/uptime -> CVE lookup
+mosquitto_pub -h <broker> -t 'devices/x/set' -m '{"test":1}'   # authorized actuator test on YOUR device only
+
+# --- CoAP ---
+coap-client -m get coap://<target>/.well-known/core      # resource "sitemap"
+coap-client -m get coap://<target>/sensors/temp          # unauth read
+# PUT/actuate is state-changing: authorized + reversible + test device only
+
+# --- mDNS / SSDP-UPnP ---
+avahi-browse -art                                        # LAN service inventory (zero-auth)
+nmap -sU -p 1900 --script upnp-info <target>
+curl -s http://<device>:<port>/rootDesc.xml             # device + service controlURLs/SCPD
+```
+
+Actuator writes (MQTT `set`, CoAP PUT, UPnP SOAP) move real things — only on test devices you control, reversible, never production.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / Finding | Applies to | Notes / Source |
@@ -223,8 +261,12 @@ Device-to-cloud APIs (recovered from firmware/traffic) are often the richest sur
 | ongoing | **MQTT topic-ACL bypass** — connection authenticated but topics unrestricted (cross-tenant read, actuator write) | Misconfigured brokers | test full read/write per topic |
 | ongoing | **UPnP IGD `AddPortMapping` / WAN-exposed SOAP + SSDP reflection** | Routers/consumer IoT | CWE-284; never expose UPnP to WAN (CISA) |
 | ongoing | **Retained-message / `$SYS` info leak** — credentials/config/version on connect | MQTT brokers | subscribe `#` and `$SYS/#` |
+| 2026 | **Eclipse Mosquitto heap overflow via crafted WebSocket frame (CVE-2026-110486, CVSS ~9.8)** — unauth RCE even with anonymous access disabled; PoC exists | Mosquitto 2.1.0–2.1.2 (verify vs NVD/Eclipse) | read `$SYS/broker/version`, map, patch |
+| 2026 | **EMQX plugin-upload RCE** — broker installs/runs attacker Erlang code at EMQX privilege | EMQX (fixed in 5.8.11/5.9.3/5.10.4/6.0.3/6.1.2/6.2.1 — verify) | restrict dashboard/API; authenticate |
+| 2026 | **Acer local MQTT broker missing auth (CVE-2026-49186)** — any connected client enumerates devices + publishes control messages | Acer product's embedded broker | CWE-306; require auth + per-client ACL |
+| 2026 | **Meari IoT wildcard-topic exposure (CVE-2026-33356)** — low-priv account subscribes to global wildcard, sees other devices' telemetry | Meari-based deployments | enforce per-client topic ACLs |
 
-Verify any CVE number and affected versions against the vendor advisory / NVD before citing — never invent CVE IDs.
+Verify any CVE number and affected versions against the vendor advisory / NVD before citing — never invent CVE IDs. (The CVEs above were surfaced in late-2026 reporting with differing CWE/severity across trackers — confirm each against NVD/Eclipse before quoting specifics.)
 
 ---
 
@@ -277,4 +319,7 @@ curl -s http://<dev>:<port>/rootDesc.xml                  # SOAP controlURLs/SCP
 - Large-scale IoT backend study (2024) — https://arxiv.org/pdf/2405.09662
 - OASIS MQTT 5.0 — https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html ; Mosquitto — https://mosquitto.org/documentation/
 - RFC 7252 (CoAP) — https://datatracker.ietf.org/doc/html/rfc7252 ; RFC 6763 (DNS-SD) — https://datatracker.ietf.org/doc/html/rfc6763
+- Eclipse Mosquitto advisories (CVE-2026-110486) — https://mosquitto.org/blog/
+- aiocoap — https://github.com/chrysn/aiocoap ; MQTTX — https://mqttx.app/
+- Full command set: [`arsenal.md`](arsenal.md) in this folder
 - HackTricks — MQTT/CoAP/UPnP pentesting — https://book.hacktricks.xyz/network-services-pentesting/1883-pentesting-mqtt-mosquitto

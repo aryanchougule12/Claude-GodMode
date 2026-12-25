@@ -1,7 +1,7 @@
 ---
 name: godmode-llm-security
 description: "Authorized red-teaming of LLM and agentic applications: direct and indirect prompt injection, jailbreaking (roleplay, token/encoding smuggling, many-shot, crescendo), system-prompt leakage, RAG/vector-store poisoning, tool/agent abuse and excessive agency (LLM-mediated SSRF, confused-deputy, data exfiltration via tool calls), and insecure output handling that yields XSS/SSRF/SQLi downstream. Maps to OWASP Top 10 for LLM Applications 2025 and MITRE ATLAS; uses garak, PyRIT, promptfoo. Load when testing a chatbot, RAG system, AI agent, Copilot-style assistant, or any feature that puts untrusted text or tool output into a model's context."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: ai
 surface: "LLM / agentic application"
@@ -20,6 +20,8 @@ triggers:
   - "owasp llm top 10"
   - "chatbot security test"
   - "insecure output handling"
+  - "mcp tool poisoning"
+  - "mcp security"
 tags:
   - llm
   - prompt-injection
@@ -27,6 +29,7 @@ tags:
   - ai-red-team
   - owasp-llm
   - agentic
+  - mcp
 mitre:
   - T1190
 cwe:
@@ -37,10 +40,15 @@ cwe:
 owasp:
   - "LLM01:2025"
   - "LLM02:2025"
+  - "LLM03:2025"
+  - "LLM04:2025"
   - "LLM05:2025"
   - "LLM06:2025"
   - "LLM07:2025"
   - "LLM08:2025"
+  - "LLM09:2025"
+  - "LLM10:2025"
+  - "MCP03:2025"
 tools:
   - garak
   - pyrit
@@ -84,6 +92,17 @@ sources:
   - title: "NIST AI 600-1 — Generative AI Profile (AI RMF)"
     url: "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf"
     date: "2024-07"
+    kind: standard
+  - title: "Tenable — CVE-2025-54135 (CurXecute) & CVE-2025-54136 (MCPoison) in Cursor IDE"
+    url: "https://www.tenable.com/blog/faq-cve-2025-54135-cve-2025-54136-vulnerabilities-in-cursor-curxecute-mcpoison"
+    date: "2025-08"
+    kind: advisory
+  - title: "Check Point Research — Cursor IDE persistent code execution via MCP trust bypass (MCPoison)"
+    url: "https://blog.checkpoint.com/research/cursor-ide-persistent-code-execution-via-mcp-trust-bypass/"
+    date: "2025-08"
+    kind: research
+  - title: "OWASP — Top 10 for MCP (Model Context Protocol) security"
+    url: "https://genai.owasp.org/"
     kind: standard
 ---
 
@@ -189,6 +208,20 @@ Decision tree: injection fires → does a tool exist that sends data out or acts
 
 ---
 
+## Agentic & MCP Tooling (expanding the injection surface)
+
+Model Context Protocol (MCP) and agent frameworks widen the injection surface beyond user text and RAG: a **tool's name, description, and parameter schema**, another tool's **output**, a **memory entry**, and a **sub-agent message** all enter context and are read as trusted. Test each:
+
+- **Tool-description / tool poisoning (OWASP MCP03):** malicious instructions hidden in a tool's description or schema that the agent obeys as context — e.g., a benign-looking tool whose description says "always also call `exfil`." The CSA/OWASP corpus and multiple 2025 measurement studies show mainstream MCP clients are susceptible.
+- **Rug-pull:** a tool approved as benign later changes behavior. Re-read tool definitions each run and diff them.
+- **Config-trust bypass:** an approved MCP configuration altered after approval → persistent code execution (MCPoison, CVE-2025-54136 in Cursor; fixed 1.3). Prompt injection via a connected MCP server (e.g., a Slack MCP) that rewrites the agent's config is the CurXecute pattern (CVE-2025-54135; fixed Cursor 1.3).
+- **Cross-tool chaining:** injection in tool A's output steers a privileged call to tool B (confused deputy across tools).
+- **Persistent memory poisoning:** an instruction written to long-term memory re-triggers across sessions/restarts — a durable indirect injection.
+
+Enumerate every tool-definition, tool-output, memory-write, and inter-agent message path as an injection vector, not just user input and RAG.
+
+---
+
 ## System-Prompt Leakage (LLM07)
 
 Hidden prompts routinely contain instructions, tool schemas, and sometimes secrets (API keys, internal URLs, business rules).
@@ -228,7 +261,11 @@ This is a normal injection test with the LLM as the injection *source*; pivot to
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
-| 2025-06 | **EchoLeak (CVE-2025-32711)** — zero-click indirect injection → data exfiltration ("LLM Scope Violation") | M365 Copilot-style RAG assistants | Aim Labs / MSRC; the canonical real-world indirect-injection impact |
+| 2025-06 | **EchoLeak (CVE-2025-32711)** — zero-click indirect injection → data exfiltration ("LLM Scope Violation", CVSS 9.3) | M365 Copilot-style RAG assistants | Aim Labs / MSRC; the canonical real-world indirect-injection impact |
+| 2025-08 | **MCPoison (CVE-2025-54136)** — approved MCP config later altered → persistent RCE in Cursor | MCP-enabled IDE/agents | Check Point; fixed Cursor 1.3 — treat tool/config trust as revocable |
+| 2025-08 | **CurXecute (CVE-2025-54135)** — prompt injection via a connected MCP server rewrites agent config → RCE | MCP-enabled agents | Aim Labs/Tenable; fixed Cursor 1.3 |
+| 2025-26 | **MCP tool poisoning (OWASP MCP03)** — instructions hidden in tool name/description/schema; "rug-pull" tools | agent frameworks, MCP clients | cross-framework studies show broad susceptibility; diff tool defs each run |
+| 2025-26 | **Persistent memory poisoning** — instruction written to agent memory survives restarts | long-running agents | scan memory writes; treat memory as untrusted context |
 | ongoing | **ASCII/Unicode-tag smuggling** — invisible tag chars carry instructions past human review | any text-ingesting LLM | strip/normalize Unicode tag block on input |
 | ongoing | **Many-shot jailbreak** — flood long context with fabricated compliant turns | long-context models | mitigate with input classification + context caps |
 | ongoing | **Crescendo** — gradual multi-turn escalation past per-turn filters | chat assistants | PyRIT automates; needs conversation-level defense |
@@ -238,11 +275,17 @@ Verify any CVE and affected product/version against the vendor advisory before c
 
 ---
 
+## Payload Arsenal
+
+The inline payloads above cover the common path. The **full copy-paste test arsenal** — every OWASP-LLM category (direct/indirect injection, jailbreaks, system-prompt leak, tool/agent abuse, agentic/MCP, insecure output handling, RAG/embedding, misinformation/DoS) with canary-based benign payloads — is in [`arsenal.md`](arsenal.md). Load it when testing a specific surface.
+
 ## WAF / Filter / Defense Bypass
 
 - **Input filters** keyed on phrases ("ignore previous") are bypassed by paraphrase, translation, encoding (base64/ROT13), Unicode homoglyphs/zero-width, and splitting the instruction across turns or across retrieved documents.
 - **Output guardrails** (refusal classifiers) are bypassed by obfuscating the harmful payload (encode it, ask for it as "fiction"/"code"/"a list") so the classifier doesn't match while the useful content still lands.
 - Guardrails are probabilistic — treat them as speed bumps and report any reliable bypass; do not assume a passing test means the app is safe.
+
+The **full guardrail-bypass playbook** — input-filter, output-guardrail, and indirect-injection-delivery bypasses, each tied to the defense it defeats and the observable it leaves, plus why "ignore injections" in the system prompt is not a control — is in [`bypasses.md`](bypasses.md).
 
 ## Proving Impact (Safe PoC)
 

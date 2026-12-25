@@ -1,7 +1,7 @@
 ---
 name: godmode-ios
 description: "iOS app penetration testing for authorized engagements: IPA acquisition and decryption (frida-ios-dump), static analysis with class-dump/otool/Hopper/Ghidra and Info.plist review, Frida & Objection dynamic instrumentation, SSL/TLS pinning bypass (NSURLSession, TrustKit, AFNetworking, Flutter/BoringSSL), keychain dumping and Data Protection class review, URL scheme and Universal Link abuse, jailbreak-detection bypass, pasteboard/clipboard leakage, insecure local storage (NSUserDefaults, plists, Core Data, Realm), and binary protections (PIE/stack-canary/ARC). Maps to OWASP MASVS/MASTG. Load when testing an IPA, a jailbroken/simulator device, iOS app API traffic, or triaging an iOS finding."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: mobile
 surface: "iOS application"
@@ -87,6 +87,16 @@ sources:
     kind: research
   - title: "frida-ios-dump — decrypt and pull IPAs"
     url: "https://github.com/AloneMonkey/frida-ios-dump"
+    kind: tool
+  - title: "Approov — How to defeat Apple DeviceCheck and App Attest (device-farm token abuse)"
+    url: "https://approov.io/knowledge/how-to-defeat-apple-devicecheck-and-appattest"
+    kind: research
+  - title: "Guardsquare — Remove constraints of iOS App Attest"
+    url: "https://www.guardsquare.com/blog/remove-constraints-of-ios-app-attest"
+    date: "2025-07"
+    kind: research
+  - title: "palera1n — checkm8-based jailbreak for modern iOS"
+    url: "https://github.com/palera1n/palera1n"
     kind: tool
 ---
 
@@ -196,6 +206,23 @@ frida -U -f com.target.app -l frida-ios-pinning-bypass.js --no-pause
 
 Layers: `NSURLSession`/`URLSessionDelegate` `didReceiveChallenge:` custom validation, **TrustKit**, **AFNetworking** `AFSecurityPolicy`, and native `SecTrustEvaluate*`. **Flutter** apps pin in BoringSSL and ignore the system proxy — hook `ssl_verify_peer_cert` / use reFlutter and force a proxy (CyberCX). Confirm success by seeing traffic in Burp/mitmproxy with your CA installed and trusted on-device (Settings → General → About → Certificate Trust Settings).
 
+## Bypass Playbook
+
+The quick set covers common stacks; the **full bypass playbook** — ordered jailbreak-detection and pinning hooks per stack (NSURLSession/TrustKit/AFNetworking/`SecTrustEvaluate`, Flutter/BoringSSL), anti-Frida/anti-debug defeats (`ptrace(PT_DENY_ATTACH)`, `sysctl` process-flags), persistence tweaks, and App Attest/DeviceCheck server-side verdict testing — is in [`bypasses.md`](bypasses.md).
+
+```bash
+# Jailbreak detection, then pinning (do in this order)
+objection -g com.target.app explore -s "ios jailbreak disable"
+objection -g com.target.app explore -s "ios sslpinning disable"
+frida -U -f com.target.app -l frida-ios-pinning-bypass.js --no-pause
+# Flutter (BoringSSL + ignores system proxy):
+reflutter target.ipa      # patch verify fn; then transparent proxy / mitmproxy on-device
+# Persistence (Frida bypass dies on detach) — on-device tweaks:
+#   Liberty Lite / A-Bypass (jailbreak detection), SSL Kill Switch 3 (pinning)
+```
+
+A Frida bypass only holds while attached, so reproduce findings and use an on-device tweak for persistence. App Attest/DeviceCheck verify the environment, not in-app hooking, and are enforced server-side — a client bypass only matters if the backend accepts weak/missing/replayed verdicts (see `bypasses.md`).
+
 ---
 
 ## Exploitation — Platform Interaction
@@ -261,6 +288,36 @@ Once pinning is bypassed, treat decrypted API traffic as a normal web/API target
 
 ---
 
+## Command Arsenal
+
+Curated high-signal commands below. The **exhaustive, copy-paste arsenal** — IPA decryption, binary protection checks, full Frida/Objection hook set, keychain/Data-Protection dumping, class-dump/Hopper workflow, URL-scheme + Universal Link abuse, and local-storage extraction — is in [`arsenal.md`](arsenal.md).
+
+```bash
+# --- Decrypt + unpack ---
+frida-ios-dump com.target.app                      # dump decrypted .ipa from a running app (jailbroken)
+unzip -o target.ipa -d ipa_out ; B=ipa_out/Payload/Target.app/Target
+otool -l "$B" | grep -A5 LC_ENCRYPTION_INFO        # cryptid 0 = decrypted, 1 = still encrypted
+
+# --- Static ---
+class-dump -H "$B" -o headers/                     # ObjC class/method surface
+otool -hv "$B" | grep PIE ; otool -Iv "$B" | grep -iE 'stack_chk|objc_release'   # PIE/canary/ARC
+strings -a "$B" | egrep -i 'pinn|TrustKit|jailbreak|Cydia|/bin/sh|AIza|secret'
+plutil -p ipa_out/Payload/Target.app/Info.plist | egrep -i 'URLSchemes|ArbitraryLoads|FileSharing|associated'
+
+# --- Dynamic ---
+frida-ps -Uai ; objection -g com.target.app explore
+frida-trace -U -f com.target.app -m '-[* *Pinning*]' -m '-[* *jailbreak*]'
+
+# --- Platform + storage ---
+objection -g com.target.app explore -s "ios url open target://reset?token=x&next=//evil"
+objection -g com.target.app explore -s "ios keychain dump"      # + accessibility class per item
+objection -g com.target.app explore -s "env"                    # container paths -> plists/sqlite/Realm
+```
+
+Pull API keys and pinning/jailbreak logic from the static pass, then target those exact functions dynamically.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
@@ -270,6 +327,8 @@ Once pinning is bypassed, treat decrypted API traffic as a normal web/API target
 | ongoing | **Pasteboard / Universal Clipboard leakage** — secrets copied to general pasteboard readable cross-app/cross-device | Apps copying OTP/tokens | flag + recommend `UIPasteboard` expiry/local-only |
 | ongoing | **URL-scheme confused deputy** — unprivileged app invokes privileged scheme action | Apps trusting custom schemes | schemes aren't namespaced; validate caller + params |
 | ongoing | **Keychain items without `ThisDeviceOnly`** — migrate via encrypted backup | Apps storing long-lived secrets | set correct accessibility class |
+| 2025 | **App Attest / DeviceCheck device-farm abuse** — hundreds of real iPhones generate genuine attestation tokens sold via API, defeating server-side attestation | Backends relying on App Attest as the sole anti-automation/anti-tamper control | Approov; combine with per-request integrity + anomaly detection |
+| 2025-07 | **App Attest constraints are bypassable client-side** — attestation verifies environment, not in-app RE/hooking; weak server verdict handling makes a client bypass sufficient | Apps gating on App Attest client-side or with loose server verification | Guardsquare; enforce nonce binding + strict verdict server-side |
 
 Verify any CVE number and affected versions against the vendor advisory / NVD before citing — do not cite from memory.
 
@@ -328,4 +387,7 @@ objection -g com.app explore -s "env"   # container paths -> inspect plists/sqli
 - Appknox — iOS jailbreak detection bypass — https://www.appknox.com/blog/ios-jailbreak-detection-bypass
 - Apple — Keychain data protection — https://support.apple.com/guide/security/keychain-data-protection-secb0694df1a/web
 - CyberCX — Flutter pinning bypass — https://cybercx.com.au/blog/flutter-restrictions-bypass/
-- frida-ios-dump — https://github.com/AloneMonkey/frida-ios-dump ; Objection — https://github.com/sensepost/objection ; Frida — https://frida.re/news/
+- Approov — Defeating DeviceCheck / App Attest (device farms) — https://approov.io/knowledge/how-to-defeat-apple-devicecheck-and-appattest
+- Guardsquare — Remove constraints of iOS App Attest (2025) — https://www.guardsquare.com/blog/remove-constraints-of-ios-app-attest
+- Companion files in this folder: [`arsenal.md`](arsenal.md) (full command set), [`bypasses.md`](bypasses.md) (full resilience-bypass playbook)
+- frida-ios-dump — https://github.com/AloneMonkey/frida-ios-dump ; Objection — https://github.com/sensepost/objection ; Frida — https://frida.re/news/ ; palera1n — https://github.com/palera1n/palera1n

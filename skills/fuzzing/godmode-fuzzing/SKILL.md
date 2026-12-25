@@ -1,7 +1,7 @@
 ---
 name: godmode-fuzzing
-description: "Coverage-guided fuzzing for authorized vulnerability research: build and tune harnesses for libFuzzer, AFL++ (fork/persistent mode, CMPLOG/RedQueen, LAF-INTEL, QEMU/Frida modes), and honggfuzz; instrument with ASAN/UBSAN/MSAN; write structure-aware grammars with libprotobuf-mutator and FuzzedDataProvider; build and minimize corpora, extract dictionaries, triage crashes, and integrate with OSS-Fuzz. Covers in-process vs out-of-process fuzzing, snapshot/kernel/differential fuzzing, and Atheris/cargo-fuzz/Jazzer for Python/Rust/Java. Load when fuzzing a parser, library, protocol, file format, or any attacker-reachable input to find memory-safety and logic bugs."
-version: "1.0.0"
+description: "Coverage-guided fuzzing for authorized vulnerability research: build and tune harnesses for libFuzzer, AFL++ (fork/persistent mode, CMPLOG/RedQueen, LAF-INTEL, QEMU/Frida/Nyx modes), honggfuzz, and LibAFL; instrument with ASAN/UBSAN/MSAN/TSAN; write structure-aware grammars with libprotobuf-mutator, FuzzedDataProvider, and Rust arbitrary; build and minimize corpora, extract dictionaries, triage crashes, and integrate with OSS-Fuzz. Covers in-process vs out-of-process, snapshot (Nyx)/kernel (syzkaller)/differential/network fuzzing, LLM-assisted harness generation (OSS-Fuzz-Gen), and Atheris/cargo-fuzz/Jazzer for Python/Rust/Java. Load when fuzzing a parser, library, protocol, file format, or any attacker-reachable input to find memory-safety and logic bugs. Companion arsenal.md carries the full harness/command set."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: fuzzing
 surface: "Native/library/parser code under test"
@@ -38,9 +38,13 @@ tools:
   - afl++
   - libfuzzer
   - honggfuzz
+  - libafl
+  - nyx
+  - syzkaller
   - clang
   - asan
   - oss-fuzz
+  - oss-fuzz-gen
   - libprotobuf-mutator
   - cargo-fuzz
   - atheris
@@ -81,6 +85,30 @@ sources:
     kind: tool
   - title: "rust-fuzz/cargo-fuzz"
     url: "https://github.com/rust-fuzz/cargo-fuzz"
+    kind: tool
+  - title: "AFLplusplus/LibAFL — composable fuzzer framework"
+    url: "https://github.com/AFLplusplus/LibAFL"
+    kind: tool
+  - title: "Nyx snapshot fuzzing (LibAFL book)"
+    url: "https://aflplus.plus/libafl-book/advanced_features/nyx.html"
+    kind: docs
+  - title: "google/syzkaller — kernel fuzzer / syzbot"
+    url: "https://github.com/google/syzkaller"
+    kind: tool
+  - title: "google/oss-fuzz-gen — LLM fuzz-target generation"
+    url: "https://github.com/google/oss-fuzz-gen"
+    date: "2024"
+    kind: tool
+  - title: "Google Security Blog — AI-powered fuzzing (LLM targets)"
+    url: "https://security.googleblog.com/2023/08/ai-powered-fuzzing-breaking-bug-hunting.html"
+    date: "2023-08"
+    kind: research
+  - title: "Project Zero — From Naptime to Big Sleep (AI found SQLite bug fuzzing missed)"
+    url: "https://projectzero.google/2024/10/from-naptime-to-big-sleep.html"
+    date: "2024-10"
+    kind: research
+  - title: "google/fuzztest — FuzzTest / Centipede in-process framework"
+    url: "https://github.com/google/fuzztest"
     kind: tool
 ---
 
@@ -288,27 +316,101 @@ Add a project with a `project.yaml`, `Dockerfile`, and `build.sh` that compiles 
 
 ---
 
+## Modern Fuzzing Frontiers
+
+Beyond the classic in-process loop, these are the techniques that reach the bugs AFL++/libFuzzer alone miss. The exhaustive recipes (build flags, harness skeletons, run lines) are in [`arsenal.md`](arsenal.md) — the high-signal map is here.
+
+### LibAFL — build your own fuzzer
+
+LibAFL (Rust, by the AFL++ team) is not a fuzzer but a library of composable components — observers, feedbacks, mutators, stages, schedulers — so you assemble a fuzzer tuned to the target instead of bending a monolith. Reach for it when you need: a custom feedback (e.g. a domain-specific coverage metric), multi-machine scaling (`LlmpRestartingEventManager`), or an engine the stock tools don't ship (differential, grammar, concolic via SymCC). The `libafl_libfuzzer` crate is a drop-in that runs an existing `LLVMFuzzerTestOneInput` harness with LibAFL's engine — a zero-rewrite upgrade path.
+
+### Snapshot fuzzing — Nyx / Nyx-Net
+
+Nyx is hypervisor-based: a modified QEMU/KVM takes and **resets a full VM snapshot thousands of times per second**, so you fuzz stateful, hard-to-reset targets (hypervisors, bootloaders, kernels, services with heavy init) as if each input were a fresh boot. `libafl_nyx` is the LibAFL front-end (Linux only); targets are bundled into a VM image with the `packer`. Source-instrumented mode needs a modern kernel; binary-only Intel-PT mode needs a 6th-gen+ Intel CPU. **Nyx-Net** extends snapshots to network servers, selectively emulating traffic for up to ~300x throughput over naive network fuzzing — the right tool for protocol daemons that hold session state.
+
+### Kernel fuzzing — syzkaller / syzbot
+
+`syzkaller` is the de-facto coverage-guided kernel fuzzer: it generates sequences of syscalls from declarative `syscall descriptions` (`*.txt`), runs them in VMs under KCOV coverage + KASAN/KMSAN, and auto-reports+bisects. `syzbot` runs it continuously (13,500+ bugs since 2017). Modern additions worth knowing: **Rust kernel fuzzing** (`CONFIG_RUST=y`, 2025), **`syzbot ci`** which fuzzes incoming patch series *during review* (50+ series flagged by late 2025), **KFuzzTest** to target internal (non-syscall) kernel functions directly, and **SYZOS** for KVM/guest fuzzing. For a kernel engagement, write/extend syscall descriptions for the driver/subsystem in scope rather than fuzzing blind.
+
+### LLM-assisted harness generation
+
+The current research frontier (and a real productivity lever):
+
+- **OSS-Fuzz-Gen** (Google, open source) uses an LLM to *write and iteratively repair* fuzz targets for C/C++/Java/Python projects, benchmarked on the OSS-Fuzz platform. It lifted `tinyxml2` from 38%→69% line coverage with no human edits and found 30+ new bugs unreachable by existing targets — including CVE-2024-9143, an OOB read/write in OpenSSL. Use it to bootstrap harnesses for an unfamiliar API, then hand-tune for state-reset and `FuzzedDataProvider` steering.
+- **Big Sleep** (Project Zero + DeepMind, evolved from Project Naptime) is an LLM *agent* that reads code and reasons about bugs rather than mutating bytes. In Oct 2024 it found an exploitable stack buffer underflow in SQLite that **traditional fuzzing had missed**; in mid-2025 it found a SQLite bug (fixed in 3.50.2) reportedly before in-the-wild exploitation. Lesson for the operator: treat LLM-agent analysis and coverage fuzzing as complementary — agents probe deep conditional logic and "variant of a recent fix" hypotheses; fuzzers grind breadth.
+
+> **Honest framing:** LLM harness generation is high-variance — it hallucinates APIs, writes stateful harnesses, and fixes only compile (not runtime) errors. Always read the generated harness against this skill's rules before trusting a coverage number.
+
+### Differential & network/API fuzzing
+
+- **Differential:** feed one input to two implementations (two JSON parsers, two TLS stacks, encoder vs decoder round-trip) and diff outputs/return codes. Finds logic and parsing-divergence bugs that have no memory-safety signature and no sanitizer to catch them. Harness asserts `impl_a(x) == impl_b(x)`.
+- **Network/stateful:** for protocol servers use `AFLNet` (state-machine-aware, replays request sequences and tracks response codes as a state feedback), `Nyx-Net`, or a persistent harness that feeds the fuzzer-controlled buffer straight into the packet-handling function (skip the socket). Model the protocol state machine or you fuzz only the first handshake message.
+- **API/library sequences:** when a single call is shallow, use `FuzzedDataProvider` to carve the input into a *sequence of typed API calls* (op-code + args), so the fuzzer explores call-ordering bugs (UAF via use-after-close, double-init). `FuzzTest`/`Centipede` and LibAFL support this natively.
+
+---
+
+## Command Arsenal
+
+The curated builds/runs above cover the common path. The **full, copy-paste arsenal** — libFuzzer/AFL++/honggfuzz/LibAFL harness skeletons, every sanitizer build line, structure-aware (protobuf/arbitrary/grammar) templates, corpus/dictionary/minimization, Nyx snapshot packaging, syzkaller descriptions, AFLNet network fuzzing, OSS-Fuzz `build.sh`, and per-language (Atheris/cargo-fuzz/Jazzer) recipes, each annotated with when/why — is in [`arsenal.md`](arsenal.md) in this skill folder. Load it when you need the exhaustive set for a specific engine or target class.
+
+```bash
+# the 90% build+run: ASAN+UBSAN+fuzzer, a CMPLOG twin, seed+dict, AFL++ main + libFuzzer secondary
+clang -g -O1 -fsanitize=fuzzer,address,undefined harness.c tgt.c -o t
+AFL_LLVM_CMPLOG=1 afl-clang-lto harness.c tgt.c -o t.cmplog
+afl-cmin -i raw -o corpus -- ./t @@
+afl-fuzz -i corpus -o out -x fmt.dict -c t.cmplog -M main -- ./t @@   # CMPLOG main
+./t corpus -dict=fmt.dict -jobs=8 -workers=8                          # libFuzzer secondary, same out/ cross-pollinates
+afl-health out/            # v5.02c+ campaign health check (deeper than afl-whatsup)
+```
+
+---
+
+## Getting Past Validators & Anti-Fuzzing
+
+A stalled campaign is usually a *gate* the mutator can't pass, not an absence of bugs. Each barrier has a defeat, tied to the observable (coverage plateau at the checker):
+
+| Barrier (where coverage stalls) | Defeat |
+|---|---|
+| Magic bytes / signature (`\x89PNG`) | `-dict` entry, CMPLOG/RedQueen (`-c`), or hardcode the header in the harness and fuzz the body |
+| Length prefix / size field checks | CMPLOG + LAF-INTEL (`AFL_LLVM_LAF_ALL=1`); or compute the field in the harness from the remaining bytes |
+| **Checksum / CRC / hash gate** | Patch the check to always-pass in the fuzz build (`#ifdef FUZZING`), or recompute the checksum in the harness post-mutation (libFuzzer `LLVMFuzzerCustomMutator`) |
+| Nested framing / strict grammar | Structure-aware fuzzing (libprotobuf-mutator / `arbitrary` / grammar mutator) — don't fight it byte-wise |
+| Compression/encryption wrapper | Fuzz the *inner* API after decompress/decrypt, or feed plaintext and compress in the harness |
+| Anti-fuzzing (detects AFL env, inserts fake paths, slows under coverage) | Strip the detection in the fuzz build; diff coverage maps for suspicious fan-out; prefer binary-only QEMU/Nyx so the target can't see instrumentation env vars |
+
+The rule: **move the gate out of the fuzzer's path** (harness-side) rather than hoping mutation guesses a CRC. Document any `#ifdef FUZZING` patch so the finding is reproducible against the real, unpatched binary.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
-| ongoing | **CMPLOG/RedQueen + LAF-INTEL** to defeat magic-byte/length/checksum gates without a dictionary | any binary format with headers | AFL++ docs; replaces most hand-written dictionaries |
-| ongoing | **FRIDA/QEMU persistent binary-only fuzzing** (`AFL_FRIDA_PERSISTENT_ADDR`) | closed-source libs, firmware blobs | AFL++ docs — fuzz without source at near-native speed |
-| ongoing | **Snapshot fuzzing / Nyx & LibAFL** for stateful and kernel targets | hypervisors, kernels, stateful parsers | LibAFL framework (github.com/AFLplusplus/LibAFL) — composable fuzzers |
+| 2024-10 | **OSS-Fuzz-Gen LLM-generated target** found OOB read/write (CVE-2024-9143) in OpenSSL — unreachable by existing targets | C/C++ libraries with APIs no human harnessed | Google OSS-Fuzz-Gen; 30+ new bugs reported |
+| 2024-10 | **Big Sleep (LLM agent) found a SQLite stack buffer underflow that traditional fuzzing missed** | deep conditional logic past a fuzzing saturation point | Project Zero "From Naptime to Big Sleep" |
+| 2025-06 | **Big Sleep found a SQLite bug (fixed in 3.50.2)** reportedly ahead of in-the-wild exploitation | LLM-agent variant-of-recent-fix hunting | Google / Project Zero 2025 |
+| 2025 | **AFL++ v5.x** (AGPL since v5.00c) adds `afl-health` campaign health checker; v5.01c halts on UBSAN when `AFL_USE_UBSAN=1` | all AFL++ campaigns | AFL++ releases — recompile persistent targets for v5 |
+| 2025 | **syzbot CI fuzzes patch series during review** (50+ flagged); Rust kernel fuzzing (`CONFIG_RUST=y`); KFuzzTest for internal funcs | Linux kernel | syzkaller/syzbot (LPC 2025) |
+| ongoing | **CMPLOG/RedQueen + LAF-INTEL** defeat magic-byte/length/checksum gates without a dictionary | any binary format with headers | AFL++ docs; replaces most hand-written dictionaries |
+| ongoing | **FRIDA/QEMU/Nyx persistent binary-only & snapshot fuzzing** (`AFL_FRIDA_PERSISTENT_ADDR`, `libafl_nyx`) | closed-source libs, firmware, hypervisors, stateful servers | AFL++/LibAFL/Nyx — fuzz without source or across heavy state; Nyx-Net ~300x for network |
 | ongoing | **Differential fuzzing** — feed one input to two implementations, diff outputs | parsers, crypto, serializers | finds logic/parsing-divergence bugs sanitizers can't |
 | ongoing | **Continuous OSS-Fuzz** finds thousands of CVEs/year in C/C++ OSS | upstream libraries | google.github.io/oss-fuzz — reproduce locally before reporting |
 
-Verify any specific CVE and affected versions against the vendor/OSS-Fuzz issue before citing it — never invent an OSS-Fuzz issue ID or CVE number.
+Verify any specific CVE and affected versions against the vendor/OSS-Fuzz issue before citing it — never invent an OSS-Fuzz issue ID or CVE number. (CVE-2024-9143 and the Big Sleep SQLite findings are cited from the linked Google/Project Zero advisories.)
 
 ---
 
 ## Detection / Defender View
 
-Fuzzing is a *development/research* activity, but from a target-owner's view:
+Fuzzing is a *development/research* activity, but from a target-owner's view the defensive move is to **out-fuzz the attacker on your own code**:
 
-- **As a defender, fuzz your own code first.** Integrate OSS-Fuzz or a CI fuzzing job (`cargo fuzz`, libFuzzer in CI with a short time budget per PR) so bugs are caught before attackers find them.
-- **Crash telemetry:** repeated SIGSEGV/SIGABRT with ASAN-style stacks in a service under malformed input indicates someone is fuzzing a production endpoint — rate-limit and alert on malformed-input error spikes.
-- **Harden the build:** ship with stack canaries, FORTIFY_SOURCE, CFG/CFI, ASLR/PIE, and compile *fuzz* builds with sanitizers so your own testing surfaces the bug the attacker would.
+- **Fuzz your own code first, continuously.** Integrate OSS-Fuzz (free for eligible OSS) or a CI fuzzing job so bugs are caught before attackers find them. Two complementary cadences:
+  - *Per-PR smoke fuzzing* — run each `LLVMFuzzerTestOneInput` for a short budget (seconds–minutes) seeded from the committed corpus, so a regression that reintroduces a crash blocks the merge. ClusterFuzzLite does this for non-OSS-Fuzz repos.
+  - *Continuous deep fuzzing* — long-running campaigns (OSS-Fuzz/ClusterFuzz, or self-hosted AFL++/LibAFL) with multi-sanitizer builds (ASAN, MSAN, UBSAN separately) and automatic corpus growth, minimization, dedup, and regression bisection.
+- **Adopt LLM-assisted harnessing defensively** — run OSS-Fuzz-Gen against your own hard-to-harness APIs to close the coverage gaps an attacker's agent would target, and review generated harnesses for state-reset correctness.
+- **Commit the corpus and every crash as a regression seed** so fixed bugs can never silently return and coverage is portable across CI runs.
+- **Crash telemetry on production:** repeated SIGSEGV/SIGABRT with memory-fault signatures under malformed input indicates someone is fuzzing a live endpoint — rate-limit, alert on malformed-input/error-rate spikes, and capture a minimized repro from the WAF/app logs.
+- **Harden the build:** ship with stack canaries (`-fstack-protector-strong`), FORTIFY_SOURCE=3, CFI/CFG, ASLR/PIE, RELRO, `-ftrivial-auto-var-init=zero` (kills uninit-memory leaks), and on ARMv8.5+ enable PAC/MTE — each converts a class of exploitation attempt into a crash + alert. Compile *fuzz* builds with sanitizers so your own testing surfaces the bug the attacker would.
 
 ## Remediation
 
@@ -344,10 +446,14 @@ afl-fuzz -i corpus -o out -x fmt.dict -c t.cmplog -M main -- ./t @@
 ## Key References
 
 - CWE-787 (OOB write), CWE-416 (UAF), CWE-125 (OOB read), CWE-190 (integer overflow); ATT&CK T1588.006, T1587.004.
+- Full harness/command set: [`arsenal.md`](arsenal.md) in this skill folder.
 - AFL++ — Fuzzing in depth & Best practices — https://aflplus.plus/docs/
 - LLVM libFuzzer — https://llvm.org/docs/LibFuzzer.html
 - google/honggfuzz — https://github.com/google/honggfuzz
-- Google OSS-Fuzz — https://google.github.io/oss-fuzz/
+- Google OSS-Fuzz — https://google.github.io/oss-fuzz/ ; OSS-Fuzz-Gen (LLM targets) — https://github.com/google/oss-fuzz-gen
+- Project Zero — From Naptime to Big Sleep (2024) — https://projectzero.google/2024/10/from-naptime-to-big-sleep.html
 - Clang AddressSanitizer — https://clang.llvm.org/docs/AddressSanitizer.html
 - Structure-aware fuzzing (google/fuzzing) — https://github.com/google/fuzzing/blob/master/docs/structure-aware-fuzzing.md
-- Atheris — https://github.com/google/atheris ; cargo-fuzz — https://github.com/rust-fuzz/cargo-fuzz ; LibAFL — https://github.com/AFLplusplus/LibAFL
+- Atheris — https://github.com/google/atheris ; cargo-fuzz — https://github.com/rust-fuzz/cargo-fuzz ; Jazzer — https://github.com/CodeIntelligenceTesting/jazzer
+- LibAFL — https://github.com/AFLplusplus/LibAFL ; Nyx snapshot fuzzing — https://aflplus.plus/libafl-book/advanced_features/nyx.html
+- syzkaller / syzbot (Linux kernel) — https://github.com/google/syzkaller ; FuzzTest/Centipede — https://github.com/google/fuzztest

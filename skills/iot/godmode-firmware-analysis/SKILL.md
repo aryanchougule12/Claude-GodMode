@@ -1,7 +1,7 @@
 ---
 name: godmode-firmware-analysis
 description: "Embedded/IoT firmware security analysis for authorized engagements: firmware acquisition (vendor downloads, OTA capture, flash dump), identification and extraction with binwalk, unblob and EMBA, filesystem reconstruction (SquashFS/JFFS2/UBIFS/CramFS/ext), hunting hardcoded secrets/keys/certs/backdoor accounts, bootloader and NVRAM analysis, binary triage of ELF services, and full/partial emulation with QEMU, FirmAE and EMBA to reach a runnable attack surface, plus re-packing modified images. Maps to OWASP FSTM and OWASP IoT Top 10. Load when you have a firmware blob/image, a router/camera/embedded device to analyze, or need to extract and emulate firmware."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: iot
 surface: "Embedded / IoT firmware"
@@ -78,6 +78,16 @@ sources:
   - title: "HackTricks — Firmware Analysis"
     url: "https://book.hacktricks.xyz/hardware-physical-access/firmware-analysis"
     kind: research
+  - title: "INL — SOHO router firmware forensics (binwalk/unblob extraction study)"
+    url: "https://inldigitallibrary.inl.gov/sites/sti/sti/Sort_129141.pdf"
+    date: "2024"
+    kind: research
+  - title: "firmwalker — sensitive-file sweep of extracted firmware"
+    url: "https://github.com/craigz28/firmwalker"
+    kind: tool
+  - title: "sasquatch — patched unsquashfs for vendor SquashFS variants"
+    url: "https://github.com/devttys0/sasquatch"
+    kind: tool
 ---
 
 # Firmware Security Analysis
@@ -239,6 +249,35 @@ Re-packing is for demonstrating persistence or testing update integrity (unsigne
 
 ---
 
+## Command Arsenal
+
+Curated high-signal commands below. The **exhaustive, copy-paste arsenal** — every extraction path (SquashFS/JFFS2/UBIFS/CramFS/CPIO/TRX/uImage, encrypted-image key hunting), secret/key/backdoor sweeps, bootloader/NVRAM analysis, user-mode and full-system emulation (QEMU/FirmAE/EMBA), and re-packing — is in [`arsenal.md`](arsenal.md).
+
+```bash
+# --- Identify + extract ---
+binwalk -E firmware.bin                           # entropy: flat ~0.95+ = encrypted/compressed
+unblob -e ext/ firmware.bin                       # most reliable recursive extractor
+binwalk -Me firmware.bin                          # modern binwalk (v3, Rust) matryoshka extract
+# vendor SquashFS variants that stock unsquashfs chokes on:
+sasquatch -d rootfs rootfs.squashfs
+
+# --- Secret / key / backdoor hunt ---
+firmwalker ext/                                   # automated sensitive-file sweep
+grep -rInE 'BEGIN (RSA|EC|OPENSSH|PRIVATE)|-----BEGIN CERT|api[_-]?key|password|passwd=' ext/
+cat ext/**/etc/shadow 2>/dev/null                 # crack: hashcat -m 1800 / john
+grep -rInE 'telnetd|dropbear|backdoor|debug|factory' ext/etc/init.d ext/etc/rc* 2>/dev/null
+
+# --- Versions -> CVEs (or let EMBA do SBOM+CVE) ---
+sudo ./emba -f firmware.bin -l logs/ -p ./scan-profiles/default-scan.emba
+
+# --- Emulate the real attack surface ---
+sudo ./run.sh -r <brand> firmware.bin             # FirmAE: boot + bring up the web UI
+```
+
+Use static findings (the `system()`/CGI sinks, creds, endpoints) as the map before you emulate.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
@@ -247,6 +286,8 @@ Re-packing is for demonstrating persistence or testing update integrity (unsigne
 | 2025 | **EMBA 2.x full-system emulation** — re-implemented Firmadyne/FirmAE approach, high emulation success | Linux-based routers/cameras | heise / EMBA wiki; auto SBOM+CVE correlation |
 | ongoing | **Reused private keys/certs across a device model** — one extracted key impersonates/decrypts all units | TLS/SSH host keys, signing keys in firmware | CWE-321/798 |
 | ongoing | **Unsigned OTA update accepted** → malicious firmware install | Devices without signature verification | CWE-1051; re-pack PoC |
+| 2026-01 | **SBOM-driven static CVE mapping** — extract (binwalk) then correlate components with Syft/Grype/OSV for offline vuln discovery without emulation | Any extractable Linux firmware | arXiv 2601.01308; complements EMBA's built-in SBOM/CVE |
+| 2024 | **Per-vendor extractor selection** — binwalk for most SOHO routers, unblob for ASUS-style containers; try both before concluding "encrypted" | SOHO routers | INL firmware-forensics study |
 
 Confirm any CVE number and affected versions/models against the vendor PSIRT or NVD before citing — never invent CVE IDs or affected versions.
 
@@ -297,4 +338,7 @@ sudo ./run.sh -r <brand> firmware.bin   # FirmAE -> browse to device, hit the we
 - EMBA — https://github.com/e-m-b-a/emba (wiki: https://github.com/e-m-b-a/emba/wiki/Feature-overview)
 - unblob — https://unblob.org/ ; binwalk — https://github.com/ReFirmLabs/binwalk
 - FirmAE — https://github.com/pr0v3rbs/FirmAE
+- firmwalker — https://github.com/craigz28/firmwalker ; sasquatch — https://github.com/devttys0/sasquatch
+- INL — SOHO router firmware forensics (2024) — https://inldigitallibrary.inl.gov/sites/sti/sti/Sort_129141.pdf
+- Full command set: [`arsenal.md`](arsenal.md) in this folder
 - HackTricks — Firmware Analysis — https://book.hacktricks.xyz/hardware-physical-access/firmware-analysis

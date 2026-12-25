@@ -1,7 +1,7 @@
 ---
 name: godmode-c2-frameworks
 description: "Command-and-control tradecraft for authorized red teams: capabilities, selection, and OPSEC for Cobalt Strike, Sliver, Mythic, and Havoc — listeners and transports (HTTPS/DNS/SMB/TCP), malleable/C2 profiles, beacon jitter and sleep, redirectors, domain fronting and domain categorization/aging, and infrastructure hygiene — paired with the defender view (JA3/JA4/JARM fingerprints, beacon/jitter analysis, and host/network IOCs). Concepts and detection only, no malware build or payload-weaponization steps. Load when planning C2 infrastructure for an engagement or when hunting/detecting C2 for a purple-team report."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: forensics
 surface: "Command-and-control infrastructure and traffic"
@@ -42,6 +42,7 @@ tools:
   - sliver
   - mythic
   - havoc
+  - adaptixc2
   - ja4
 prerequisites:
   - godmode-rules-of-engagement
@@ -80,6 +81,16 @@ sources:
     url: "https://blog.apnic.net/2023/11/22/ja4-network-fingerprinting/"
     date: "2023-11"
     kind: research
+  - title: "Securelist (Kaspersky) — AdaptixC2 network and host detection"
+    url: "https://securelist.com/adaptixc2-network-and-host-detection/119424/"
+    date: "2025"
+    kind: research
+  - title: "Netskope — Advancing C2 beacon detection for malleable frameworks"
+    url: "https://www.netskope.com/blog/advancing-c2-beacon-detection-for-malleable-frameworks"
+    kind: research
+  - title: "Splunk Research — detect known C2 named-pipe defaults (Sysmon 17/18)"
+    url: "https://research.splunk.com/endpoint/90599d85-dc2a-4d4c-8c59-9485c3665828/"
+    kind: research
 ---
 
 # C2 Frameworks — Red-Team Tradecraft & Detection
@@ -107,8 +118,10 @@ Command-and-control is the backbone of a red-team operation: the channel over wh
 | **Sliver** (BishopFox) | Open-source, Go | Cross-platform, mTLS/WireGuard, stagers, easy to self-host | mTLS, HTTP/S, DNS, WireGuard | Default Go TLS stack has recognizable JA3/JA4/JARM — customize |
 | **Mythic** (SpecterOps) | Open-source | Modular: swap agents (Apollo, Poseidon, etc.) and C2 profiles independently; collaborative web UI | Pluggable per-agent (HTTP, DNS, websockets, SMB) | Detection rests on behavior, not one IOC — profile + agent choice matters |
 | **Havoc** | Open-source, C/ASM | Modern sleep obfuscation, indirect syscalls, demon agent | HTTP/S, SMB | Popular, so increasingly signatured; sleep-mask + custom profile needed |
+| **Brute Ratel C4** | Commercial (leaked builds abused) | Low-detection historically; Badger agent; now in vendor signatures post-leak | HTTP/S, DNS, SMB, TCP | Published JARM/host signatures after the leak — no longer "quiet by default" |
+| **AdaptixC2** | Open-source (2025 rise) | Beacon agent, `BEACON_SMB` named-pipe pivot; extensible | HTTP/S, SMB, TCP | Rapidly adopted in real intrusions; Securelist/Unit 42 published NET+HOST detection in 2025 |
 
-Match to the engagement: a mature-EDR target rewards Mythic/Havoc's flexibility and modern evasion; a time-boxed internal with weaker telemetry may be fine on Sliver. Never run a framework on its defaults in a real op — defaults are the most detected artifacts in the industry.
+Match to the engagement: a mature-EDR target rewards Mythic/Havoc's flexibility and modern evasion; a time-boxed internal with weaker telemetry may be fine on Sliver. Never run a framework on its defaults in a real op — defaults are the most detected artifacts in the industry. The **full per-framework + per-transport detection matrix** (default tells to flatten, and the NET/HOST detection of each) is in [`arsenal.md`](arsenal.md) — read your chosen framework's row before go-live and report what the client should have caught.
 
 ---
 
@@ -180,11 +193,14 @@ C2 detection and evasion co-evolve; track what still blends in and what is now r
 
 | Date | Technique / trend | Applies to | Detection notes / Source |
 |---|---|---|---|
-| 2024-10 | **JA4 fingerprints** published for common frameworks (e.g., Sliver) extend JA3 with SNI/ALPN/sig-algs | TLS C2 | Stable `a`/`c` parts survive client randomization — FoxIO JA4+ |
+| 2024-10 | **JA4+ family** (JA4/JA4S/JA4X/JA4SSH) extends JA3 with SNI/ALPN/sig-algs, cert and SSH fingerprints | TLS/SSH C2 | Stable parts survive client randomization and IP/domain rotation; drifts ~yearly as TLS libs update — FoxIO JA4+ |
+| 2025 | **AdaptixC2** open-source framework rises in real intrusions; `BEACON_SMB` named-pipe pivot | HTTP/SMB C2 | Securelist/Unit 42 published NET+HOST detection; Sysmon 17/18 for SMB-beacon pivots |
+| 2025 | **Malleable-framework beacon analytics** cluster periodic low-volume flows despite jitter/profile variance | HTTP C2 | Combine periodicity + TLS fingerprint + reputation — Netskope |
 | 2026 | **Path/encoding variation** (Sliver) produces many traffic clusters, undercutting single-pattern beacon rules | HTTP C2 | Hunt on multiple weak signals combined — Vectra |
-| ongoing | **Sleep-masking / encrypted sleep** (Havoc, modern CS) hides dormant beacon in memory | Host memory | Shrinks in-memory YARA window; detect on wake/unmask and injection |
+| ongoing | **Trusted-service / web-service C2** (Slack/Discord/Telegram/GitHub/cloud APIs) blends with allowed SaaS | Network | Baseline per-host SaaS usage; API-to-unusual-workspace anomaly — SANS (T1102) |
+| ongoing | **Sleep-masking / encrypted sleep** (Havoc Ekko/Foliage, modern CS) hides dormant beacon in memory | Host memory | Shrinks in-memory YARA window; detect on wake/unmask RW→RX and injection |
 | ongoing | **Domain fronting curtailed** by major CDNs | Network | Verify per-provider; many now block mismatched SNI/Host |
-| ongoing | **Default profiles/certs instantly signatured** | All frameworks | JARM/JA3/JA4, default URIs, self-signed certs — never ship defaults |
+| ongoing | **Default profiles/certs/pipe names instantly signatured** | All frameworks | JARM/JA3/JA4, default URIs, self-signed certs, default named pipes (Sysmon 17/18) — never ship defaults |
 
 Verify framework-version-specific detections and any CVE against primary sources before citing; do not invent fingerprint values or CVE numbers.
 

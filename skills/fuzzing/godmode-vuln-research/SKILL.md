@@ -1,7 +1,7 @@
 ---
 name: godmode-vuln-research
-description: "Manual vulnerability research and bug hunting for authorized security work: source-and-sink / taint analysis, attack-surface mapping and reduction, static analysis with CodeQL, Semgrep, weggli, and joern, variant analysis (find siblings of a known bug), and n-day work via patch diffing with BinDiff/Diaphora/Ghidra and git patch analysis. Covers reading code for bug classes, writing custom queries to scale a single finding across a codebase, spotting insufficient patches, and prioritizing reachable, attacker-controlled sinks. Load when auditing source or binaries for 0-day/n-day, triaging a patch, or turning one bug into many via variant analysis."
-version: "1.0.0"
+description: "Manual vulnerability research and bug hunting for authorized security work: target selection, source-and-sink / taint analysis, attack-surface mapping and reduction, static analysis with CodeQL (incl. multi-repo variant analysis), Semgrep, weggli, and joern, variant analysis (find siblings of a known bug), n-day/1-day work via patch diffing with BinDiff/Diaphora/Ghidra and git patch analysis, LLM-assisted code audit (Big Sleep/Naptime-style agents), and responsible disclosure. Covers reading code for bug classes, writing custom queries to scale a single finding across a codebase, spotting insufficient patches, and prioritizing reachable, attacker-controlled sinks. Load when auditing source or binaries for 0-day/n-day, triaging a patch, or turning one bug into many via variant analysis. Companion arsenal.md carries the full query/diffing recipe set."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: fuzzing
 surface: "Source code and compiled binaries under review"
@@ -79,6 +79,20 @@ sources:
   - title: "Trail of Bits — variant analysis methodology"
     url: "https://trailofbits.com/skills/variant-analysis/"
     kind: research
+  - title: "Project Zero — From Naptime to Big Sleep (LLM-agent code audit)"
+    url: "https://projectzero.google/2024/10/from-naptime-to-big-sleep.html"
+    date: "2024-10"
+    kind: research
+  - title: "google/oss-fuzz-gen — LLM-assisted target generation (CVE-2024-9143)"
+    url: "https://github.com/google/oss-fuzz-gen"
+    date: "2024"
+    kind: tool
+  - title: "Diaphora — binary diffing for IDA"
+    url: "https://github.com/joxeankoret/diaphora"
+    kind: tool
+  - title: "CISA/CERT — Coordinated Vulnerability Disclosure process"
+    url: "https://www.cisa.gov/coordinated-vulnerability-disclosure-process"
+    kind: standard
 ---
 
 # Vulnerability Research — Manual Bug Hunting & Variant Analysis
@@ -97,6 +111,23 @@ Fuzzing finds crashes; manual research finds the bugs fuzzers can't reach — lo
 6. **Variant-analyze:** turn the confirmed pattern into a query and run it across the whole codebase (and siblings).
 7. **For n-day:** diff the patch, recover root cause, check for insufficient fixes and unpatched forks/versions.
 8. **Prove & report** minimally and safely.
+
+---
+
+## Target Selection
+
+Before reading a line, pick where your hours pay off. Rank candidate targets/components by:
+
+- **Exposure × privilege.** Remote-unauth code in a default-on feature beats an admin-only parser. Map which code is *reachable* and *trusted*.
+- **Input richness.** Hand-rolled parsers of complex formats (media, fonts, archives, ASN.1, protocols) over simple CRUD — more states, more edge cases.
+- **Memory-unsafe surface.** C/C++, `unsafe` Rust, native extensions (JNI/CGo/N-API), old codecs. Memory-safe app logic shifts you toward logic/authz bugs instead.
+- **Change velocity / recency.** Freshly added or recently refactored code is under-reviewed; `git log --since` and churn metrics point at it. New features ship bugs.
+- **Audit history.** Code never fuzzed or never run through CodeQL is greenfield; code with a recent CVE almost certainly has siblings (→ variant analysis).
+- **Diff-ability for n-day.** If patches ship as readable diffs or you can get pre/post binaries, the patch-to-exploit window is a target in itself.
+
+```bash
+git log --since="6 months ago" --numstat | awk 'NF==3{f[$3]+=$1+$2} END{for(x in f)print f[x],x}' | sort -rn | head  # churn hotspots
+```
 
 ---
 
@@ -231,26 +262,78 @@ When only patched/unpatched binaries exist, diff them to localize the fix:
 - **Ghidra** (free) or IDA for disassembly/decompilation; **BinDiff** or **Diaphora** for function-level matching across the two builds.
 - Prioritize changed functions reachable from untrusted input; ignore refactors and compiler churn (BinDiff similarity scores help).
 
+### N-day → 1-day
+
+Converting a public patch into a working understanding (and detecting unpatched fleets) within the patch-to-exploit window:
+
+1. **Acquire** the patch (git diff, or pre/post binaries from a vendor update).
+2. **Localize** the fix (changed guard/type/bounds check = the bug).
+3. **Reconstruct** the vulnerable precondition and a trigger path from an attacker entry point.
+4. **Check completeness** — did the fix cover all callers/variants? (very often not → fresh 0-day around the patch).
+5. **Prove minimally and safely**; for defensive work, build a *detection* (version check, behavioural signature) for unpatched instances rather than a weaponized exploit.
+
+---
+
+## LLM-Assisted Vulnerability Research
+
+LLM agents are now a real part of the VR toolkit, complementary to (not a replacement for) fuzzing and manual review:
+
+- **Agentic code audit (Big Sleep / Project Naptime).** Project Zero + DeepMind's agent reads code, forms bug hypotheses, and uses tools (debugger, code browser) to confirm them. In Oct 2024 it found an exploitable SQLite stack buffer underflow that **traditional fuzzing had missed**, and in mid-2025 found a SQLite bug (fixed in 3.50.2) reportedly ahead of in-the-wild exploitation. The winning pattern: give the agent a *starting point* — a recently patched bug — and ask it to find **variants**, exactly the variant-analysis loop below but driven by reasoning over semantics instead of a syntactic query.
+- **LLM-assisted harness generation (OSS-Fuzz-Gen).** Writes/repairs fuzz targets to reach code no human harnessed (found CVE-2024-9143 in OpenSSL) — pairs with `godmode-fuzzing`.
+- **Query/rule drafting.** Use an LLM to draft a first CodeQL/Semgrep/weggli query from a described root cause, then *verify every hit by reading the code* — LLM-drafted queries are a starting point, not an oracle.
+
+> **Discipline:** LLM output hallucinates sinks, misjudges reachability, and over-claims exploitability. Treat every agent/LLM finding as a *candidate* requiring the same source→sink + reachability proof as any other. Never feed proprietary/in-scope-only code to a third-party model without authorization.
+
+---
+
+## Technique Arsenal
+
+The queries and workflows above cover the common path. The **full, copy-paste arsenal** — weggli structural patterns per bug class, Semgrep taint rules (multi-language), CodeQL dataflow + MRVA setup, joern CPG queries, ripgrep sink maps, git and binary patch-diffing workflows (BinDiff/Diaphora/Ghidra headless), and a responsible-disclosure template — is in [`arsenal.md`](arsenal.md) in this skill folder. Load it when you need the exhaustive recipe for a specific tool or bug class.
+
+```bash
+# the 90% loop: recon sinks → structural pass → dataflow → variant-analyze
+rg -n '(memcpy|strcpy|system|exec|pickle\.loads|ObjectInputStream)\s*\(' .
+weggli '{ memcpy(_, _, $n - _); }' ./src          # underflow→huge copy
+semgrep --config auto .                            # then a taint rule for the real finding
+#   CodeQL: build db → dataflow query → MRVA across forks/ecosystem
+```
+
+---
+
+## Responsible Disclosure
+
+VR findings only create value safely through coordinated disclosure. Default playbook:
+
+- **Route to the right channel:** vendor PSIRT / `security.txt` / bug-bounty program (HackerOne/Bugcrowd), or a CNA/CERT (CISA CVD, CERT/CC) if the vendor is unresponsive or multiple vendors are affected.
+- **Report content:** affected versions, root-cause class (→ `godmode-vuln-classes`), reachability/trigger conditions, a **minimal non-destructive PoC**, and remediation guidance. No live-target data.
+- **Timeline:** agree a disclosure deadline (90 days is the Project Zero/industry norm; +14-day grace for an imminent fix). Keep PoCs private until a fix ships and users can reasonably patch.
+- **Keep records:** dates, contacts, and a hash of the PoC — disputes over timelines are common.
+- **Never** test a recovered n-day or a new finding against systems outside your written scope, and never publish a working exploit for an unpatched issue.
+
 ---
 
 ## Current Techniques & Recent CVEs
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
+| 2024-10 | **LLM-agent code audit (Big Sleep)** found a SQLite stack buffer underflow that fuzzing missed | deep logic past fuzzing saturation | Project Zero "From Naptime to Big Sleep" |
+| 2024-10 | **LLM-generated fuzz target** (OSS-Fuzz-Gen) found OOB read/write CVE-2024-9143 in OpenSSL | un-harnessed library APIs | Google OSS-Fuzz-Gen |
+| 2025 | **Big Sleep found a SQLite bug (fixed 3.50.2)** via "variant of a recent fix" hunting | agentic variant analysis | Google / Project Zero 2025 |
 | 2023 | **Multi-repository variant analysis (CodeQL MRVA)** — run one query over up to 1,000 GitHub repos | OSS ecosystems, forks | GitHub Security Lab — scale a single bug org-wide |
 | 2025 | **Advisory→rule variant analysis** — derive a Semgrep/weggli rule from a CVE patch, rediscover variants | C/C++ parsers, sibling code | Semgrep "Finding More Zero Days Through Variant Analysis" |
 | ongoing | **Insufficient-patch hunting** — the fix doesn't address root cause; re-exploit around it | any patched CVE | Project Zero methodology — check every patch for completeness |
 | ongoing | **Binary diffing Patch Tuesday** (BinDiff/Diaphora) to recover n-days within hours of release | Windows/closed-source | race the patch-to-exploit window; detect unpatched fleets |
 
-Verify every CVE number and affected-version range against the vendor advisory before citing — never invent CVE IDs or commit hashes.
+Verify every CVE number and affected-version range against the vendor advisory before citing — never invent CVE IDs or commit hashes. (CVE-2024-9143 and the Big Sleep SQLite findings are cited from the linked Google/Project Zero advisories.)
 
 ---
 
 ## Detection / Defender View
 
-- **For defenders, run the same tooling inward:** CodeQL/Semgrep in CI, treat new high-severity findings as release blockers, and do variant analysis on *your own* fixes before shipping so you don't leave siblings.
-- **Watch the patch gap:** attackers diff your patches within hours — minimize the window between patch release and fleet rollout, and assume n-day exploitation of anything slow to deploy.
-- **Telemetry:** VR itself is offline, but exploitation of a researched bug shows as the usual crash/anomaly signatures of its bug class (see `godmode-vuln-classes`). Monitor for probing of recently patched code paths.
+- **For defenders, run the same tooling inward:** CodeQL/Semgrep in CI, treat new high-severity findings as release blockers, run MRVA (or OSS-Fuzz-Gen / an LLM-agent audit) on your *own* code, and do variant analysis on *your own* fixes before shipping so you don't leave siblings.
+- **Close the patch gap:** attackers diff your patches within hours — minimize the window between patch release and fleet rollout, keep an SBOM so you know which forks/vendored copies carry a fixed bug, and assume n-day exploitation of anything slow to deploy. Backport fixes to all supported branches at once so a diff of one branch doesn't reveal an unpatched sibling.
+- **Make your own patches less diff-friendly where it's cheap:** batch security fixes with refactors, ship stripped binaries, and avoid shipping a lone one-line guard change that hands an attacker the exact bug.
+- **Telemetry:** VR itself is offline, but exploitation of a researched bug shows as the usual crash/anomaly signatures of its bug class (see `godmode-vuln-classes`). Monitor for probing of recently patched code paths and for scanners enumerating your version to find unpatched hosts.
 
 ## Remediation
 
@@ -285,10 +368,13 @@ git show <fix_commit> -p       # or BinDiff pre/post binaries → changed funcs
 ## Key References
 
 - CWE-20 (improper input validation), CWE-787/416/78; ATT&CK T1588.006, T1587.004.
+- Full query/diffing/disclosure recipe set: [`arsenal.md`](arsenal.md) in this skill folder.
 - CodeQL docs & variant analysis — https://codeql.github.com/docs/
 - GitHub — Multi-repository variant analysis — https://github.blog/security/vulnerability-research/multi-repository-variant-analysis-a-powerful-new-way-to-perform-security-research-across-github/
 - Semgrep — Finding More Zero Days Through Variant Analysis (2025) — https://semgrep.dev/blog/2025/finding-more-zero-days-through-variant-analysis
 - weggli — https://github.com/weggli-rs/weggli ; joern — https://github.com/joernio/joern
-- BinDiff — https://github.com/google/bindiff ; Ghidra — https://ghidra-sre.org/
-- Google Project Zero blog — https://googleprojectzero.blogspot.com/
+- BinDiff — https://github.com/google/bindiff ; Diaphora — https://github.com/joxeankoret/diaphora ; Ghidra — https://ghidra-sre.org/
+- Google Project Zero blog — https://googleprojectzero.blogspot.com/ ; From Naptime to Big Sleep (2024) — https://projectzero.google/2024/10/from-naptime-to-big-sleep.html
+- OSS-Fuzz-Gen (LLM targets) — https://github.com/google/oss-fuzz-gen
 - Trail of Bits — variant analysis — https://trailofbits.com/skills/variant-analysis/
+- CISA — Coordinated Vulnerability Disclosure — https://www.cisa.gov/coordinated-vulnerability-disclosure-process

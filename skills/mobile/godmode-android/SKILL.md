@@ -1,7 +1,7 @@
 ---
 name: godmode-android
 description: "Android app penetration testing for authorized engagements: APK acquisition and recon (jadx, apktool, aapt), static analysis of manifest/exported components/secrets, Frida & Objection dynamic instrumentation, SSL/TLS pinning bypass (OkHttp/TrustManager/Conscrypt/Flutter/React Native), Network Security Config and user-CA trust, insecure storage (SharedPrefs, SQLite, keystore, external files), deep links / intent redirection / exported component abuse, WebView flaws (JS bridges, intent:// parsing, file access), root-detection bypass, Firebase/backend misconfig, and Dirty Stream content-provider path traversal. Maps to OWASP MASVS/MASTG. Load when testing an APK, a rooted/emulated device, mobile API traffic, or triaging a mobile finding."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: mobile
 surface: "Android application"
@@ -94,6 +94,17 @@ sources:
     url: "https://cybercx.com.au/blog/flutter-restrictions-bypass/"
     date: "2026"
     kind: research
+  - title: "SensePost — Intercepting HTTPS in Flutter: going full hardcore with Frida"
+    url: "https://sensepost.com/blog/2025/intercepting-https-communication-in-flutter-going-full-hardcore-mode-with-frida/"
+    date: "2025"
+    kind: research
+  - title: "Guardsquare — Android and iOS app attestation (why attestation alone is not enough)"
+    url: "https://www.guardsquare.com/blog/android-and-ios-app-attestation"
+    date: "2025-05"
+    kind: research
+  - title: "httptoolkit/frida-interception-and-unpinning — maintained universal unpinning scripts"
+    url: "https://github.com/httptoolkit/frida-interception-and-unpinning"
+    kind: tool
 ---
 
 # Android Application Penetration Testing
@@ -220,6 +231,22 @@ frida -U -f com.target.app -l frida-multiple-unpinning.js --no-pause
 
 Confirm success: traffic now appears in Burp with your CA. If not, you are on the wrong layer — re-check which TLS stack the app uses.
 
+## Bypass Playbook
+
+The quick set covers common stacks; the **full bypass playbook** — ordered root-detection and pinning hooks for every major stack (RootBeer, SafetyNet/Play Integrity concepts, OkHttp/Conscrypt/TrustKit, Flutter/BoringSSL, React Native/Xamarin, native NDK), anti-Frida/anti-debug/anti-emulator defeats, and the matching Objection/Frida one-liners each tied to the defense it defeats — is in [`bypasses.md`](bypasses.md).
+
+```bash
+# Highest-success first try (covers RootBeer + OkHttp/TrustManager/Conscrypt at once)
+frida -U -f com.target.app -l frida-multiple-unpinning.js --no-pause           # @httptoolkit / @WithSecure
+objection -g com.target.app explore -s "android root disable; android sslpinning disable"
+# Flutter (ignores system proxy + user CA, pins in BoringSSL) — Frida alone often cannot locate the fn:
+reflutter base.apk          # patches ssl_x509_session_verify_cert_chain -> true; install patched build + proxy via iptables/ProxyDroid
+# Native/custom pinning that scripts miss — hook the BoringSSL verify entrypoint directly:
+#   SSL_CTX_set_custom_verify / SSL_set_custom_verify / ssl_crypto_x509_session_verify_cert_chain
+```
+
+If a hook "fails", you are almost always on the wrong TLS layer (Flutter/NSC/native), not running a broken script — identify the stack (`strings libflutter.so`, linked libs, `addJavascriptInterface`) and target it. Attestation (Play Integrity/SafetyNet) is enforced server-side, so a client-side bypass of it only helps if the backend trusts the verdict weakly — see `bypasses.md`.
+
 ---
 
 ## Exploitation — Platform Interaction
@@ -311,6 +338,35 @@ Per Firebase docs, `allow read, write: if true;` exposes the whole database. Rep
 
 ---
 
+## Command Arsenal
+
+Curated high-signal commands below. The **exhaustive, copy-paste arsenal** — APK recon/decompile, full Frida/Objection hook set, keystore/storage extraction, deep-link/intent/exported-component abuse, Drozer, WebView bridge probing, and Firebase/backend CRUD — is in [`arsenal.md`](arsenal.md). Load it when you need every variant for a specific surface.
+
+```bash
+# --- Recon / decompile ---
+jadx -d out base.apk ; apktool d base.apk -o smali        # Java + smali/decoded manifest
+aapt dump badging base.apk | egrep 'package|sdkVersion|uses-permission'
+apkid base.apk                                            # packer/obfuscator/anti-analysis fingerprint
+
+# --- Dynamic instrumentation ---
+frida-ps -Uai                                             # list apps over USB
+objection -g com.target.app explore                       # interactive runtime REPL
+frida -U -f com.target.app -l script.js --no-pause        # spawn + hook at launch
+
+# --- Exported-component / deep-link / provider abuse ---
+adb shell am start -n com.target.app/.ExportedActivity    # launch gated screen directly
+adb shell am start -a android.intent.action.VIEW -d "myapp://reset?token=x&next=//evil" com.target.app
+adb shell content query --uri content://com.target.app.provider/users   # provider SQLi/traversal
+
+# --- Storage / keystore ---
+adb exec-out run-as com.target.app cat databases/app.db > app.db ; sqlite3 app.db .tables
+objection -g com.target.app explore -s "android keystore list"          # keystore aliases/entries
+```
+
+Pair recon findings (the `system()`/exec sinks, exported components, backend URLs) with the dynamic set — you already know the targets before you instrument.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
@@ -319,6 +375,8 @@ Per Firebase docs, `allow read, write: if true;` exposes the whole database. Rep
 | 2026-04 | **Intent redirection via 3rd-party SDK** (EngageSDK) — exported activity forwards attacker intent under host identity | Apps bundling vulnerable ad/engagement SDKs | Microsoft research |
 | 2025 | **Flutter pinning/proxy bypass** — Flutter ignores system proxy + user CA; pins in BoringSSL | Flutter apps | reFlutter + native `ssl_verify_peer_cert` hook (CyberCX) |
 | 2025-05 | **Frida 17** — ObjC/Java/Swift bridges split out of core; pin host/device versions | Instrumentation tooling | frida.re release notes |
+| 2025 | **Flutter "full hardcore" Frida interception** — when the BoringSSL verify fn can't be hooked by offset, patch `libflutter.so`/`reFlutter` and force a system proxy; SensePost walks the reliable path | Flutter apps on current engine builds | SensePost 2025; offsets shift per engine version |
+| 2025-05 | **Attestation is not a tamper control** — Play Integrity/SafetyNet verify environment, not in-app RE/hooking; many bypass tools published, and weak server-side verdict handling makes client bypass sufficient | Apps trusting Integrity verdict client-side or loosely server-side | Guardsquare; enforce verdict strictly server-side |
 | ongoing | **Firebase authorization (write-side) exposure** — scripts that test only read miss open write/delete | Firebase RTDB/Firestore/Storage | Intigriti; test full CRUD |
 
 Verify any CVE number and affected versions against the vendor advisory / NVD before citing — do not cite from memory.
@@ -381,4 +439,8 @@ adb exec-out run-as com.app cat databases/app.db > app.db ; sqlite3 app.db .tabl
 - Microsoft — Intent redirection in a 3rd-party SDK (2026) — https://www.microsoft.com/en-us/security/blog/2026/04/09/intent-redirection-vulnerability-third-party-sdk-android/
 - Oversecured — Android deep link vulnerabilities — https://oversecured.com/blog/android-deep-link-vulnerabilities
 - Intigriti — Hacking misconfigured Firebase targets — https://www.intigriti.com/researchers/blog/hacking-tools/hacking-google-firebase-targets
+- SensePost — Intercepting HTTPS in Flutter with Frida (2025) — https://sensepost.com/blog/2025/intercepting-https-communication-in-flutter-going-full-hardcore-mode-with-frida/
+- Guardsquare — App attestation limits (2025) — https://www.guardsquare.com/blog/android-and-ios-app-attestation
+- httptoolkit — frida-interception-and-unpinning — https://github.com/httptoolkit/frida-interception-and-unpinning
+- Companion files in this folder: [`arsenal.md`](arsenal.md) (full command set), [`bypasses.md`](bypasses.md) (full resilience-bypass playbook)
 - Frida release notes — https://frida.re/news/ ; Objection — https://github.com/sensepost/objection

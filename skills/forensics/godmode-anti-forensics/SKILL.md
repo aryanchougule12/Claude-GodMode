@@ -1,7 +1,7 @@
 ---
 name: godmode-anti-forensics
 description: "Detection-validation skill for authorized red teams: exercise a client's logging, EDR, and DFIR capability by safely simulating indicator removal — log tampering/clearing, timestomping, NTFS alternate data streams and EA abuse, artifact cleanup, and anti-forensic staging — and, for every technique, document exactly how DFIR detects it and which artifacts survive. Purpose is measuring detection and recovery coverage, not destruction. Load when a purple-team or red-team objective is to test whether log tampering, timestamp manipulation, or artifact hiding is caught, or when writing the defender-recovery section of a report."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: forensics
 surface: "Host logging, EDR, and DFIR recoverability"
@@ -27,11 +27,20 @@ mitre:
   - T1070
   - T1070.001
   - T1070.002
+  - T1070.003
   - T1070.004
   - T1070.006
+  - T1564.001
   - T1564.004
   - T1562.001
+  - T1562.002
+  - T1562.006
+  - T1562.008
+  - T1490
   - T1485
+  - T1561
+  - T1620
+  - T1027.003
 tools:
   - sysinternals-streams
   - autopsy
@@ -42,6 +51,7 @@ prerequisites:
   - godmode-rules-of-engagement
 related:
   - godmode-c2-frameworks
+  - godmode-edr-evasion
   - godmode-engagement-workflow
   - godmode-reporting
 authorization: required
@@ -64,6 +74,15 @@ sources:
     kind: research
   - title: "Velociraptor — Digital forensic and incident response platform"
     url: "https://docs.velociraptor.app/"
+    kind: tool
+  - title: "MITRE ATT&CK — Inhibit System Recovery (T1490)"
+    url: "https://attack.mitre.org/techniques/T1490/"
+    kind: standard
+  - title: "MITRE ATT&CK — Impair Defenses: Disable Cloud Logs (T1562.008)"
+    url: "https://attack.mitre.org/techniques/T1562/008/"
+    kind: standard
+  - title: "Eric Zimmerman — DFIR tools (MFTECmd, $J/$LogFile, Registry Explorer)"
+    url: "https://ericzimmerman.github.io/"
     kind: tool
 ---
 
@@ -175,6 +194,34 @@ Do **not** kill or blind EDR as a drop-in action. Instead, test whether tamper-p
 
 ---
 
+## Technique Catalog & Detection (consolidated)
+
+The matrix below is the fast index: each indicator-removal class, its ATT&CK ID, what survives, and the detection to measure. This is deliberately **detection-mapped, not a wiping toolkit** — the deliverable is a coverage result. The **exhaustive catalog** — log/timestamp/artifact-hiding/destruction/memory/Linux-mac/cloud/network classes, each with what-survives and how-DFIR-catches-it — is in [`arsenal.md`](arsenal.md). Load it for the full matrix on a specific artifact.
+
+| Class | ATT&CK | What survives (point IR here) | Primary detection |
+|---|---|---|---|
+| Event-log clear | T1070.001 | Security 1102 / System 104; forwarded copies; carved `.evtx` | SIEM 1102/104 rule; forwarded-vs-local diff |
+| Disable logging first | T1562.002 | Config-change event; audit-coverage baseline drop | `auditpol`/EventLog-stop/Sysmon-churn alert |
+| Timestomp ($SI only) | T1070.006 | `$FILE_NAME` in `$MFT`; USN; `$LogFile`; VSS | $SI/$FN compare (MFTECmd/plaso); USN review |
+| ADS / EA hiding | T1564.004 | `dir /r`, `-Stream *`, Streams.exe, `$MFT` `$DATA` | Sysmon 15; EDR **exec-from-stream** (high-signal) |
+| VSS / recovery deletion | T1490 | The `vssadmin delete`/`bcdedit` command itself; backups | Alert on shadow/`bcdedit`/snapshot deletes (ransomware precursor) |
+| Secure-delete / bulk delete | T1070.004 | `$MFT` residual, USN burst, `$I30` slack, VSS | USN/`$I30` carving; EDR tool lineage |
+| Fileless / in-memory | T1620 | Live memory, ETW/EDR, Amcache/ShimCache, network | Live memory acquisition; in-memory scan; cross-artifact execution corroboration |
+| Cloud audit-trail disable | T1562.008 | CloudTrail `StopLogging` record; org trail; Config | Alert on `StopLogging`/`DeleteTrail`; immutable org trail in separate account |
+
+Decision aid — *what did the attacker likely scrub, and where do I still look?*
+
+```text
+Logs gone locally?        -> check forwarded/WEC/SIEM copy + 1102/104 (clear is logged)
+Timestamps suspicious?    -> $SI vs $FN; USN BASIC_INFO_CHANGE; ctime>mtime on Linux
+File "deleted"?           -> $MFT residual + USN + $I30 + VSS + carving
+Nothing on disk at all?   -> acquire MEMORY live; Amcache/ShimCache/Prefetch; network logs
+Shadow copies gone?       -> the delete command is the IOC; treat as ransomware precursor
+Host went silent?         -> agent-heartbeat loss = incident; check WFP/firewall + egress block
+```
+
+---
+
 ## Current Techniques & Recent CVEs
 
 Anti-forensics evolves with telemetry; track what still evades modern EDR and what is now reliably caught.
@@ -182,9 +229,12 @@ Anti-forensics evolves with telemetry; track what still evades modern EDR and wh
 | Date | Technique / trend | Applies to | Detection notes / Source |
 |---|---|---|---|
 | ongoing | **Log clearing trips 1102/104** regardless of method | Windows | High-fidelity SIEM rule; forwarding defeats local clears — MITRE T1070.001 |
-| ongoing | **$SI/$FN timestamp divergence** reveals timestomp | NTFS | USN `BASIC_INFO_CHANGE` + VSS corroborate — MITRE T1070.006 |
+| ongoing | **$SI/$FN timestamp divergence** reveals timestomp; `ctime>mtime` reveals `touch` on Linux | NTFS / ext4 | USN `BASIC_INFO_CHANGE` + VSS corroborate; `debugfs` crtime — MITRE T1070.006 |
 | 2025-05 | **ADS execution** is the detectable moment, not creation | Windows | Sysmon EID 15 + EDR exec-from-stream analytics — SANS ISC / Splunk |
-| ongoing | **USN Journal recovery** reconstructs deleted/renamed files for ~days | NTFS | Journal survives deletion; can be recreated by attacker — verify retention |
+| ongoing | **`vssadmin delete shadows` / `bcdedit` recovery-disable** as a ransomware anti-recovery precursor | Windows | High-fidelity EDR/SIEM alert; immutable backups defeat it — MITRE T1490 / CISA advisories |
+| ongoing | **Cloud log-tampering** (`StopLogging`, `DeleteTrail`, log-bucket delete) | AWS/Azure/GCP | CloudTrail records its own disable; org-level immutable trail + GuardDuty `CloudTrailLoggingDisabled` — MITRE T1562.008 |
+| ongoing | **EDR-killer / telemetry-blinding ecosystem** (BYOVD + WFP egress block) blinds host-side anti-forensics detection | Windows estates | ESET (2026): ~90 EDR killers in active use, 54 BYOVD abusing ~35 drivers — treat sensor-silence/heartbeat-loss as the incident; see `godmode-edr-evasion` |
+| ongoing | **Scanner-shallow carving gaps** — IR that checks only one evidence-of-execution store misses cross-corroboration | Windows | Corroborate Prefetch + Amcache + ShimCache + SRUM + BAM/DAM; a gap in one store is itself a tamper signal |
 | ongoing | **Off-host log forwarding** largely defeats local tampering | All | The single highest-value remediation to recommend |
 
 Verify any CVE-specific evasion against the vendor advisory before citing it; do not invent CVE numbers.

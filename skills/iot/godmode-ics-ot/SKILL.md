@@ -1,7 +1,7 @@
 ---
 name: godmode-ics-ot
 description: "Industrial control system / OT security assessment for authorized, safety-gated engagements: SAFE discovery and enumeration of ICS/SCADA protocols (Modbus/TCP, DNP3, S7comm/S7comm-plus, EtherNet/IP + CIP, OPC-UA, BACnet, Profinet), PLC/RTU/HMI identification, passive-first methodology, throttled nmap NSE + Redpoint/scada-tools scanning, Shodan/Censys exposure mapping, and reading device identity without writing to live process. SAFETY-CRITICAL: active interrogation and any write/control action can disrupt physical processes and endanger people — lab-only for dangerous actions, never test live production control without explicit written sign-off and a control-room abort plan. Load for ICS/OT/SCADA/PLC assessments, OT network recon, or industrial protocol testing."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: iot
 surface: "ICS / OT / SCADA (industrial control networks)"
@@ -83,6 +83,17 @@ sources:
   - title: "Wireshark — ICS protocol dissectors"
     url: "https://www.wireshark.org/docs/dfref/"
     kind: docs
+  - title: "CODESYS Advisory 2025-09 — SysSocket out-of-bounds read (CVE-2025-41739)"
+    url: "https://api-us.codesys.com/fileadmin/user_upload/CODESYS_Group/Ecosystem/Up-to-Date/Security/Security-Advisories/Advisory2025-09_CDS-94934.pdf"
+    date: "2025"
+    kind: advisory
+  - title: "CODESYS Advisory 2025-05 — CmpDevice DoS (CVE-2025-41691)"
+    url: "https://codesys.com/fileadmin/user_upload/CODESYS_Group/Ecosystem/Up-to-Date/Security/Security-Advisories/Advisory2025-05_VIS-5003.pdf"
+    date: "2025"
+    kind: advisory
+  - title: "ISA/IEC 62443 — zones & conduits segmentation model"
+    url: "https://www.isa.org/standards-and-publications/isa-standards/isa-iec-62443-series-of-standards"
+    kind: standard
 ---
 
 # ICS / OT Security Assessment (Safety-Gated)
@@ -197,6 +208,35 @@ Capture the lab PoC (pcap + before/after state) and map it to ATT&CK-ICS (e.g. T
 
 ---
 
+## Command Arsenal
+
+> **SAFETY:** On live OT, use **only** the passive and read-only identity blocks below. Every write/operate/fuzz command is **LAB-ONLY** and marked. Rate-limit is a safety control, not an optimization. No control-room contact + abort plan = do not run even read-only active probes.
+
+Curated below. The **exhaustive, copy-paste arsenal** — passive inventory, per-protocol read-only identity reads (Modbus/S7/EtherNet-IP/DNP3/BACnet/OPC-UA), Shodan/Censys exposure dorks, PCAP analysis, and a clearly fenced LAB-ONLY write/operate section — is in [`arsenal.md`](arsenal.md).
+
+```bash
+# --- PASSIVE (always safe: zero injected packets) ---
+tshark -i eth0 -w ot.pcap                         # capture off a span/TAP
+tshark -r ot.pcap -q -z conv,tcp                  # talkers
+tshark -r ot.pcap -Y 'modbus||s7comm||dnp3||enip||bacnet||opcua' \
+       -T fields -e ip.src -e ip.dst -e _ws.col.Protocol | sort -u
+
+# --- READ-ONLY IDENTITY (authorized + throttled + windowed ONLY) ---
+sudo nmap -sS -Pn --max-rate 10 -T1 -p 102,502,4840,20000,44818,47808 <target>
+nmap -p 502  --script modbus-discover <target>    # FC 43 Read Device ID — read-only
+nmap -p 102  --script s7-info        <target>     # S7 CPU/firmware — read-only
+nmap -p 44818 --script enip-info     <target>     # EtherNet/IP Identity object — read-only
+nmap -p 47808 --script bacnet-info   <target>     # BACnet Who-Is/I-Am — read-only
+python3 -m asyncua.tools.uals -u opc.tcp://<target>:4840    # OPC-UA address-space browse (read-only)
+
+# --- EXTERNAL EXPOSURE (recon only, no direct probe) ---
+# Shodan: port:502 / port:102 / port:44818 / port:47808 / port:20000 / port:4840  tag:ics
+```
+
+Deliverable on live systems is **risk** (reachability + version → CISA advisory match), never a crashed PLC. Write/operate/fuzz/RCE PoC belongs on a digital twin, spare device, or vendor rig only (`arsenal.md` LAB section).
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
@@ -206,6 +246,10 @@ Capture the lab PoC (pcap + before/after state) and map it to ATT&CK-ICS (e.g. T
 | 2024 | **Schneider/CODESYS PLC advisory ICSA-24-144-01** — multiple flaws | Schneider PLCs / CODESYS-based devices | CISA; inventory + patch |
 | ongoing | **Unauthenticated protocols by design** — Modbus/DNP3/S7/BACnet trust any peer on the segment | Legacy OT | segmentation + protocol-aware monitoring, not patching |
 | ongoing | **OPC-UA SecurityPolicy=None / anonymous** — unauthenticated address-space browse/control | Misconfigured OPC-UA servers | enforce certificates + Sign&Encrypt |
+| 2025 | **CODESYS CmpDevice DoS CVE-2025-41691** (CVSS 7.5) — unauthenticated crafted requests crash the runtime | CODESYS Control runtime (CmpDevice) | vendor Advisory 2025-05; exposure of the runtime service is the risk |
+| 2025 | **CODESYS SysSocket OOB read CVE-2025-41739** — unauthenticated via socket communication (Linux/QNX) | CODESYS Control on Linux/QNX | vendor Advisory 2025-09 |
+| 2025 | **CODESYS Visualization auth-bypass CVE-2025-2595** (CVSS 5.3) — unauth read of visualization template files | CODESYS WebVisu/Visualization | vendor advisory; verify affected versions |
+| 2026-03 | **Festo Automation Suite — 128 CODESYS-component vulns (ICSA-26-076-01)** — bundled CODESYS flaws across many products | Festo products embedding CODESYS | CISA advisory; inventory + patch per vendor |
 
 Always verify the CVE number, affected firmware/model, and advisory URL against **cisa.gov/ics-advisories** or the vendor PSIRT before citing — never invent CVE IDs or versions.
 
@@ -258,3 +302,6 @@ nmap -p 502 --script modbus-discover <t> ; nmap -p 102 --script s7-info <t>
 - Nmap NSE modbus-discover — https://nmap.org/nsedoc/scripts/modbus-discover.html ; Redpoint — https://github.com/digitalbond/Redpoint
 - Orange Cyberdefense — Awesome Industrial Protocols — https://github.com/Orange-Cyberdefense/awesome-industrial-protocols
 - CSA — CODESYS PLC2Shell (CVE-2026-127148) — https://labs.cloudsecurityalliance.org/research/csa-research-note-codesys-plc2shell-cve-2026-127148-20261205/
+- CODESYS Security Advisories (CVE-2025-41691 / -41739 / -2595) — https://codesys.com/security/security-reports
+- ISA/IEC 62443 (zones & conduits) — https://www.isa.org/standards-and-publications/isa-standards/isa-iec-62443-series-of-standards
+- Full command set (passive/read-only + fenced LAB-ONLY): [`arsenal.md`](arsenal.md) in this folder

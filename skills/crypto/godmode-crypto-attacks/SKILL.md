@@ -1,7 +1,7 @@
 ---
 name: godmode-crypto-attacks
 description: "Applied cryptographic attacks for authorized pentest, CTF, and crypto research: CBC padding oracle (decrypt + encrypt/forge), ECB cut-and-paste and byte-at-a-time ECB decryption, hash length extension (MD5/SHA-1/SHA-2 Merkle-Damgard MACs), weak/predictable PRNG (Mersenne Twister cloning, time-seeded, LCG), nonce/IV reuse (AES-CTR keystream reuse, GCM forbidden-attack/authentication-key recovery, ECDSA k-reuse), RSA attacks (small-e / low public exponent, common modulus, Hastad broadcast, Franklin-Reiter, Wiener small-d, Bleichenbacher/Marvin PKCS#1v1.5 oracle), CBC bit-flipping for auth/ACL bypass, and JWT alg-confusion crypto overlap. Load when a token, cookie, session blob, licence, or API uses a block cipher, MAC, RSA, or custom crypto you can tamper with or time."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: crypto
 surface: "Application cryptography (tokens, cookies, APIs, custom protocols)"
@@ -51,6 +51,8 @@ tools:
   - hashpump
   - rsactftool
   - padbuster
+  - hashcat
+  - john
 prerequisites:
   - godmode-rules-of-engagement
 related:
@@ -76,6 +78,25 @@ sources:
     url: "https://access.redhat.com/security/cve/CVE-2024-2408"
     date: "2024"
     kind: cve
+  - title: "CVE-2025-0306 — Ruby OpenSSL RSA PKCS#1 v1.5 Marvin timing side-channel (CWE-385)"
+    url: "https://nvd.nist.gov/vuln/detail/CVE-2025-0306"
+    date: "2025-01"
+    kind: cve
+  - title: "ASIACRYPT 2024 / IACR ePrint 2024/296 — Gao & Wang, lattice sieving for ECDSA partial-nonce (sub-1-bit leakage) key recovery"
+    url: "https://eprint.iacr.org/2024/296"
+    date: "2024"
+    kind: research
+  - title: "Buchanan, Gilchrist, Finlow-Bates — ECDSA Cracking Methods (survey)"
+    url: "https://arxiv.org/abs/2504.07265"
+    date: "2025-04"
+    kind: research
+  - title: "Breitner & Heninger — Biased Nonce Sense: lattice attacks against weak ECDSA nonces in the wild (Bitcoin/TLS/SSH)"
+    url: "https://eprint.iacr.org/2019/023.pdf"
+    date: "2019"
+    kind: research
+  - title: "hashcat — hash-mode reference (JWT 16500, bcrypt, NetNTLM, etc.)"
+    url: "https://hashcat.net/wiki/doku.php?id=example_hashes"
+    kind: tool
   - title: "Nonce-Disrespecting Adversaries — practical GCM nonce-reuse (Bock/Zauner/Devlin)"
     url: "https://github.com/nonce-disrespect/nonce-disrespect"
     date: "2016"
@@ -309,10 +330,44 @@ def bitflip(ct, offset, cur_byte, want_byte, bs=16):
 |---|---|---|---|
 | 2023-09 | **Marvin Attack** — RSA PKCS#1 v1.5 decryption is a *timing* oracle (Bleichenbacher class) measurable over the network | Any RSAES-PKCS1-v1_5 decryption endpoint | Kario/Red Hat; move to OAEP — people.redhat.com/~hkario/marvin |
 | 2024-04 | **CVE-2024-2408** OpenSSL, **CVE-2024-30171** BouncyCastle, **CVE-2023-46809** Node.js | RSA PKCS#1v1.5 impls | Marvin family; verify affected versions in each advisory before citing |
+| 2025-01 | **CVE-2025-0306** — Ruby's OpenSSL binding is a Marvin-class RSA timing oracle (CWE-385 covert timing channel) | Ruby apps doing RSA PKCS#1v1.5 decrypt | NVD 2025-01-09; fix = stop using PKCS#1v1.5 (OAEP). Red Hat tracks Marvin across langs/libs incl. an Oracle Java CPU entry — confirm each ID in its advisory |
+| 2024 | **Lattice-sieving nonce recovery** — ECDSA key recovery from *sub-1-bit* average nonce leakage on short curves | Any (EC)DSA leaking even fractional nonce bits (cache/branch/timing) | Gao & Wang, ASIACRYPT 2024 / ePrint 2024/296 — pushes HNP/LLL far past the old ~2-bit threshold |
+| 2024-25 | **In-the-wild ECDSA nonce reuse** across six cryptocurrencies, incl. cross-chain `k` reuse; honeypot-confirmed active theft | Wallets/signers with broken `k` generation | Univ. Liège study (first confirmation attackers actively exploit it); contrast RFC 6979 deterministic nonces as the fix |
 | ongoing | **GCM nonce-reuse "forbidden attack"** recovering `H` → tag forgery | Any AES-GCM with a repeated (key,nonce) | Nonce-Disrespecting Adversaries PoC |
-| ongoing | **ECDSA biased/partial-nonce** key recovery via lattice (HNP/LLL) | Weak `k` generation, leaked nonce bits | pair with timing/EM leaks |
+| ongoing | **ECDSA biased/partial-nonce** key recovery via lattice (HNP/LLL) | Weak `k` generation, leaked nonce bits | pair with timing/EM leaks; see ECDSA Cracking Methods survey (arXiv 2025) |
 
 Always verify a CVE number and affected versions against the vendor advisory — never cite from memory.
+
+---
+
+## Technique Arsenal
+
+The sections above carry the high-signal path. The **full, copy-paste arsenal** — per-primitive working PoCs and tool recipes (padding-oracle decrypt+forge, byte-at-a-time ECB, length-extension command lines, MT19937/LCG/glibc-rand cloners, CTR crib-drag, GCM forbidden-attack `H` recovery, ECDSA k-reuse and lattice/HNP recovery, the RSA attack matrix with `RsaCtfTool` flag mapping, and hash/JWT cracking with `hashcat`/`john`) — is in [`arsenal.md`](arsenal.md) in this skill folder. Load it when you need the exhaustive set for a specific primitive.
+
+Fast tool reflexes:
+
+```bash
+# RSA swiss-army: tries factordb/Fermat/Wiener/Boneh-Durfee/Hastad/common-modulus/small-e/partial-key
+RsaCtfTool --publickey pub.pem --uncipher cipher.bin
+RsaCtfTool --publickey pub.pem --private --attack wiener,boneh_durfee,hastads
+# JWT HS256 weak-secret crack (alg-confusion/weak-key crossover with godmode-jwt)
+hashcat -a 0 -m 16500 jwt.txt wordlist.txt      # mode 16500 = JWT (HMAC)
+john jwt.txt --format=HMAC-SHA256 --wordlist=wordlist.txt
+# Extracted DB hashes -> hashcat modes: MySQL4.1 -m 300, MSSQL2012 -m 1731, Postgres md5 -m 12, bcrypt -m 3200
+# CBC padding oracle (error OR timing/length signal)
+padbuster <url> <ct_b64> 16 -encoding 0 -cookies "sess=<ct_b64>"
+```
+
+## Bypass Playbook
+
+Crypto "bypasses" are about defeating the countermeasures that are supposed to close an oracle: constant-time comparison, generic error pages, rate limits, and padding-check hardening. Each is tied to what it defeats and what it leaves observable. The **full playbook** — timing-oracle statistical extraction (box-test, repeated sampling, network-jitter filtering), distinguishing `MAC-then-pad` vs `pad-then-MAC` failure signals, collapsing a merged error page into an oracle via length/timing deltas, Bleichenbacher/Marvin interval-narrowing acceleration, and tcache-style request minimisation — is in [`bypasses.md`](bypasses.md).
+
+```text
+Defeat generic error page     -> switch the distinguisher to response LENGTH or TIMING, not the error string
+Defeat constant-time MAC check -> target the PADDING check (CBC) / the PARSE step (PKCS#1) which often isn't constant-time
+Defeat rate-limit on oracle    -> batch/parallelise, prioritise high-information guesses, resume from partial state
+Defeat "we use AES so we're safe" -> attack the MODE/IV/nonce/MAC seam, never the primitive
+```
 
 ---
 
@@ -368,7 +423,9 @@ rsactftool --publickey pub.pem --uncipher cipher.bin
 
 - CWE-327 (broken crypto), CWE-328 (weak hash), CWE-330 (insufficient randomness), CWE-347 (improper signature verification), CWE-323 (nonce reuse), CWE-780 (RSA w/o OAEP), CWE-208 (timing side channel); CAPEC-463/97/461; ATT&CK T1557/T1600.
 - Cryptopals — https://cryptopals.com/ (CBC/ECB/MT19937/RSA/GCM challenge sets)
-- Marvin Attack — https://people.redhat.com/~hkario/marvin/ and IACR ePrint 2023/1442 — https://eprint.iacr.org/2023/1442.pdf
+- Marvin Attack — https://people.redhat.com/~hkario/marvin/ and IACR ePrint 2023/1442 — https://eprint.iacr.org/2023/1442.pdf ; CVE-2025-0306 (Ruby) — https://nvd.nist.gov/vuln/detail/CVE-2025-0306
 - Nonce-Disrespecting Adversaries (GCM) — https://github.com/nonce-disrespect/nonce-disrespect
+- ECDSA nonce lattice: Biased Nonce Sense (2019) — https://eprint.iacr.org/2019/023.pdf ; Gao & Wang ASIACRYPT 2024 — https://eprint.iacr.org/2024/296 ; ECDSA Cracking Methods (2025) — https://arxiv.org/abs/2504.07265
 - HackTricks Crypto — https://book.hacktricks.wiki/en/crypto-and-stego/index.html
-- RsaCtfTool — https://github.com/RsaCtfTool/RsaCtfTool
+- RsaCtfTool — https://github.com/RsaCtfTool/RsaCtfTool ; hashcat hash-mode reference — https://hashcat.net/wiki/doku.php?id=example_hashes
+- Companion files: [`arsenal.md`](arsenal.md) (full PoCs + tool recipes), [`bypasses.md`](bypasses.md) (oracle/countermeasure bypass playbook)
