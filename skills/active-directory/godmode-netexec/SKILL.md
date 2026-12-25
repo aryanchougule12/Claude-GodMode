@@ -1,7 +1,7 @@
 ---
 name: godmode-netexec
 description: "NetExec (nxc, the maintained successor to CrackMapExec) for authorized internal network and Active Directory assessment: sweep and authenticate across SMB, LDAP, WinRM, MSSQL, RDP, SSH, FTP, VNC and WMI; validate credentials and spray safely, enumerate hosts/shares/users/groups/policies, find signing-disabled relay targets, dump SAM/LSA/NTDS, and run post-exploitation modules. Load when triaging an internal subnet, validating a credential set, spraying within lockout policy, hunting for SMB-signing-off relay targets, or dumping secrets with NetExec/CrackMapExec."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "Internal network / Active Directory"
@@ -64,6 +64,17 @@ sources:
   - title: "HackTricks — Pentesting SMB / 445"
     url: "https://book.hacktricks.xyz/network-services-pentesting/pentesting-smb"
     kind: research
+  - title: "NetExec v1.4.0 'smoothoperator' release notes (timeroast, mssql_coerce)"
+    url: "https://www.netexec.wiki/news/v1.4.0-smoothoperator"
+    date: "2025"
+    kind: docs
+  - title: "NetExec v1.3.0 'needforspeed' release notes (coerce_plus)"
+    url: "https://www.netexec.wiki/news/v1.3.0-needforspeed"
+    date: "2025"
+    kind: docs
+  - title: "SecuraBV — Timeroast (MS-SNTP computer-account hashes)"
+    url: "https://github.com/SecuraBV/Timeroast"
+    kind: tool
 ---
 
 # NetExec (nxc) — Internal Network & AD Swiss-Army Knife
@@ -172,16 +183,29 @@ nxc smb 10.0.0.0/24 -u admin -p 'pw' -M spider_plus            # crawl shares fo
 nxc -L                                                          # list all modules
 ```
 
+## Command Arsenal
+
+The commands above cover the common flow. The **full, copy-paste arsenal** — the complete protocol sweep + auth matrix (smb/ldap/winrm/mssql/ssh/rdp/wmi/ftp/vnc/nfs), SMB + LDAP enumeration, the spray matrix, SAM/LSA/NTDS (DRSUAPI/VSS/backup_operator) + LSASS/DPAPI harvesting, exec & lateral methods, share spidering, the coercion modules (`coerce_plus`, `mssql_coerce`, `webdav`), `timeroast`, and DB/output/credential-reuse — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set.
+
+## Bypass Playbook / OPSEC
+
+NetExec is loud by default — the game is picking the quietest protocol/exec method per action and staying inside the lockout policy. The full playbook — spray-safety math, the exec-method footprint table (`smbexec`/`wmiexec`/`atexec`/`mmcexec` → their event IDs), secret-dump signatures, protocol/auth hygiene, and quiet-first ordering — is in [`bypasses.md`](bypasses.md).
+
 ## Current Techniques & Recent CVEs
+
+Keep this table dated and sourced; refresh on every `last_verified` bump.
 
 | Date | Technique / change | Notes / Source |
 |---|---|---|
 | ongoing | **Migrate CME → NetExec** | CrackMapExec is unmaintained; `nxc` is the active fork with more protocols/modules (NetExec docs) |
+| 2025 | **`coerce_plus` module (v1.3.0)** — fires PetitPotam/DFSCoerce/MSEven/ShadowCoerce/PrinterBug from one module | pairs with `godmode-relay-poisoning`; `-M coerce_plus -o LISTENER=...` |
+| 2025 | **`timeroast` module (v1.4.0)** — unauthenticated MS-SNTP request returns computer-account hash-derived MACs (hashcat **31300**, `--username`, hashcat v7+) | credential-less; legacy/pre-created accounts occasionally crack (SecuraBV) |
+| 2025 | **`mssql_coerce` + new MSSQL modules (v1.4.0)**; **`backup_operator`** NTDS dump without full DA | widens coercion and privileged-dump surface |
 | ongoing | `--gen-relay-list` signing sweep | one-step discovery of NTLM-relay targets (SMB signing not required) |
-| ongoing | LDAP `--bloodhound -c all` | collect BloodHound data without a separate ingestor |
+| ongoing | LDAP `--bloodhound -c all` + `-M ldap-checker` | collect BloodHound data and read LDAP signing/channel-binding posture without separate tools |
 | ongoing | Built-in `--kerberoasting` / `--asreproast` | roast straight from nxc, then crack offline (see those skills) |
 
-Tool capabilities move fast — confirm flags against the current `nxc --help` and the wiki rather than from memory.
+Tool capabilities move fast — confirm flags against the current `nxc --help` and the wiki rather than from memory; verify any CVE against the vendor advisory.
 
 ## Proving Impact (Safe PoC)
 
@@ -223,5 +247,8 @@ nxc smb dc01 -u da -p p --ntds                        # (gated) domain hashes
 
 - ATT&CK T1110.003, T1021.002, T1003.002/.003, T1135, T1087.002.
 - NetExec docs — https://www.netexec.wiki/ ; repo — https://github.com/Pennyw0rth/NetExec
+- NetExec release notes — v1.4.0 (timeroast/mssql_coerce), v1.3.0 (coerce_plus) — https://www.netexec.wiki/
+- SecuraBV Timeroast — https://github.com/SecuraBV/Timeroast
 - The Hacker Recipes — https://www.thehacker.recipes/
 - HackTricks — Pentesting SMB — https://book.hacktricks.xyz/network-services-pentesting/pentesting-smb
+- Companion files: [`arsenal.md`](arsenal.md) (full protocol/module matrix), [`bypasses.md`](bypasses.md) (OPSEC/footprint).

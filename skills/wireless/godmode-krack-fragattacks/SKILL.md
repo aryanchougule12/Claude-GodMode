@@ -1,7 +1,7 @@
 ---
 name: godmode-krack-fragattacks
 description: "Wi-Fi protocol attacks against WPA/WPA2/WPA3 clients and APs: KRACK key-reinstallation (4-way, group, FT, TDLS, PeerKey, WNM-sleep handshakes), and FragAttacks fragmentation/aggregation design flaws (mixed-key, fragment-cache, A-MSDU injection) plus the plaintext/EAPOL-forwarding implementation bugs. Covers building a rogue-channel-based MitM, nonce/IV reuse to decrypt or replay frames, plaintext-frame and aggregation injection to exfiltrate data or punch packets into a protected network, supplicant/driver testing with Vanhoef's test suites, and mapping affected stacks (wpa_supplicant, hostap, Linux/Android/iOS/macOS/Windows, embedded). Load when assessing a WPA2/WPA3 network's resistance to key reinstallation or frame-fragmentation injection, or when testing a client supplicant/driver for these classes."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "Wi-Fi (802.11) WPA/WPA2/WPA3 clients and access points"
@@ -77,6 +77,13 @@ sources:
     url: "https://nvd.nist.gov/vuln/detail/CVE-2020-24586"
     date: "2021-05"
     kind: cve
+  - title: "NVD — CVE-2025-27558 (FragAttacks A-MSDU aggregation variant in 802.11 mesh / AMPE)"
+    url: "https://nvd.nist.gov/vuln/detail/CVE-2025-27558"
+    date: "2025-03"
+    kind: cve
+  - title: "hostap security advisories (w1.fi) — KRACK & FragAttacks fix versions"
+    url: "https://w1.fi/security/"
+    kind: advisory
 ---
 
 # KRACK & FragAttacks — Wi-Fi Protocol Attacks
@@ -217,16 +224,63 @@ WPA3-SAE fixes the PSK-cracking angle but **not** KRACK group-key or FragAttacks
 
 ---
 
+## Command Arsenal
+
+Curated bring-up + test-suite subset below. The **exhaustive set** — rig/driver selection, `disable-hwcrypto.sh`, every `krack-test-client.py` and `fragattacks.py` test case mapped to its CVE, channel-based MitM, safe-PoC captures, and the per-stack patch-landmark table — is in [`arsenal.md`](arsenal.md). The suites are the ground truth; validate the rig with the `ping` sanity test before trusting any "not vulnerable" verdict.
+
+```bash
+# --- recon: which handshakes/features expose which CVE ---
+sudo tshark -i wlan0mon -Y 'wlan.fc.type_subtype==0x08' \
+  -T fields -e wlan.ssid -e wlan.rsn.akms \
+  -e wlan.rsn.capabilities.mfpc -e wlan.rsn.capabilities.mfpr   # PMF/MFP state
+sudo tshark -i wlan0mon -Y 'wlan.tag.number==55'                # Mobility Domain IE = FT (CVE-2017-13082)
+
+# --- KRACK: key-reinstallation test suite ---
+git clone https://github.com/vanhoefm/krackattacks-scripts && cd krackattacks-scripts/krackattack
+sudo ./disable-hwcrypto.sh                 # some drivers need this or you get false negatives
+./krack-test-client.py                     # all 4-way variants; connect target to printed SSID
+./krack-test-client.py --tptk              # temporary-PTK variant (defeats some partial fixes)
+./krack-test-client.py --group             # group-key handshake (CVE-2017-13080/13081)
+./krack-ft-test.py                         # 802.11r FT reassoc (CVE-2017-13082), AP-side
+
+# --- FragAttacks: fragmentation/aggregation suite ---
+git clone https://github.com/vanhoefm/fragattacks && cd fragattacks && ./build.sh
+sudo ./pyenv/bin/python fragattacks.py wlan0 ping         # SANITY: must connect + get reply
+sudo ... fragattacks.py wlan0 ping I,P,P                  # plaintext inject (impl bugs — test FIRST)
+sudo ... fragattacks.py wlan0 mixed-key                   # CVE-2020-24587 (design flaw)
+sudo ... fragattacks.py wlan0 cache-poison                # CVE-2020-24586 (fragment cache)
+sudo ... fragattacks.py wlan0 ping I,E,E --amsdu          # CVE-2020-24588 (A-MSDU aggregation)
+```
+
+**Required hardware:** an ath9k/ath10k or mt76 radio for the attacker AP (a bad card = false negatives), plus the real target device under test. See [`arsenal.md`](arsenal.md) for the chipset table and the patch-state verification commands.
+
+## Bypass Playbook & OPSEC
+
+Modern hardening (PMF, WPA3, FT, disabled handshakes) changes which variant is reachable but rarely closes these flaws outright. The **full mapping** — PMF-required → use CSA not deauth; WPA3 still exposes group-key + fragments; cipher-dependent severity (TKIP/GCMP forge vs CCMP replay); driver false-negative traps; E2E-encryption blunting — is in [`bypasses.md`](bypasses.md). Headline:
+
+| Control | Still works? | Your move |
+|---|---|---|
+| **PMF required** (WPA3, 6 GHz) | **Yes** — protects mgmt frames, not key install/fragments | move the client with **CSA**, not spoofed deauth; FT reassoc needs no disconnect |
+| **WPA3-SAE** | **Yes** — group-key + fragmentation unchanged | run the suites anyway; add Dragonblood downgrade if Transition mode |
+| **CCMP only (no TKIP)** | partial | reinstall → **replay**/one-way decrypt (TKIP/GCMP reinstall = full forge) |
+| **FT/802.11r enabled** | **amplifies** | CVE-2017-13082 is the most reliable KRACK variant (no client disconnect) |
+| **TDLS/WNM/PeerKey disabled** | removes those variants | don't test handshakes the target never negotiates |
+
+**OPSEC:** the channel-based MitM, CSA beacons, and forced reconnects are loud (duplicate BSSID on a 2nd channel + EAPOL M3 retransmit bursts). Run in an isolated/RF-shielded lab, keep the target set to authorized device(s), get rogue-AP/injection in writing, and prove impact with nonce/IV reuse or a single tagged test packet — never pivot into live client traffic.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
-| 2021-05 | **FragAttacks** design flaws (CVE-2020-24586/24587/24588) | every Wi-Fi device (standard-level) | Vanhoef USENIX 2021; test with `fragattacks` suite |
-| 2021-05 | **Plaintext/A-MSDU impl bugs** (CVE-2020-26140…26147) | per-driver/firmware | often unpatched in embedded/IoT Wi-Fi; test these first |
-| 2017-10 | **KRACK** key reinstallation (CVE-2017-13077…13088) | WPA/WPA2 supplicants; `wpa_supplicant ≤ 2.6` all-zero-key bug | Android 6/Linux `wpa_supplicant` 2.4–2.6 reinstalled an all-zero TK — trivially decryptable |
+| 2025-03 | **CVE-2025-27558** — FragAttacks A-MSDU variant in 802.11 **mesh (AMPE)** | mesh nets (WPA/WPA2/WPA3/WEP) in 802.11 REVme D1.1–D7.0 | NVD: stems from an **incorrect fix of CVE-2020-24588**; non-SSP A-MSDU injection toward mesh peers; CVSS 9.1. Mitigation: disable mesh if unused. Verify affected builds. |
 | 2024-05 | **SSID Confusion (CVE-2023-52424)** | 802.11 standard | adjacent MitM/VPN-drop vector; pairs well with these as the lure — see `godmode-deauth-disassoc` |
+| 2021-05 | **FragAttacks** design flaws (CVE-2020-24586/24587/24588) | every Wi-Fi device (standard-level) | Vanhoef USENIX 2021; test with `fragattacks` suite. Kernel `mac80211`/supplicant fixes landed 2021-05. |
+| 2021-05 | **Plaintext/A-MSDU impl bugs** (CVE-2020-26139…26147) | per-driver/firmware | often unpatched in embedded/IoT Wi-Fi; **test these first** (simplest, most devastating) |
+| 2017-10 | **KRACK** key reinstallation (CVE-2017-13077…13088) | WPA/WPA2 supplicants; `wpa_supplicant ≤ 2.6` all-zero-key bug | Android 6/Linux `wpa_supplicant` 2.4–2.6 reinstalled an **all-zero TK** — trivially decryptable; broadly fixed in `wpa_supplicant` 2.7 |
 
-Verify per-device firmware fix versions against the vendor advisory before asserting "patched" — do not infer from OS version alone.
+Verify per-device firmware fix versions against the vendor advisory before asserting "patched" — do not infer from OS version alone. The `arsenal.md` patch-landmark table lists the fix versions per stack. Treat the SentinelOne "RCE" framing of CVE-2025-27558 as unverified — NVD describes frame injection, not code execution.
 
 ---
 
@@ -284,4 +338,6 @@ sudo airodump-ng --band abg wlan0mon
 - KRACK — https://www.krackattacks.com/ and CCS 2017 paper — https://papers.mathyvanhoef.com/ccs2017.pdf
 - FragAttacks — https://www.fragattacks.com/ and USENIX 2021 paper — https://papers.mathyvanhoef.com/usenix2021.pdf
 - Test tools: krackattacks-scripts — https://github.com/vanhoefm/krackattacks-scripts ; fragattacks — https://github.com/vanhoefm/fragattacks
-- CVEs: CVE-2017-13077…13088 (KRACK); CVE-2020-24586/24587/24588 + CVE-2020-26139…26147 (FragAttacks) — verify affected firmware on the vendor advisory and NVD.
+- CVEs: CVE-2017-13077…13088 (KRACK); CVE-2020-24586/24587/24588 + CVE-2020-26139…26147 (FragAttacks); CVE-2025-27558 (mesh/AMPE A-MSDU variant) — verify affected firmware on the vendor advisory and NVD.
+- hostap fix versions / advisories — https://w1.fi/security/
+- Full command arsenal: [`arsenal.md`](arsenal.md) · Defense bypass & OPSEC: [`bypasses.md`](bypasses.md)

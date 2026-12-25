@@ -1,7 +1,7 @@
 ---
 name: godmode-ad-persistence
 description: "Active Directory domain persistence for authorized red-team operations: forged Kerberos tickets (Golden, Silver, Diamond, Sapphire), krbtgt abuse, DCSync-backed credential persistence, DSRM logon, AdminSDHolder/SDProp backdoors, GPO and scheduled-task footholds, certificate-based persistence (ADCS), skeleton key, and SID-history injection. Load when, during a sanctioned engagement, you have Domain Admin / DC access and need to establish or analyze durable domain persistence, or to understand how each technique is detected and removed."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "Active Directory domain persistence"
@@ -63,6 +63,13 @@ sources:
   - title: "Rubeus & mimikatz documentation"
     url: "https://github.com/GhostPack/Rubeus"
     kind: tool
+  - title: "Akamai — BadSuccessor (dMSA abuse, CVE-2025-53779) and post-patch analysis"
+    url: "https://www.akamai.com/blog/security-research/badsuccessor-is-dead-analyzing-badsuccessor-patch.html"
+    date: "2025-08"
+    kind: research
+  - title: "The Hacker Recipes — DCShadow"
+    url: "https://www.thehacker.recipes/ad/persistence/dcshadow"
+    kind: research
 ---
 
 # Active Directory Domain Persistence
@@ -132,19 +139,37 @@ Diamond/Sapphire exist specifically to evade the heuristics that catch golden ti
 
 If you control a CA or can enrol as a privileged principal, a stolen/forged certificate authenticates via PKINIT for the cert's full validity (often years) and survives password changes. See `godmode-adcs-abuse` (Certipy `forge`/`ca` / golden-certificate). Rotating krbtgt does **not** revoke these — they must be revoked at the CA.
 
+## DCShadow (stealthy change delivery)
+
+**DCShadow** registers a temporary rogue DC and pushes directory changes via replication, so the write does not land in a real DC's normal object-modification log the same way. It is a *delivery mechanism* for the ACL/SID-history/AdminSDHolder persistence above — quiet, but requires DA/replication rights. See `godmode-dcsync-dcshadow`. Teardown = revert whatever attribute/ACE was pushed and de-register any lingering rogue-DC object.
+
 ## GPO / Task / Logon Persistence
 
-- Malicious **GPO** linked to an OU/domain (startup script, scheduled task, Restricted Groups adding your account to local admins) — high-impact, well-logged.
+- Malicious **GPO** linked to an OU/domain (startup script, scheduled task, Restricted Groups adding your account to local admins) — high-impact, well-logged. `pygpoabuse`/`SharpGPOAbuse`. Teardown: revert the GPO to its backed-up state, delete the task/script, remove added memberships.
 - Scheduled tasks / services on Tier-0 hosts; logon scripts. Lower-tier, use where appropriate.
+
+## Command Arsenal
+
+The outlines above cover each mechanism. The **full, copy-paste arsenal — every mechanism with its exact teardown** (golden/silver/diamond/sapphire with realistic lifetimes, DCSync-on-demand, DSRM, skeleton key, AdminSDHolder/SDProp, DACL & replication-rights backdoors, SID history, DCShadow delivery, ADCS golden certificate, GPO/task), plus the artifact-log template — is in [`arsenal.md`](arsenal.md). Load it when deploying (and removing) a specific mechanism.
+
+## Bypass Playbook / OPSEC & Removal
+
+Persistence OPSEC is **looking like legitimate Kerberos/directory activity while staying fully removable**. The full playbook — forged-ticket hygiene (lifetime/AES/real-user/Diamond-Sapphire to beat golden heuristics), per-mechanism detection, and the **removal-completeness matrix** (what survives a pw reset vs krbtgt ×2 vs reboot vs CA revocation) that defines a complete eviction checklist — is in [`bypasses.md`](bypasses.md).
 
 ## Current Techniques & Recent CVEs
 
-| Date | Technique | Notes / Source |
+Keep this table dated and sourced; refresh on every `last_verified` bump.
+
+| Date | Technique / CVE | Notes / Source |
 |---|---|---|
-| ongoing | **Diamond/Sapphire tickets** over Golden | evade golden-ticket heuristics by basing the PAC on a real ticket (Rubeus/impacket) |
-| ongoing | **Golden certificate** (ADCS) | cert persistence survives krbtgt rotation; revoke at CA (Certipy) |
-| ongoing | **AdminSDHolder** ACE | re-grants Tier-0 rights via SDProp even after group removal (SpecterOps) |
-| ongoing | PAC hardening (post Nov-2021 / CVE-2021-42287/42278 era) | validates forged-ticket assumptions; keep DCs patched — verify specifics vs. advisory |
+| ongoing | **Diamond/Sapphire tickets** over Golden | evade golden-ticket heuristics by basing the PAC on a real ticket (Rubeus `diamond`; impacket `ticketer -request -impersonate`) |
+| ongoing | **Golden certificate** (ADCS) | cert persistence survives krbtgt rotation; **only** revoked at the CA (Certipy `forge`/`ca`) — the most-missed remediation |
+| ongoing | **AdminSDHolder / SDProp** ACE | re-grants Tier-0 rights every ~60 min even after group removal (SpecterOps) |
+| ongoing | **DCShadow** delivery of SID-history/ACL changes | writes via replication, bypassing normal object-mod logs; needs DA/replication (The Hacker Recipes) |
+| 2025-05 | **BadSuccessor / dMSA abuse (CVE-2025-53779)** — a writable/creatable `dMSA` with a migration link inherits the linked account's PAC → DA-class access; usable as privesc *and* persistence | Server 2025 DCs; **patched 2025-08-12**, Akamai reports residual variants — verify DCs patched and audit dMSA create/modify rights (Akamai) |
+| ongoing | **PAC hardening** (post Nov-2021 / CVE-2021-42287/42278 era) | validates forged-ticket assumptions; keep DCs patched — verify specifics vs. advisory |
+
+Verify every CVE and affected version against the vendor advisory before reporting — never cite a CVE number from memory.
 
 ## Proving Impact (Safe PoC)
 
@@ -192,3 +217,6 @@ Rubeus.exe diamond /krbkey:<krbtgt_aes> /user:low /password:pw /ticketuser:admin
 - SpecterOps — AD DACL / AdminSDHolder research — https://specterops.io/blog/
 - Rubeus — https://github.com/GhostPack/Rubeus ; mimikatz — https://github.com/gentilkiwi/mimikatz
 - Microsoft Defender for Identity — Kerberos ticket guidance — https://learn.microsoft.com/en-us/defender-for-identity/
+- Akamai — BadSuccessor / dMSA (CVE-2025-53779) + post-patch analysis — https://www.akamai.com/blog/security-research/badsuccessor-is-dead-analyzing-badsuccessor-patch.html
+- The Hacker Recipes — DCShadow — https://www.thehacker.recipes/ad/persistence/dcshadow
+- Companion files: [`arsenal.md`](arsenal.md) (mechanisms + teardown), [`bypasses.md`](bypasses.md) (ticket hygiene + removal-completeness matrix).

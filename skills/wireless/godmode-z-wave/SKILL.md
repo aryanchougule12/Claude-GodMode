@@ -1,7 +1,7 @@
 ---
 name: godmode-z-wave
 description: "Z-Wave (sub-GHz 868/908/916 MHz home-automation mesh) offensive testing: capturing and decoding frames, the S0 security weakness (network key exchanged under the hard-coded all-zero temporary key at inclusion → key recovery), the Z-Shave S2→S0 downgrade attack (coerce a device to include with weak S0), S2 commissioning analysis (DSK/QR-code out-of-band PIN, ECDH authentication) and its realistic weak points, replay of unauthenticated frames, and hub/controller pivots. Covers tooling with EZ-Wave, Z-Force/Scapy-radio, Z-Attack, and SDR (HackRF/RTL-SDR/YARD Stick One) plus the Zniffer/UZB controller. Load when assessing a Z-Wave device, lock, or controller, sniffing 868/908 MHz Z-Wave, or testing inclusion/pairing security."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "Z-Wave sub-GHz home-automation mesh (868/908/916 MHz)"
@@ -67,6 +67,16 @@ sources:
   - title: "Z-Wave Alliance — S2 security requirement (post-April 2017 certification)"
     url: "https://z-wavealliance.org/"
     kind: standard
+  - title: "CERT/CC VU#142629 — Z-Wave legacy-chip encryption/replay issues (CVE-2020-9057/9058/9059)"
+    url: "https://kb.cert.org/vuls/id/142629"
+    date: "2020-03"
+    kind: advisory
+  - title: "Silicon Labs — Decrypt Z-Wave RF frames using the Zniffer (S2 + SPAN)"
+    url: "https://www.silabs.com/documents/public/training/wireless/decrypt-z-wave-rf-frames-using-the-zniffer.pdf"
+    kind: docs
+  - title: "Z-Wave JS (node-zwave-js) — open-source Z-Wave controller stack"
+    url: "https://github.com/zwave-js/node-zwave-js"
+    kind: tool
 ---
 
 # Z-Wave — Sub-GHz Home-Automation Mesh Testing
@@ -167,17 +177,59 @@ The controller/hub (SmartThings, Vera, Home Assistant + Z-Wave stick, Z/IP gatew
 
 ---
 
+## Command Arsenal
+
+Curated subset below. The **exhaustive set** — the hardware→capability map, region/frequency setup, scapy-radio/EZ-Wave/Zniffer/YARD-Stick/Z-Wave-JS capture, S0 temp-key recovery, Z-Shave downgrade procedure, S2/DSK analysis, injection/replay, and the hub pivot — is in [`arsenal.md`](arsenal.md). **Set the region frequency first (EU 868.42 / US 908.42 / LR 912–920 MHz) or you capture nothing.**
+
+```bash
+# --- survey + enumerate (which command classes are accepted UNENCRYPTED = high value) ---
+ezstumbler                                        # discover Home IDs / networks
+ezrecon -d <HomeID>                               # nodes + supported command classes
+ezrecon -d <HomeID> --unsecure                    # unsecured classes (inject these directly)
+
+# --- capture inclusion (the ONLY moment the network key is sent) ---
+#   scapy-radio Z-Wave flowgraph -> join.pcap, OR Silicon Labs Zniffer (UZB + Zniffer fw)
+#   Zniffer shows security class (none/S0/S2) per frame = definitive S0-vs-S2 confirmation
+
+# --- S0: recover network key (temp key = AES-ECB over all-zero constant) ---
+#   capture inclusion -> derive temp key -> decrypt key-set frame -> network key -> decrypt/forge
+
+# --- Z-Shave: deny S2 during inclusion, watch whether it completes over S0 (no warning) ---
+
+# --- inject / replay a BENIGN command to a LAB node (never a production lock) ---
+eztransmit -d <HomeID> -n <NodeID> --class BINARY_SWITCH --value on
+```
+
+**Required hardware:** Zniffer → UZB7 / 500-/700-series stick in **Zniffer firmware** (most reliable, decodes S2 with network key + SPAN); EZ-Wave → TI CC1110-class SDR (injection); scapy-radio → HackRF/RTL-SDR + GNU Radio Z-Wave flowgraph (Python2, expect setup friction); hub pivot → Z-Wave JS controller stick. **Zniffer v4.65+** supports Z-Wave Long Range.
+
+## Bypass Playbook & OPSEC
+
+Security class (none/S0/S2) is the whole game; the **full mapping** — S0 all-zero recovery, Z-Shave downgrade, S2/DSK provisioning weak points, legacy-chip plaintext (CVE-2020-9057/8/9), replay as an S2 positive-control, and the hub-is-softer pivot — is in [`bypasses.md`](bypasses.md). Headline:
+
+| Control | Defeated? | Your move |
+|---|---|---|
+| **No security on some classes** | **Yes** | enumerate unsecured classes, inject directly |
+| **S0** | **broken** | capture inclusion → all-zero temp key → recover network key |
+| **S2 (ECDH + AES-CCM)** | not the crypto | **Z-Shave downgrade** to S0, DSK exposure, open inclusion windows, hub |
+| **S2 *supported* but S0 not refused** | **Yes** | deny S2 at inclusion → silent S0 fallback (often no UI warning) |
+| **Legacy 100/200/300/500 chips** | **Yes (spec-level)** | plaintext/replay — firmware can't fix; report move to 700/800 + S2 |
+
+**OPSEC:** region/frequency must match; you must catch inclusion for S0/Z-Shave (forcing re-include is disruptive and may re-key with S2); transmitting in ISM is regulated — get it in writing; **never operate a production lock/alarm** — toggle a benign lab device. S2 is genuinely strong — attack downgrade/provisioning/hub, not the math.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
-| 2018-05 | **Z-Shave S2→S0 downgrade** | S2-capable devices/controllers permitting S0 fallback | force inclusion over S0, recover weak key; often silent (no UI warning) |
-| 2013-08 | **S0 all-zero temp-key recovery** | all S0 devices | network key sent under hard-coded 0x00…00 temp key → recoverable at inclusion |
+| 2020-03 | **CVE-2020-9057/9058/9059** (CERT/CC VU#142629) | Si Labs 100/200/300/500-series legacy chips | 100/200/300 = no encryption (capture/replay, CVSS 8.8); 500 CRC-16 = no enc/replay protection; 500 S0 = battery-exhaustion DoS. **Spec/chip-level — firmware can't fix**; remediate to 700/800 + S2 |
+| 2018-05 | **Z-Shave S2→S0 downgrade** | S2-capable devices/controllers permitting S0 fallback | force inclusion over S0, recover weak key; often silent (no UI warning). Yale Conexis L1 PoC |
+| 2013-08 | **S0 all-zero temp-key recovery** | all S0 devices | network key sent under hard-coded 0x00…00 temp key → recoverable at inclusion (Fouladi & Ghanoun, Black Hat) |
 | ongoing | **Unauthenticated command-class injection** | devices securing only a subset of classes | inject BINARY_SWITCH/etc. unencrypted |
 | ongoing | **DSK / SmartStart provisioning exposure** | S2 devices | obtain DSK from label/QR/app → authenticate rogue inclusion |
-| ongoing | **Hub/Z-IP gateway firmware & API flaws** | Z-Wave controllers/hubs | often the softest path to the network key; check vendor advisories |
+| ongoing | **Hub / Z-IP gateway / Z-Wave JS firmware & API flaws** | Z-Wave controllers/hubs | often the softest path to the network key (hub stores S0/S2 keys); check vendor advisories |
 
-Verify any specific Z-Wave/Silicon Labs/Z/IP CVE number and affected firmware against the vendor advisory before citing — do not invent CVE numbers.
+Verify any specific Z-Wave/Silicon Labs/Z/IP CVE number and affected firmware against the vendor advisory before citing — do not invent CVE numbers. Note: 800-series parts (ZG23/ZGM230S) store keys in SecureVault High, resisting on-device key extraction — note the chip generation in scope.
 
 ## Proving Impact (Safe PoC)
 
@@ -230,3 +282,6 @@ eztransmit -d <HomeID> -n <NodeID> --class BINARY_SWITCH --value on
 - Z-Force / Security Evaluation of Z-Wave — https://sensepost.com/blog/2013/z-wave-security/
 - EZ-Wave — https://github.com/AFITWiSec/EZ-Wave ; scapy-radio — https://github.com/BastilleResearch/scapy-radio
 - S2 security (DSK/ECDH) — https://www.silabs.com/wireless/z-wave ; Z-Wave Alliance — https://z-wavealliance.org/
+- CERT/CC VU#142629 (CVE-2020-9057/9058/9059) — https://kb.cert.org/vuls/id/142629
+- Zniffer S2 decryption guide — https://www.silabs.com/documents/public/training/wireless/decrypt-z-wave-rf-frames-using-the-zniffer.pdf ; Z-Wave JS — https://github.com/zwave-js/node-zwave-js
+- Full command arsenal: [`arsenal.md`](arsenal.md) · Defense bypass & OPSEC: [`bypasses.md`](bypasses.md)

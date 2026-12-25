@@ -1,7 +1,7 @@
 ---
 name: godmode-wpa2-psk
-description: "Attack WPA/WPA2-PSK (Personal) networks in authorized assessments: capture the EAPOL 4-way handshake (airodump-ng + targeted/broadcast deauth), the client-less PMKID attack (hcxdumptool), convert to hashcat's hc22000 format with hcxpcapngtool, and crack offline with hashcat mode 22000 (and legacy 2500/16800) or aircrack-ng. Covers wordlist/rule/mask strategy (rockyou, kwprocessor, hashcat rules), handshake validation, PMF considerations, and GPU tuning. Load when a target shows WPA/WPA2 CCMP PSK and you need to recover the passphrase from a handshake or PMKID."
-version: "1.0.0"
+description: "Attack WPA/WPA2-PSK (Personal) networks in authorized assessments: capture the EAPOL 4-way handshake (airodump-ng + targeted/broadcast deauth), the client-less PMKID attack (hcxdumptool), convert to hashcat's hc22000 format with hcxpcapngtool, and crack offline with hashcat mode 22000 (and legacy 2500/16800) or aircrack-ng. Covers wordlist/rule/mask strategy (rockyou, kwprocessor, best66/OneRuleToRuleThemAll), handshake validation (MESSAGEPAIR/nonce-error-corrections), PMF considerations, airgeddon/wifite2/bettercap automation, and GPU tuning. Load when a target shows WPA/WPA2 CCMP PSK and you need to recover the passphrase from a handshake or PMKID. See arsenal.md and bypasses.md for the exhaustive sets."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "WPA/WPA2-Personal (PSK) Wi-Fi"
@@ -77,6 +77,20 @@ sources:
   - title: "HackTricks — Pentesting Wifi (handshake/PMKID)"
     url: "https://book.hacktricks.xyz/generic-methodologies-and-resources/pentesting-wifi"
     kind: research
+  - title: "evilsocket — Pwning WiFi with bettercap and the PMKID client-less attack"
+    url: "https://www.evilsocket.net/2019/02/13/Pwning-WiFi-networks-with-bettercap-and-the-PMKID-client-less-attack/"
+    date: "2019-02"
+    kind: blog
+  - title: "airgeddon — multi-use wireless auditing framework"
+    url: "https://github.com/v1s1t0r1sh3r3/airgeddon"
+    kind: tool
+  - title: "wifite2 (kimocoder fork) — automated Wi-Fi auditor"
+    url: "https://github.com/kimocoder/wifite2"
+    kind: tool
+  - title: "hcxdumptool — syntax changes across 6.x releases (discussion)"
+    url: "https://github.com/ZerBea/hcxdumptool/discussions/368"
+    date: "2024"
+    kind: docs
 ---
 
 # WPA/WPA2-PSK — Handshake & PMKID Cracking
@@ -213,16 +227,53 @@ hashcat -m 22000 hash.hc22000 --show
 
 Tuning: `-w 3` (workload), `-O` (optimized kernels, caps password length), `--status --status-timer=10`, `-S` for slow-candidate rules. Benchmark with `hashcat -b -m 22000`.
 
+> **Rule-file naming:** the hashcat distribution renamed `best64.rule` to **`best66.rule`** (same ruleset, +2 rules) in recent releases — use whichever ships with your build. `rules/dive.rule` and the community `OneRuleToRuleThemAll.rule` / `clem9669` rules are the heavy hitters for time/GPU-rich runs.
+
+---
+
+## Command Arsenal
+
+Curated, copy-paste capture→crack set. The **exhaustive** version — full hcxdumptool 6.x flag matrix with the renamed options, hcxhashtool filtering, bettercap/airgeddon/wifite2 flows, every hashcat attack mode, wordlist generation (kwprocessor/maskprocessor/cewl/CUPP), and per-vendor default-PSK masks — is in [`arsenal.md`](arsenal.md). Attack only sanctioned BSSIDs.
+
+```bash
+# --- A. client-less PMKID (quietest; PMF-proof) ---
+# hcxdumptool >= 6.3 sets channel itself and renamed flags: --enable_status -> --rds,
+#   --filtermode/--filterlist_ap names shifted across 6.x. ALWAYS confirm with: hcxdumptool --help
+sudo hcxdumptool -i wlan0mon -w pmkid.pcapng --rds=1 \
+     --filterlist_ap=scope.txt --filtermode=2        # filtermode=2 = attack ONLY listed in-scope BSSIDs
+hcxpcapngtool -o hash.hc22000 pmkid.pcapng           # summary prints PMKID + EAPOL pair counts
+hcxhashtool -i hash.hc22000 --essid "TargetNet" -o target.hc22000   # isolate one target
+
+# --- B. 4-way handshake (passive first; ONE targeted deauth only if permitted) ---
+sudo airodump-ng -c <CH> --bssid <BSSID> -w cap wlan0mon      # wait for "WPA handshake: <BSSID>"
+sudo aireplay-ng --deauth 1 -a <BSSID> -c <CLIENT> wlan0mon   # single frame, never a broadcast flood
+aircrack-ng cap-01.cap                                        # quick on-site validation before leaving
+
+# --- C. one-shot automation (wrap capture+convert+crack) ---
+sudo wifite -i wlan0mon --kill --pmkid --dict rockyou.txt     # PMKID-only; add --wpa / -5 / -b <BSSID> as scoped
+sudo bettercap -iface wlan0 -eval "wifi.recon on; set wifi.handshakes.file hs.pcap; wifi.assoc <BSSID>"
+
+# --- D. crack offline (tiered: defaults -> rockyou+rules -> targeted -> masks) ---
+hashcat -m 22000 target.hc22000 rockyou.txt -r rules/best66.rule -w 3 --status
+hashcat -m 22000 -a 3 target.hc22000 ?d?d?d?d?d?d?d?d         # 8-digit default/phone PSKs fall fastest
+hashcat -m 22000 target.hc22000 --show                        # recovered keys
+```
+
 ---
 
 ## Current Techniques & Recent CVEs
 
 | Date | Technique | Applies to | Notes |
 |---|---|---|---|
+| 2024 | **hcxdumptool 6.3 flag/behavior changes** | capture workflow | channel set by tool itself; `--enable_status`→`--rds`, filter-flag names shifted; 6.3.1 no longer prints the old "PMKID found" line — verify with `--help`. ([ZerBea disc. #368](https://github.com/ZerBea/hcxdumptool/discussions/368)) |
+| 2023+ | **`best64.rule` → `best66.rule`** rename in hashcat distro | rule selection | same ruleset renamed; scripts hard-coding `best64` break on current builds. ([hashcat wiki](https://hashcat.net/wiki/cracking_wpawpa2)) |
 | 2021-01 | **Hash mode 22000** unifies PMKID+EAPOL; **2500/2501 & 16800/16801 deprecated** | all WPA/WPA2-PSK cracking | always target 22000 now (hashcat ≥6.0.0) — hashcat forum |
-| 2018-08 | **Client-less PMKID attack** (hcxdumptool/hcxpcapngtool) | APs exposing RSN PMKID | capture with no client/handshake/deauth; best OPSEC |
-| ongoing | **PMF (802.11w) required** blocks deauth-driven handshake capture | WPA2-Enterprise-grade configs, WPA3 | use PMKID/passive; deauth is noise |
-| note | **WPA3-SAE PSKs cannot be cracked this way** | WPA3 | hcxpcapngtool won't produce a crackable hash — see `godmode-wpa3-sae` |
+| 2018-08 | **Client-less PMKID attack** (hcxdumptool/hcxpcapngtool) | APs exposing RSN PMKID / PMKID caching | capture with no client/handshake/deauth; best OPSEC. Not all APs expose a PMKID. |
+| ongoing | **PMF (802.11w) required** blocks deauth-driven handshake capture | hardened WPA2, WPA3, 6 GHz | use PMKID/passive; spoofed deauth is noise *and* detection bait |
+| 2017-10 | **KRACK — CVE-2017-13077…13088** (key reinstallation) | WPA2 4-way/group-key handshake | largely patched; still relevant on unpatched IoT/OT. Not a PSK-recovery path — see `godmode-krack-fragattacks`. |
+| note | **WPA3-SAE PSKs cannot be cracked this way** | WPA3 | hcxpcapngtool won't produce a crackable hash — downgrade via transition mode first (`godmode-wpa3-sae`) |
+
+Verify CVE numbers/affected builds against NVD/vendor advisories before putting them in a report.
 
 ## Proving Impact (Safe PoC)
 
@@ -230,9 +281,22 @@ Tuning: `-w 3` (workload), `-O` (optimized kernels, caps password length), `--st
 - Keep the capture, the `hc22000`, and the `hashcat --show` output with timestamps as evidence.
 - Do **not** leave rogue associations or alter the AP. Disconnect after proof.
 
+## Bypass Playbook & OPSEC
+
+Each defense tied to the technique that beats it and the trace it leaves. The full cross-cutting set (regulatory domain, WIPS signature reduction, MAC randomization) lives in the umbrella `godmode-wifi/bypasses.md`; PSK-specific depth — PMKID-caching behavior, nonce-error-correction handling, default-PSK keyspace reasoning — is in [`bypasses.md`](bypasses.md).
+
+| Defense | What it blocks | Bypass / workaround |
+|---|---|---|
+| **PMF required (802.11w)** | spoofed deauth → no forced handshake | go **client-less PMKID** (`--rds`) or **passive** capture; deauth is now pure detection bait |
+| **AP does not expose PMKID** (no PMKID caching) | the client-less path | fall back to passive handshake or a single targeted deauth; note it in the report |
+| **WPS disabled + PMF + strong random PSK** | every PSK-recovery path | correct finding is "secure — passphrase entropy defeats offline cracking"; report the strength as a positive control |
+| **Short/structured default PSK** | nothing — this is the weakness | try vendor default-PSK masks and 8-digit brute *first* (seconds), before rockyou — keyspace of a true-random 8+ char key is infeasible |
+| **Transition/WPA3 SAE** | capture-and-crack entirely | SAE yields no crackable hash — downgrade through transition mode first (`godmode-wpa3-sae`) |
+| **Mixed capture (partial handshake)** | cracking (missing M2/M3/MIC) | validate `MESSAGEPAIR` on-site; `hcxpcapngtool` nonce-error-correction (`--nonce-error-corrections`) rescues some marginal captures |
+
 ## Detection / Defender View
 
-- **Deauth bursts** are the loudest signal: WIDS/WIPS (Cisco, Aruba/Mist, Kismet) flag deauth/disassoc floods and *unprotected* deauths on PMF networks. A sudden client drop+reconnect pattern is suspicious.
+- **Deauth bursts** are the loudest signal: WIDS/WIPS (Cisco CleanAir/DNA, Aruba/Mist AI, Ekahau, Arista/Mojo, Kismet) flag deauth/disassoc floods and *unprotected* deauths on PMF networks. A sudden client drop+reconnect pattern is suspicious.
 - **PMKID solicitation / rogue association attempts** from an unknown MAC show in AP/WIPS client logs.
 - **Offline cracking is invisible to the network** — detection is pre-capture (catch the deauth/association) and preventive (strong PSK, PMF).
 - **Hunt:** new/unknown client MAC associating briefly then leaving; repeated EAPOL M1 requests; anomalous airtime.
@@ -279,4 +343,7 @@ hashcat -m 22000 hash.hc22000 --show
 - ZerBea — hcxdumptool — https://github.com/ZerBea/hcxdumptool
 - ZerBea — hcxtools — https://github.com/ZerBea/hcxtools
 - Aircrack-ng — cracking WPA/WPA2 — https://www.aircrack-ng.org/doku.php?id=cracking_wpa
+- bettercap PMKID client-less attack (evilsocket, 2019) — https://www.evilsocket.net/2019/02/13/Pwning-WiFi-networks-with-bettercap-and-the-PMKID-client-less-attack/
+- airgeddon — https://github.com/v1s1t0r1sh3r3/airgeddon · wifite2 — https://github.com/kimocoder/wifite2
 - HackTricks — Pentesting Wifi — https://book.hacktricks.xyz/generic-methodologies-and-resources/pentesting-wifi
+- Full command arsenal: [`arsenal.md`](arsenal.md) · PSK-specific bypass/OPSEC: [`bypasses.md`](bypasses.md)

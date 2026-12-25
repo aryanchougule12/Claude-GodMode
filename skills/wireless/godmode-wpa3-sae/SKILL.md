@@ -1,7 +1,7 @@
 ---
 name: godmode-wpa3-sae
-description: "Attack WPA3-Personal (SAE / Dragonfly) in authorized assessments: understand the SAE commit/confirm handshake and why it resists offline dictionary attacks, then exploit the Dragonblood weaknesses — cache- and timing-based side-channels in hunting-and-pecking / Brainpool curves (CVE-2019-9494/9496/13377), security-group downgrade, and the high-value WPA3/WPA2 transition-mode downgrade that forces a crackable WPA2 PSK handshake. Covers SAE DoS, dragonslayer/dragondrain/dragonforce tooling, and detection via PMF. Load when a target shows WPA3 CCMP SAE (or WPA2/WPA3 transition) and you need to assess SAE strength or downgrade it."
-version: "1.0.0"
+description: "Attack WPA3-Personal (SAE / Dragonfly) in authorized assessments: understand the SAE commit/confirm handshake and why it resists offline dictionary attacks, then exploit the Dragonblood weaknesses — cache- and timing-based side-channels in hunting-and-pecking / Brainpool curves (CVE-2019-9494/9496/13377, re-opened as CVE-2022-23303/23304), security-group downgrade, and the high-value WPA3/WPA2 transition-mode downgrade that forces a crackable WPA2 PSK handshake. Covers SAE commit-flood DoS (dragondrain), dragonslayer/dragonforce/dragontime tooling, SAE-PK and Transition Disable defenses, H2E, and detection via PMF/WIDS. Load when a target shows WPA3 CCMP SAE (or WPA2/WPA3 transition) and you need to assess SAE strength or downgrade it. See arsenal.md and bypasses.md."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "WPA3-Personal (SAE) Wi-Fi"
@@ -77,6 +77,26 @@ sources:
     kind: cve
   - title: "Wi-Fi Alliance — WPA3 Specification / Security"
     url: "https://www.wi-fi.org/discover-wi-fi/security"
+    kind: standard
+  - title: "NVD — CVE-2022-23303 (SAE cache side-channel; incomplete fix of CVE-2019-9494)"
+    url: "https://nvd.nist.gov/vuln/detail/CVE-2022-23303"
+    date: "2022-01"
+    kind: cve
+  - title: "NVD — CVE-2022-23304 (EAP-pwd cache side-channel; incomplete fix of CVE-2019-9495)"
+    url: "https://nvd.nist.gov/vuln/detail/CVE-2022-23304"
+    date: "2022-01"
+    kind: cve
+  - title: "w1.fi — hostapd/wpa_supplicant 2.10 security notes (SAE/EAP-pwd side-channel fixes)"
+    url: "https://w1.fi/security/2022-1/"
+    date: "2022-01"
+    kind: advisory
+  - title: "hostap — wpa_supplicant/hostapd v2.11 release announcement"
+    url: "https://lists.infradead.org/pipermail/hostap/2024-July/042847.html"
+    date: "2024-07"
+    kind: docs
+  - title: "Wi-Fi Alliance — WPA3 brings SAE-PK and Transition Disable (v3.0)"
+    url: "https://www.wi-fi.org/beacon/the-beacon/wi-fi-certified-wpa3-december-2020-update-brings-new-protections-against"
+    date: "2020-12"
     kind: standard
 ---
 
@@ -171,15 +191,47 @@ Note: PMF does **not** prevent this (commit frames precede the protected session
 
 ---
 
+## Command Arsenal
+
+Curated set for the three WPA3 paths. The **exhaustive** version — full `hostapd` WPA2-only rogue config for transition downgrade, the complete dragonblood PoC suite invocation, SAE group/`sae_pwe` inspection, and the downgrade→crack handoff — is in [`arsenal.md`](arsenal.md). Remember: SAE itself is **not** offline-crackable; the wins are downgrade and version-gated side-channels. Attack only sanctioned SSIDs.
+
+```bash
+# --- 0. classify: is it SAE? transition (SAE+PSK same SSID)? PMF? H2E? ---
+sudo airodump-ng -c <CH> --bssid <BSSID> -w sae wlan0mon        # AUTH shows SAE; watch for PSK too
+# inspect RSN/AKM + PMF + group in a capture (AKM 8=SAE, 2=PSK; both = transition mode)
+tshark -r sae-01.cap -Y "wlan.rsn.akms" -T fields -e wlan.rsn.akms.type -e wlan.rsn.capabilities.mfpr
+tshark -r sae-01.cap -Y "wlan.fixed.group_id" -T fields -e wlan.fixed.group_id   # 19=P-256, 20=P-384, 28=BP-256 (side-channel-prone)
+
+# --- 1. PRIMARY: transition-mode downgrade -> WPA2 handshake -> crack ---
+# stand up a WPA2-PSK-ONLY rogue on the same SSID/channel (full hostapd.conf in arsenal.md),
+# draw a SAE-capable client, capture the EAPOL 4-way, then crack exactly as WPA2-PSK:
+sudo airodump-ng -c <CH> --bssid <ROGUE_BSSID> -w downgrade wlan0mon
+hcxpcapngtool -o hash.hc22000 downgrade-01.cap
+hashcat -m 22000 hash.hc22000 rockyou.txt -r rules/best66.rule   # -> godmode-wpa2-psk for full strategy
+
+# --- 2. Dragonblood (lab / unpatched <=2.8 only) ---
+git clone https://github.com/vanhoefm/dragonblood        # dragonslayer dragondrain dragonforce dragontime
+#   dragontime  : collect+analyze timing (Brainpool, CVE-2019-13377)
+#   dragonforce : offline partitioning solver using leaked side-channel signatures
+
+# --- 3. SAE commit-flood DoS (STRICT scope only) ---
+# ./dragondrain -i wlan0mon -d <AP_BSSID>    # exhausts AP CPU; PMF does NOT stop it; see repo for flags
+```
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes |
 |---|---|---|---|
-| 2024-05 | **SSID Confusion — CVE-2023-52424** | SAE + multi-SSID/credential-reuse | lure onto same-credential different-SSID network; downgrade + VPN auto-off |
-| 2019-08 | **CVE-2019-13377** timing side-channel (Brainpool) | hostapd/wpa_supplicant 2.x–2.8 | follow-up round; Brainpool needs extra defenses |
-| 2019-04 | **CVE-2019-9494** SAE cache side-channel; **9496** SAE confirm/DoS; **9497–9499** EAP-pwd | unpatched SAE/EAP-pwd ≤2.8 | password partitioning; patched by constant-time H2E + ≥2.9 |
-| 2019 | **Transition-mode downgrade** to WPA2 PSK | any WPA3/WPA2 transition SSID | highest-value, still broadly applicable → `godmode-wpa2-psk` |
-| ongoing | **Hash-to-Element (H2E)** replaces hunting-and-pecking | WPA3-R3 / 6 GHz | mandatory on 6 GHz; closes the side-channel class — confirm target uses it |
+| 2024-07 | **hostapd/wpa_supplicant 2.11** released | all SAE deployments | consolidates the H2E / side-channel hardening; "unpatched" increasingly means very old firmware. ([hostap list](https://lists.infradead.org/pipermail/hostap/2024-July/042847.html)) |
+| 2024-05 | **SSID Confusion — CVE-2023-52424** | SAE + multi-SSID/credential-reuse | 802.11 doesn't bind SSID into key derivation; lure onto same-credential different-SSID net; downgrade + VPN auto-off. Gollier & Vanhoef, WiSec '24. |
+| 2022-01 | **CVE-2022-23303 (SAE) / CVE-2022-23304 (EAP-pwd)** cache side-channels | hostapd/wpa_supplicant **< 2.10** | **incomplete fix** of 2019-9494/9495 — the cache-based partitioning attack survived; fixed in 2.10 (w1.fi/security/2022-1). NVD scores 23304 9.8 (network AV); Red Hat argues local AV / high complexity. |
+| 2020-12 | **SAE-PK & Transition Disable** (WPA3 v3.0) | public WPA3-Personal / transition nets | SAE-PK blunts evil-twin on open-ish WPA3; Transition Disable lets a client refuse WPA2 fallback after first secure connect — kills the downgrade path once asserted. |
+| 2019-08 | **CVE-2019-13377** timing side-channel (Brainpool curves) | hostapd/wpa_supplicant 2.x–2.8 | follow-up round; Brainpool needs extra constant-time defenses even on otherwise-patched builds. |
+| 2019-04 | **CVE-2019-9494** SAE cache side-channel; **9496** SAE reflection/DoS; **9495/9497–9499** EAP-pwd | unpatched SAE/EAP-pwd ≤2.7–2.8 | password partitioning; mitigated by constant-time H2E + ≥2.9 (completed in 2.10). |
+| 2019 | **Transition-mode downgrade** to WPA2 PSK | any WPA3/WPA2 transition SSID | highest-value, still broadly applicable → `godmode-wpa2-psk`. Blocked only by Transition Disable or WPA3-only. |
+| ongoing | **Hash-to-Element (H2E)** replaces hunting-and-pecking | WPA3-R3 / 6 GHz | **mandatory on 6 GHz**; closes the hunting-and-pecking side-channel class — confirm `sae_pwe` / target uses it. |
 
 Verify CVE numbers/affected versions against NVD/vendor advisories before reporting.
 
@@ -188,6 +240,20 @@ Verify CVE numbers/affected versions against NVD/vendor advisories before report
 - **Downgrade:** show a WPA3-capable client connecting via the WPA2 handshake on your rogue AP and the resulting crackable `hc22000` (then recovered PSK) — mirrors `godmode-wpa2-psk` PoC. Non-destructive; disconnect after.
 - **Dragonblood side-channel:** demonstrate in a controlled lab against a known-vulnerable build; report the class + affected versions for production rather than running intrusive co-location attacks on live users.
 - **DoS:** only with explicit scope; show a brief, bounded commit-flood effect, then stop.
+
+## Bypass Playbook & OPSEC
+
+Each WPA3 defense mapped to whether it actually closes a path. Full cross-cutting controls are in the umbrella `godmode-wifi/bypasses.md`; SAE-specific depth (group negotiation, H2E vs HnP detection, SAE-PK handling, downgrade construction) is in [`bypasses.md`](bypasses.md). Authorized/owned-lab only.
+
+| Defense | What it blocks | Bypass / reality |
+|---|---|---|
+| **Transition mode (SAE+PSK)** | nothing — it's the weakness | stand up a **WPA2-only twin** → SAE-capable clients fall to a crackable 4-way handshake. The money path. |
+| **Transition Disable asserted** (WPA3 v3.0) | the WPA2 downgrade | once a client has connected securely and cached the indication, it refuses WPA2 fallback — downgrade fails. Target first-connect / fresh profiles. |
+| **WPA3-only, no transition** | the downgrade entirely | no WPA2 path; left with (version-gated) side-channels or "secure" finding. |
+| **Patched ≥2.10 + H2E (`sae_pwe` 1/2)** | Dragonblood cache/timing side-channels | constant-time hash-to-element closes the partitioning class; side-channel attack does **not** recover the password. Report residual exposure only on genuinely old builds. |
+| **Brainpool group forced** | — | CVE-2019-13377 timing leak persisted on Brainpool even post-patch on old stacks; check negotiated group (28/29/30) in capture. |
+| **PMF required (mandatory in WPA3)** | spoofed deauth, management spoofing | does **not** stop SAE **commit-flood DoS** (dragondrain) — commit frames precede the protected session. Downgrade twin still works (separate BSSID). |
+| **6 GHz / Wi-Fi 6E** | downgrade + HnP side-channels | WPA3 + PMF + H2E mandatory there — expect these paths closed; don't waste effort. |
 
 ## Detection / Defender View
 
@@ -199,7 +265,9 @@ Verify CVE numbers/affected versions against NVD/vendor advisories before report
 ## Remediation
 
 - **WPA3-only, no transition mode** for sensitive networks — eliminates the downgrade path (run a separate legacy SSID on an isolated VLAN if WPA2 clients truly need support).
-- **Patch** hostapd/wpa_supplicant and client stacks to ≥2.9 / vendor-fixed; ensure **Hash-to-Element (H2E)** is used (mandatory on 6 GHz) to close the hunting-and-pecking side-channels.
+- **Enable Transition Disable** (WPA3 v3.0+) where transition mode is unavoidable: after a client first connects securely it will refuse to downgrade to WPA2 on that SSID, closing the rogue-twin path for returning clients.
+- **Consider SAE-PK** for public/semi-public WPA3-Personal — public-key-authenticated SAE resists evil-twin impersonation.
+- **Patch** hostapd/wpa_supplicant and client stacks to **≥2.10** (2.11 in 2024) — 2.9 only partially fixed the side-channels (CVE-2022-23303/23304 re-opened them; completed in 2.10). Ensure **Hash-to-Element (H2E)** is used (`sae_pwe=1` or `2`; mandatory on 6 GHz) to close the hunting-and-pecking side-channels, and avoid Brainpool-only group config.
 - **Enforce PMF (802.11w required)** (mandatory in WPA3 anyway).
 - **Avoid credential reuse across SSIDs/bands** to blunt SSID Confusion (CVE-2023-52424); enable beacon protection where available.
 - **Strong passphrases** still matter — SAE resists offline attacks, but a downgraded or side-channel-partitioned guess still relies on weak passwords.
@@ -233,6 +301,9 @@ git clone https://github.com/vanhoefm/dragonblood   # dragonslayer/dragondrain/d
 - Black Hat USA 2019 white paper — https://i.blackhat.com/USA-19/Wednesday/us-19-Vanhoef-Dragonblood-Attacking-The-Dragonfly-Handshake-Of-WPA3-wp.pdf
 - CVE-2019-9494 (SAE cache side-channel) — https://nvd.nist.gov/vuln/detail/CVE-2019-9494
 - CVE-2019-13377 (Brainpool timing) — https://nvd.nist.gov/vuln/detail/CVE-2019-13377
+- CVE-2022-23303 / 23304 (SAE / EAP-pwd cache side-channel, fixed 2.10) — https://nvd.nist.gov/vuln/detail/CVE-2022-23303 · https://w1.fi/security/2022-1/
 - SSID Confusion — CVE-2023-52424 — https://nvd.nist.gov/vuln/detail/CVE-2023-52424
+- hostapd/wpa_supplicant 2.11 (2024-07) — https://lists.infradead.org/pipermail/hostap/2024-July/042847.html
+- Wi-Fi Alliance — SAE-PK & Transition Disable (WPA3 v3.0) — https://www.wi-fi.org/discover-wi-fi/security
 - dragonblood tooling — https://github.com/vanhoefm/dragonblood
-- Wi-Fi Alliance — Security — https://www.wi-fi.org/discover-wi-fi/security
+- Full command arsenal: [`arsenal.md`](arsenal.md) · SAE-specific bypass/OPSEC: [`bypasses.md`](bypasses.md)

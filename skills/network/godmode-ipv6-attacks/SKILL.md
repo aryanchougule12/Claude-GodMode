@@ -1,7 +1,7 @@
 ---
 name: godmode-ipv6-attacks
 description: "IPv6 attacks against dual-stack Windows/Active Directory networks for authorized red-team engagements: mitm6 rogue DHCPv6 + rogue DNS to become clients' primary DNS server, Router Advertisement (RA) spoofing and SLAAC-based address injection, WPAD delivery over IPv6, and relaying captured IPv6/NTLM authentication to LDAP/LDAPS for RBCD, Shadow Credentials, or directory dump. Covers why IPv6 is the frequent blind spot (DHCP snooping/DAI/RA Guard rarely deployed), dual-stack pivoting, and the mitm6+ntlmrelayx chain to domain compromise. Load when a Windows LAN is dual-stack or IPv6-enabled-by-default and IPv4 L2 defenses are hardened, or when LLMNR poisoning is too quiet/ineffective."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: network
 surface: "Dual-stack IPv6 Windows/AD network"
@@ -72,6 +72,14 @@ sources:
   - title: "MITRE ATT&CK — DHCP Spoofing (T1557.003)"
     url: "https://attack.mitre.org/techniques/T1557/003/"
     kind: standard
+  - title: "Synacktiv — NTLM reflection is dead, long live NTLM reflection (CVE-2025-33073)"
+    url: "https://www.synacktiv.com/en/publications/ntlm-reflection-is-dead-long-live-ntlm-reflection-an-in-depth-analysis-of-cve-2025"
+    date: "2025-06"
+    kind: research
+  - title: "dirkjanm — NTLM relaying to AD CS (ESC8)"
+    url: "https://dirkjanm.io/ntlm-relaying-to-ad-certificate-services/"
+    date: "2021-06"
+    kind: research
 ---
 
 # IPv6 Attacks — Compromising Dual-Stack Windows Networks
@@ -168,16 +176,31 @@ psexec.py -k -no-pass target.corp.local      # local admin (gate exec)
 
 ---
 
+## Command Arsenal
+
+The commands above cover the common chain. The **full, copy-paste arsenal** — recon (tcpdump/THC-IPV6/alive6), scoped `mitm6` flag matrix, the complete `ntlmrelayx -6` target matrix (LDAPS→RBCD/Shadow Creds, LDAP read-only dumps, ADCS/ESC8, SMB), RBCD/Shadow-Cred/ESC8 escalation, RA/SLAAC/NA/redirect6 via THC-IPV6, and full teardown/revert — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set for a specific phase.
+
+## Bypass Playbook / OPSEC
+
+The evasion game here is **answering client config quietly and staying inside what the switch (RA Guard/DHCPv6 Guard) and DC (LDAP signing/EPA, SMB signing) will accept**, then reverting cleanly. The full playbook — the primary-access gating table (DHCPv6/RA Guard), the relay-payoff gating table (LDAP 389 signing vs 636 channel binding, SMB signing, ESC8 vs ESC11, ADCS HTTPS+EPA), the quiet→loud ordering, and the "it yielded nothing is a finding" framing — is in [`bypasses.md`](bypasses.md).
+
+---
+
 ## Current Techniques & Recent CVEs
 
-| Date | Technique | Applies to | Notes / Source |
+Keep this table dated and sourced; refresh on every `last_verified` bump.
+
+| Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
 | ongoing | **mitm6 → LDAP(S) relay → RBCD / Shadow Credentials** | Dual-stack AD without LDAP signing+EPA | Highest-reliability primary-access + escalation on hardened-IPv4 nets (Fox-IT; dirkjanm) |
 | ongoing | **DHCPv6 blind spot** — IPv4 DHCP snooping/DAI don't cover v6 | Most enterprises | RA Guard / DHCPv6 Guard rarely enabled; this is the root cause (The Hacker Recipes) |
+| 2025-06 | **CVE-2025-33073** — SMB client NTLM (and Kerberos) **reflection**: coerce a victim to authenticate to a crafted/marshalled name (`CredMarshalTargetInfo`) that reflects the auth back to the victim's own SMB → **SYSTEM** on any host not enforcing SMB signing. Patched 2025-06-10 (Patch Tuesday); CISA KEV; PoC bypasses of the narrow client-side fix reported | Windows hosts without **SMB signing required** | Pairs with v6/coercion to reach a self-relay; the only robust fix is SMB signing — verify UBR vs MSRC table. (Synacktiv analysis) |
+| ongoing | **Relay to AD CS ESC8 (HTTP) / ESC11 (ICPR-RPC)** as the LDAP-blocked fallback | AD CS web/RPC enrollment without EPA/encryption | When LDAP signing+EPA kill the LDAP relay, pivot the mitm6-captured auth to ADCS (`godmode-relay-poisoning`) |
+| ongoing | **WebClient/WebDAV coercion over v6** — quieter trigger than Spooler; HTTP auth is relayable even where SMB signing is on | Hosts with WebClient service running | Enumerate with `nxc -M webdav`; `-wh`/WPAD coaxes the callback |
 | ongoing | **WPAD-over-IPv6 credential capture** survives MS16-077 | Windows clients | DNS-based WPAD delivery via rogue v6 DNS still coaxes NTLM (Fox-IT) |
-| mitigation-trend | **LDAP channel binding enforced by default** on newer DCs | Recent Windows Server | When enforced, LDAPS relay fails — verify per DC build; pivot to AD CS/ESC8 (`godmode-relay-poisoning`) |
+| mitigation-trend | **LDAP channel binding enforced by default** on newer DCs | Recent Windows Server | When enforced, LDAPS relay fails — verify per DC build; pivot to AD CS/ESC8 |
 
-Verify any CVE claim against the vendor advisory; IPv6 attacks here are misconfiguration-driven rather than tied to a single CVE.
+Verify any CVE claim against the vendor advisory before citing a number; the IPv6 primitives themselves are misconfiguration-driven rather than tied to a single CVE.
 
 ---
 
@@ -236,3 +259,6 @@ getST.py -spn cifs/target.corp.local -impersonate Administrator 'corp.local/ATTA
 - fox-it/mitm6 — https://github.com/fox-it/mitm6 ; dirkjanm/mitm6 — https://github.com/dirkjanm/mitm6
 - The Hacker Recipes — DHCPv6 spoofing — https://www.thehacker.recipes/ad/movement/mitm-and-coerced-authentications/dhcpv6-spoofing
 - Impacket (ntlmrelayx) — https://github.com/fortra/impacket ; THC-IPV6 — https://github.com/vanhauser-thc/thc-ipv6
+- Synacktiv — CVE-2025-33073 NTLM/Kerberos SMB reflection analysis — https://www.synacktiv.com/en/publications/ntlm-reflection-is-dead-long-live-ntlm-reflection-an-in-depth-analysis-of-cve-2025
+- dirkjanm — NTLM relaying to AD CS (ESC8) — https://dirkjanm.io/ntlm-relaying-to-ad-certificate-services/
+- Companion files: [`arsenal.md`](arsenal.md) (full command set), [`bypasses.md`](bypasses.md) (OPSEC / defense-gating).

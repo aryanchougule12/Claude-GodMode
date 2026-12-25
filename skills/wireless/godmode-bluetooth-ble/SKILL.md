@@ -1,7 +1,7 @@
 ---
 name: godmode-bluetooth-ble
 description: "Bluetooth Low Energy (BLE/4.x–5.x) offensive testing: GATT service/characteristic enumeration, pairing/bonding security-mode analysis and Just-Works/legacy downgrade, passive and active connection sniffing (Sniffle on TI CC1352/CC26x2, nRF52840 nRF Sniffer, Ubertooth, btlejack on nRF51/micro:bit), MitM relay and GATT proxying (gattacker/btlejack), replay of unencrypted writes, known/weak-key (TK=000000, LE Legacy) decryption, and link-layer fuzzing (SweynTooth class). Covers address/RPA handling, IRK, and reconnection (BLESA) spoofing. Load when assessing a BLE peripheral (lock, wearable, medical/IoT device, beacon) or app's GATT security, sniffing a BLE link, or MitM-ing a BLE device."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "Bluetooth Low Energy (BLE) peripherals and central apps"
@@ -75,6 +75,16 @@ sources:
     url: "https://www.usenix.org/system/files/woot20-paper-wu.pdf"
     date: "2020-08"
     kind: research
+  - title: "Mirage — wireless (BLE/Zigbee/BR-EDR) attack framework incl. InjectaBLE (Cayre)"
+    url: "https://github.com/RCayre/mirage"
+    kind: tool
+  - title: "Breaking Secure Pairing of BLE Using Downgrade Attacks (USENIX Security 2020, Zhang et al.)"
+    url: "https://www.usenix.org/conference/usenixsecurity20/presentation/zhang-yue"
+    date: "2020-08"
+    kind: research
+  - title: "crackle — crack/decrypt BLE Legacy pairing (Mike Ryan)"
+    url: "https://github.com/mikeryan/crackle"
+    kind: tool
 ---
 
 # Bluetooth Low Energy (BLE) — Offensive Testing
@@ -215,17 +225,67 @@ BLESA abuses that reconnection authentication is optional/mishandled on some sta
 
 ---
 
+## Command Arsenal
+
+Curated per-path subset below. The **exhaustive set** — the hardware→capability map, full GATT walks (gatttool/bleak/nRF Connect), Sniffle/nRF/btlejack/Mirage sniffing with BLE5 2M/Coded, `crackle` decryption, gattacker/Mirage MitM, btlejack/InjectaBLE hijack, replay, SweynTooth fuzzing, and BLESA tests — is in [`arsenal.md`](arsenal.md). **Match the sniffer to the target PHY or you capture nothing.**
+
+```bash
+# --- discover + address type (btmon shows pairing/adv/ATT live) ---
+sudo bettercap -eval "ble.recon on; ble.show"        # peers + service UUIDs
+sudo btmon &                                          # HCI trace: pairing method, security level
+
+# --- GATT walk (bleak, cross-platform) ---
+python3 ble_enum.py AA:BB:CC:DD:EE:FF                 # services/chars/props; flag unauth read/write
+
+# --- sniff (choose by PHY) ---
+python3 sniff_receiver.py -s /dev/ttyACM0 -o cap.pcap -m AA:BB:CC:DD:EE:FF   # Sniffle: 4.x+BLE5 2M/Coded
+python3 sniff_receiver.py -s /dev/ttyACM0 -l -o cap.pcap                      #   ...-l = Coded/long-range
+btlejack -c AA:BB:CC:DD:EE:FF                         # nRF51/micro:bit, 1M only
+
+# --- LE Legacy captured? decrypt ---
+crackle -i cap.pcap -o dec.pcap                        # TK=0 (Just Works) or brute 6-digit passkey
+
+# --- MitM clone / hijack / inject ---
+node scan.js && node advertise.js -a devices/AA-BB-CC-DD-EE-FF   # gattacker GATT proxy
+btlejack -f 0x9c68fd30 -t                             # hijack a live connection
+sudo mirage "ble_inject|INTERFACE=microbit0|TARGET_CONNECTION=<AA>"   # InjectaBLE into live link
+
+# --- replay a captured command write; test unauthenticated writes ---
+```
+
+**Required hardware:** Sniffle → TI CC1352/CC26x2 (SONOFF/CatSniffer); nRF Sniffer/Mirage → nRF52840; btlejack → nRF51822 or BBC micro:bit (×3 for full data-channel coverage); crackle/bleak/gattacker run on any BlueZ adapter. BLE 5 2M/Coded PHY needs Sniffle or nRF52840.
+
+## Bypass Playbook & OPSEC
+
+The pairing method negotiated decides everything. The **full mapping** — Just Works/Legacy vs LESC, capability-reduction downgrade, Android BLE-framework downgrade (USENIX '20), re-pairing attacks (NDSS 2026), app-layer-crypto defeat, RPA/IRK tracking, channel-hop/PHY capture, BLESA, jam-to-recapture — is in [`bypasses.md`](bypasses.md). Headline:
+
+| Control | Defeated? | Your move |
+|---|---|---|
+| **Just Works / LE Legacy** | **Yes** | sniff pairing → `crackle` (TK=0 or brute passkey) → full decrypt |
+| **LE Secure Connections (ECDH)** | not passively | don't attack the crypto — active MitM clone or app-layer replay |
+| **Capability-based MitM protection** | often | advertise `IO=NoInputNoOutput`/no-SC to **coerce Just Works**; test downgrade acceptance |
+| **App-layer "encryption" over open link** | usually | hardcoded/derivable key (from APK/firmware), or no-nonce → **replay** |
+| **RPA address rotation** | with IRK | obtain IRK (prior bond/app backup) → Sniffle auto-resolves + follows |
+| **Reconnection trust (BLESA)** | if unvalidated | clone + forced reconnect feeds forged data without re-auth |
+
+**OPSEC:** MitM/jam/hijack/inject transmit on 2.4 GHz (regulated, disrupts bystanders — get active techniques in writing). **SweynTooth fuzzing bricks devices — lab only.** Safe-PoC ceiling: read one gated value, replay one benign command on a lab device, or show a decrypted PCAP; never actuate a real lock/medical device beyond the minimal authorized demo.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
 | ongoing | **Just-Works + unauthenticated GATT replay** | most BLE IoT (locks, wearables, beacons) | #1 real-world finding; capture + replay command writes |
+| 2023-12 | **CVE-2023-45866 "Hi, My Name Is Keyboard"** (BR/EDR+HID; BLE-adjacent) | BlueZ/Android/macOS/iOS HID hosts | unauthenticated peripheral-role HID device → keystroke injection; also covered in `godmode-bluetooth-classic`. Mitigate `ClassicBondedOnly=true` |
+| 2026 class | **BLE re-pairing attacks** (unauth re-pairing / security downgrade) | BLE centrals/peripherals | NDSS 2026 research; standard-compliant "hardened re-pairing" defense — test for it |
+| 2021 | **InjectaBLE** (Cayre et al.) | active BLE connections | inject arbitrary LL packets into an established connection → hijack/MitM; implemented in **Mirage** (nRF52840 ButteRFly) |
+| 2020-08 | **BLESA** reconnection spoofing | centrals that skip reconnect auth (incl. some OS stacks) | forge peripheral data on reconnect (WOOT '20) |
+| 2020-08 | **BLE pairing downgrade** (Zhang et al., USENIX Sec '20) | Android BLE framework / apps | force security-level downgrade; all Android BLE apps shown subject |
 | 2020-02 | **SweynTooth** family (12+ CVEs across SoC vendors) | Cypress/NXP/Dialog/TI/Telink/STM BLE stacks | LL-PDU fuzzing → crash/deadlock/security bypass; lab-only |
-| 2020-08 | **BLESA** reconnection spoofing | centrals that skip reconnect auth (incl. some OS stacks) | forge peripheral data on reconnect |
-| 2021 | **InjectaBLE** | active BLE connections | inject arbitrary LL packets into an established connection → hijack/MitM |
-| ongoing | **BLE 5 Coded/2M PHY sniffing** | BLE 5 devices | needs Sniffle/nRF52840; older sniffers miss these PHYs |
+| ongoing | **BLE 5 Coded/2M PHY sniffing** | BLE 5 devices | needs Sniffle/nRF52840; older sniffers (Ubertooth/nRF51/btlejack) miss these PHYs |
 
-Confirm SweynTooth/other CVE numbers and affected chip/firmware against the vendor advisory before citing specifics.
+Confirm SweynTooth/other CVE numbers and affected chip/firmware against the vendor advisory before citing specifics. CVE-2023-45866 is primarily a BR/EDR HID issue (see `godmode-bluetooth-classic`) but is listed here because many BLE combo devices expose the same HID host.
 
 ---
 
@@ -281,4 +341,7 @@ btlejack -c AA:BB:CC:DD:EE:FF                            # or btlejack hijack
 - Sniffle — https://github.com/nccgroup/Sniffle ; btlejack — https://github.com/virtualabs/btlejack ; gattacker — https://github.com/securing/gattacker
 - nRF Sniffer — https://www.nordicsemi.com/Products/Development-tools/nRF-Sniffer-for-Bluetooth-LE ; Ubertooth — https://github.com/greatscottgadgets/ubertooth
 - SweynTooth — https://asset-group.github.io/disclosures/sweyntooth/ ; BLESA — https://www.usenix.org/system/files/woot20-paper-wu.pdf
+- Mirage / InjectaBLE — https://github.com/RCayre/mirage ; crackle — https://github.com/mikeryan/crackle
+- BLE downgrade (Zhang et al., USENIX Sec '20) — https://www.usenix.org/conference/usenixsecurity20/presentation/zhang-yue
 - BSAM methodology — https://tarlogic.com/bsam/
+- Full command arsenal: [`arsenal.md`](arsenal.md) · Defense bypass & OPSEC: [`bypasses.md`](bypasses.md)

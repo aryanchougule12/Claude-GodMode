@@ -1,7 +1,7 @@
 ---
 name: godmode-payload-development
-description: "Payload, loader, and stager concepts for authorized red-team work, with the process-injection TECHNIQUE TAXONOMY at its core: classic DLL injection (CreateRemoteThread+LoadLibrary), PE/shellcode injection, thread-execution hijacking, APC/early-bird injection, section-mapping injection, process hollowing, process doppelgänging/ghosting/herpaderping, module stomping, and threadless injection — each with its ATT&CK sub-technique ID, the Win32/NT APIs that characterize it, its OPSEC tradeoff, and the exact defender telemetry that detects it. Also covers loader staging models, DLL sideloading, and reflective loading at a methodology level. Load when choosing an injection technique, reasoning about a loader design, or building process-injection detections. Methodology, not a build kit."
-version: "1.0.0"
+description: "Payload, loader, and stager concepts for authorized red-team work, with the process-injection TECHNIQUE TAXONOMY at its core: classic DLL injection (CreateRemoteThread+LoadLibrary), PE/shellcode injection, thread-execution hijacking, APC/early-bird injection, thread-pool injection (PoolParty), Early Cascade injection, section-mapping injection, process hollowing, process doppelgänging/ghosting/herpaderping, module stomping, and threadless injection — each with its ATT&CK sub-technique ID, the Win32/NT APIs that characterize it, its OPSEC tradeoff, and the exact defender telemetry that detects it. Also covers loader staging models, DLL sideloading, and reflective loading at a methodology level. Load when choosing an injection technique, reasoning about a loader design, or building process-injection detections. Methodology, not a build kit."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: infrastructure
 surface: "Windows endpoint — payload loaders & process injection"
@@ -19,6 +19,10 @@ triggers:
   - "dll sideloading"
   - "early bird injection"
   - "threadless injection"
+  - "poolparty injection"
+  - "thread pool injection"
+  - "early cascade injection"
+  - "module stomping"
 tags:
   - process-injection
   - loader
@@ -81,6 +85,20 @@ sources:
     kind: standard
   - title: "Elastic Security Labs — Doubling down: ETW callstacks"
     url: "https://www.elastic.co/security-labs/doubling-down-etw-callstacks"
+    kind: research
+  - title: "SafeBreach — The Pool Party You Will Never Forget: new thread-pool process-injection techniques"
+    url: "https://www.safebreach.com/blog/process-injection-using-windows-thread-pools/"
+    date: "2023-12"
+    kind: research
+  - title: "Outflank — Introducing Early Cascade Injection: from Windows process creation to stealthy injection"
+    url: "https://www.outflank.nl/blog/2024/10/15/introducing-early-cascade-injection-from-windows-process-creation-to-stealthy-injection/"
+    date: "2024-10"
+    kind: research
+  - title: "CCob — ThreadlessInject (threadless process injection)"
+    url: "https://github.com/CCob/ThreadlessInject"
+    kind: tool
+  - title: "Elastic Security Labs — Finding truth in the shadows (hiding in process memory; module stomping detection)"
+    url: "https://www.elastic.co/security-labs/finding-truth-in-the-shadows"
     kind: research
 ---
 
@@ -160,6 +178,58 @@ Each entry: concept → defining APIs → tradeoff → detection. (Elastic's "Te
 - **Threadless injection (CCob-style):** overwrite a hooked/exported function's bytes so the payload runs when the target *naturally calls that function*, avoiding `CreateRemoteThread`/APC entirely.
 - **Detection:** write to a loaded module's `.text` (image memory modified after load); call-stack validation at syscall time (Elastic ETW callstacks) catches the stomped/hooked execution; integrity check of loaded modules vs disk.
 
+### Thread-pool injection — "PoolParty" (T1055 family, modern)
+- **Concept:** every Windows process has a user-mode **thread pool**. PoolParty (SafeBreach, Dec 2023 — eight variants) abuses the pool's internal structures of a *remote* process — the worker-factory start routine, the task queue, the I/O-completion queue, and the timer queue — to get the target's own pool worker threads to execute attacker memory, with **no `CreateRemoteThread`/`QueueUserAPC`** of the obvious kind. At disclosure it evaded several leading EDRs because it sidesteps the classic remote-thread/APC primitives they key on.
+- **APIs (characterizing):** remote handle acquisition + `VirtualAllocEx`/`WriteProcessMemory` to plant the shellcode and to overwrite pool structures (e.g. `TP_POOL`/work-item/`TP_TIMER` fields) in the target.
+- **Tradeoff:** avoids the loudest execution primitives; but still requires the cross-process write and the remote memory allocation — the universal injection tells remain.
+- **Detection:** the cross-process `VirtualAllocEx`/write to another process's thread-pool structures (kernel behavior policy rather than a single API name — FortiEDR/BlackBerry describe catching the remote allocation); unbacked executable memory executed by a pool worker thread; ETW-Ti memory-write visibility; EID 10 remote handle with `VM_WRITE|VM_OPERATION`.
+
+### Early Cascade injection (T1055 family, 2024)
+- **Concept:** Outflank (Oct 2024) technique that fuses **Early Bird** timing with **EDR-preloading**: a process is created **suspended**, and attacker code overwrites values in `ntdll`'s *data* section (the shim/`g_ShimsEnabled`/`g_pfnSE_DllLoaded` path) so the payload executes during the target's own initialization — before many EDR user-mode hooks are fully armed, and **without queuing a cross-process APC**. It minimizes remote-process interaction, which is what makes it stealthier than classic early-bird.
+- **Tradeoff:** very early, low-remote-interaction execution; but it relies on specific, version-fragile `ntdll` offsets and still begins with a `CREATE_SUSPENDED` create and remote writes.
+- **Detection:** baseline process startup — `CREATE_SUSPENDED` create followed by cross-process memory allocation/write into `ntdll`'s data region before resume; memory scanning for anomalous modules/shellcode mapped during init; ETW-Ti memory-protection events on a suspended child (Outflank; general startup-anomaly hunting).
+
+---
+
+## Technique Catalog & Detection
+
+Consolidated view — each technique above mapped to its ATT&CK sub-technique, defining API/primitive, defender observable, and detection. The exhaustive matrix (every variant, full Sysmon EID + ETW-Ti mapping, and the memory-integrity tool per technique) is in [`arsenal.md`](arsenal.md); load it when you need the full catalog for a specific EDR.
+
+| Technique | ATT&CK | Defining primitive | Primary observable | Detection |
+|---|---|---|---|---|
+| Classic DLL injection | T1055.001 | `CreateRemoteThread(LoadLibraryW)` | DLL on disk + remote thread at `LoadLibrary` | Sysmon EID 8 start=`LoadLibraryW`; EID 7 odd DLL; EID 10 `VM_WRITE|CREATE_THREAD` |
+| PE / shellcode injection | T1055.002 | `VirtualAllocEx`(RWX)+`WriteProcessMemory`+`CreateRemoteThread` | Private RWX with no backing file | Unbacked RX scan (pe-sieve/Moneta); EID 8 start in unbacked mem |
+| Thread-execution hijacking | T1055.003 | `SetThreadContext` on existing thread | `RIP` repointed into private memory | ETW-Ti `NtSetThreadContext`; suspend→setcontext→resume anomaly |
+| APC / Early-bird | T1055.004 | `QueueUserAPC`/`NtQueueApcThread` | APC to remote thread; suspended-create pre-resume write | EID 10 + EID 1 (`CREATE_SUSPENDED`) correlation |
+| Extra Window Memory | T1055.011 | `SetWindowLongPtr` + window message | Executable pointer in window memory | `SetWindowLongPtr`/`SetClassLongPtr` writing exec pointers |
+| Process hollowing (RunPE) | T1055.012 | suspended create → unmap → write → setcontext | On-disk image ≠ in-memory `.text` | Sysmon EID 25 (ProcessTampering); image-vs-file mismatch |
+| Doppelgänging/ghosting/herpaderping | T1055.013 | TxF / delete-pending / write-after-map race | Scanned image ≠ executed image | TxF anomalies; image load from deleted/pending file |
+| Module stomping ("DLL hollowing") | T1055 | overwrite loaded DLL `.text` | Image memory modified after load (no private RWX) | In-memory `.text` vs disk diff; call-stack validation (Elastic) |
+| Threadless injection | T1055 | overwrite exported/hooked function bytes | Payload runs on target's natural function call | Write to module `.text`; call-stack frame-backing analysis |
+| Thread-pool (PoolParty) | T1055 | overwrite remote `TP_POOL`/work-item/timer structs | Pool worker thread runs unbacked memory | Remote alloc/write to pool structs (kernel behavior); unbacked exec by worker |
+| Early Cascade | T1055 | overwrite `ntdll` shim data in suspended child | init-time exec without cross-process APC | `CREATE_SUSPENDED`→write-into-`ntdll`-data→resume; startup baselining |
+| DLL sideloading | T1574.002 | signed EXE loads attacker DLL by name | unsigned DLL beside signed EXE in writable dir | EID 7 unsigned DLL from user-writable path; load-order mismatch |
+| Reflective loading | T1620 | manual map (no `LoadLibrary`) | executing code with no image-load event | unbacked PE in memory; module-vs-memory discrepancy |
+
+---
+
+## Bypass Playbook
+
+Defense-mapping only — technique → the detection/control it is meant to defeat → how defenders still catch it. No implementations; the conceptual catalog is in [`arsenal.md`](arsenal.md).
+
+| Technique | Defeats | Caught by |
+|---|---|---|
+| PE/shellcode inject (private RWX) | import-based & on-disk detection | unbacked RX memory scan; EID 8 start in private memory |
+| Thread hijacking / threadless / EWM | `CreateRemoteThread` heuristics | `SetThreadContext`/module-write telemetry; call-stack validation |
+| Early-bird / Early Cascade APC-timing | userland hooks not yet armed on a new process | suspended-create→remote-write→resume lineage; ETW-Ti (kernel-side) |
+| PoolParty thread-pool abuse | remote-thread & APC primitive detection | remote write to pool structs; unbacked exec by a pool worker |
+| Module stomping | "unbacked executable memory" detection | in-memory `.text` ≠ disk image (image-integrity diff) |
+| Hollowing / doppel-ghost-herpaderp | file-scan-at-execution | Sysmon EID 25; scanned-vs-executed image mismatch |
+| DLL sideloading | signature/reputation (rides a signed parent) | unsigned DLL from writable dir beside signed EXE; load-path anomaly |
+| Reflective loading | module-load eventing | executing code with no backing image; unbacked-PE scan |
+
+The recurring lesson: **the "quiet" techniques mostly hide the *execute* step; they rarely erase the cross-process write or the unbacked/modified memory.** Report which of those meta-signals the client's stack would have caught.
+
 ---
 
 ## Current Techniques & Recent CVEs
@@ -168,10 +238,12 @@ Each entry: concept → defining APIs → tradeoff → detection. (Elastic's "Te
 |---|---|---|---|
 | ongoing | **Module stomping** to make execution image-backed (defeat RWX detection) | EDR flagging unbacked RX memory | ired.team; Elastic |
 | 2023→ | **Threadless injection** — execute via natural function call, no remote thread | `CreateRemoteThread`/APC heuristics | CCob ThreadlessInject |
+| 2023-12 | **PoolParty** — eight thread-pool injection variants evading leading EDRs at disclosure | remote-thread/APC primitive detection | SafeBreach |
+| 2024-10 | **Early Cascade injection** — Early-Bird + EDR-preloading via `ntdll` shim data in a suspended child | userland-hook EDR; APC heuristics | Outflank |
 | ongoing | **Early-bird APC** to run before EDR fully instruments a new process | Userland-hook EDR | MITRE T1055.004; Elastic |
 | ongoing | **Call-stack spoofing** paired with injection to beat stack validation | ETW-Ti call-stack detection | Elastic ETW callstacks |
 
-Injection itself isn't "CVE-driven"; CVEs enter via the exploited bug and privesc — verify those against advisories.
+Injection itself isn't "CVE-driven," but injected loaders are frequently paired with a kernel LPE for integrity escalation — recent examples used in intrusions include **CVE-2025-29824** (CLFS LPE → SYSTEM, Storm-2460/PipeMagic, patched 2025-04; Win11 24H2 not exploitable) and **CVE-2025-24983** (Win32k LPE, PipeMagic). Verify every CVE against its vendor advisory before use; the exploitation leg lives in the privesc skills.
 
 ---
 
@@ -206,7 +278,9 @@ The strongest section — the taxonomy above each carries its own detection; her
 - `OpenProcess(VM_WRITE|CREATE_THREAD)` followed by `CreateRemoteThread` to the same PID.
 - Any thread whose start address isn't inside a mapped module.
 - A signed process whose main-module memory doesn't match its file.
-- `CREATE_SUSPENDED` process + cross-process write + `ResumeThread` sequence.
+- `CREATE_SUSPENDED` process + cross-process write + `ResumeThread` sequence (hollowing / early-bird / Early Cascade).
+- Cross-process writes into another process's **thread-pool structures** or into `ntdll`'s data section of a suspended child (PoolParty / Early Cascade).
+- A thread-pool **worker thread** executing from unbacked/private memory (PoolParty).
 - Signed EXE loading an unsigned DLL from a user-writable directory (sideloading).
 
 ---
@@ -230,7 +304,8 @@ Defensive hardening (report these):
 #     simplest/loudest  -> classic DLL inject (T1055.001)
 #     no disk           -> PE/shellcode inject (T1055.002)   [private RWX = loud]
 #     no new thread     -> thread hijack (.003) / threadless / EWM (.011)
-#     run early         -> early-bird APC (.004)
+#     run early         -> early-bird APC (.004) / Early Cascade (ntdll shim data)
+#     no classic prim   -> thread-pool injection / PoolParty (pool structs)
 #     masquerade        -> hollowing (.012) / doppel-ghost-herpaderp (.013)
 #     image-backed exec -> module stomping   [defeats RWX detection]
 #     trusted parent    -> DLL sideloading (T1574.002)
@@ -256,3 +331,6 @@ Defensive hardening (report these):
 - ired.team — Code & Process Injection — https://www.ired.team/offensive-security/code-injection-process-injection
 - MITRE ATT&CK — Reflective Code Loading (T1620) / DLL sideloading (T1574.002)
 - Elastic Security Labs — Doubling down: ETW callstacks — https://www.elastic.co/security-labs/doubling-down-etw-callstacks
+- SafeBreach — PoolParty thread-pool injection — https://www.safebreach.com/blog/process-injection-using-windows-thread-pools/
+- Outflank — Early Cascade Injection — https://www.outflank.nl/blog/2024/10/15/introducing-early-cascade-injection-from-windows-process-creation-to-stealthy-injection/
+- Companion: [`arsenal.md`](arsenal.md) — full injection-technique → API/telemetry matrix.

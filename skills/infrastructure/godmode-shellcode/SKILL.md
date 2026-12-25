@@ -1,7 +1,7 @@
 ---
 name: godmode-shellcode
 description: "Shellcode concepts for exploit development and authorized exploitation: position-independent code (PIC) principles, null-byte and bad-character avoidance, dynamic API resolution via PEB walking and API hashing (ROR13/djb2), Windows syscall stubs in shellcode, egg-hunters, encoders/decoder stubs (shikata-ga-nai lineage) and why they exist, and staged vs stageless tradeoffs. Educational/exploit-dev framing for crafting and fixing shellcode payloads in authorized exploit development and CTFs, paired throughout with how defenders detect shellcode in memory and at execution. Load when writing/debugging shellcode for an exploit, choosing an encoder or stager model, or building shellcode-execution detections. No weaponized droppers."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: infrastructure
 surface: "Exploit development / shellcode payloads"
@@ -18,6 +18,9 @@ triggers:
   - "shikata ga nai"
   - "staged vs stageless"
   - "syscall shellcode"
+  - "ror13 api hashing"
+  - "decoder stub"
+  - "shellcode detection memory"
 tags:
   - shellcode
   - exploit-dev
@@ -32,6 +35,7 @@ mitre:
   - T1027
   - T1203
   - T1106
+  - T1140
   - T1588.005
 cwe:
   - CWE-94
@@ -77,6 +81,15 @@ sources:
   - title: "ired.team — Red team / offensive security notes"
     url: "https://www.ired.team/"
     kind: research
+  - title: "Elastic Security Labs — Hunting in memory / detecting shellcode injection (memory artifacts)"
+    url: "https://www.elastic.co/security-labs/hunting-memory"
+    kind: research
+  - title: "Hasherezade — pe-sieve: in-memory scanning for implants and shellcode"
+    url: "https://github.com/hasherezade/pe-sieve"
+    kind: tool
+  - title: "MITRE ATT&CK — Process Injection (T1055)"
+    url: "https://attack.mitre.org/techniques/T1055/"
+    kind: standard
 ---
 
 # Shellcode — Exploit-Dev Concepts & Defender View
@@ -155,6 +168,40 @@ Choose by the size you can actually land and whether a network fetch is acceptab
 
 ---
 
+## Technique Catalog & Detection
+
+Consolidated view of the shellcode-execution/delivery primitives, each mapped to its ATT&CK ID, the API/telemetry footprint it leaves, and the detection. Shellcode rarely runs in isolation — once written it is delivered via an exploit or an injection primitive (the taxonomy owned by `godmode-payload-development`), so this table focuses on the *shellcode-specific* signals. The full matrix (every encoder/decoder-stub YARA family, API-hash constant set, and the memory-scanner behavior per technique) is in [`arsenal.md`](arsenal.md). **Safe lab PoC references only** — benign effects (pop `calc`, `MessageBox`, canary file) prove execution without a weaponized body.
+
+| Shellcode behaviour | ATT&CK | API / memory footprint | Primary observable | Detection |
+|---|---|---|---|---|
+| In-exploit PIC execution (RWX landing) | T1203 / T1055 | code runs from private RWX the exploit set up | private `PAGE_EXECUTE_READWRITE`, no backing image | unbacked RX scan (pe-sieve/Moneta); EID 8 thread start in private mem |
+| Reflective code loading | T1620 | manual map + relocate, no `LoadLibrary` | executing module with no image-load event | module-vs-memory discrepancy; unbacked-PE scan |
+| PEB walk + export parse | T1106 / T1027 | reads `gs:[0x30]`→PEB→Ldr; parses export dir | API-resolution loop behaviour (no imports) | behavioral export-parse telemetry; EDR API-resolution heuristics |
+| API hashing (ROR13/djb2/FNV) | T1027 | stores hashes not names; hashes exports at runtime | absence of plaintext API strings; known hash constants | YARA on known API-hash constants; resolution-loop behavior |
+| Direct `syscall` in shellcode | T1106 | `syscall` executed from attacker memory | return address outside `ntdll` | ETW-Ti/return-address check (see `godmode-edr-evasion`, Palo Alto) |
+| Encoder + decoder stub | T1027 / T1140 | get-PC prologue + XOR/arith decode loop; `fnstenv` get-PC | decoder-stub byte pattern; self-modifying `.text` | YARA on `shikata`/get-PC/`call$+5;pop` prologues; W^X violation |
+| Egg-hunter | T1055 | small scanner + syscall address-probe loop | repeated syscall probes over memory | behavioral probe-loop detection; access-violation storms |
+| Staged stager fetch | T1105 | tiny stager performs ingress tool transfer | network fetch + fresh RWX stage allocation | egress-to-rare-dest + unbacked RX allocation correlation |
+
+---
+
+## Bypass Playbook
+
+Defense-mapping only — shellcode design choice → the detection/constraint it is meant to defeat → how defenders still catch it. No weaponized output; the conceptual catalog is in [`arsenal.md`](arsenal.md).
+
+| Design choice | Defeats | Caught by |
+|---|---|---|
+| Null-free / bad-char-safe encoding | the vulnerable sink's byte filter (legit constraint purpose) | the *decoder stub* and get-PC prologue are themselves YARA-able |
+| `shikata_ga_nai` / polymorphic encode | **legacy** static AV signatures | behavior + in-memory artifacts (encoders are *not* EDR evasion today) |
+| API hashing (no plaintext names) | string-signature engines and analyst grep | known hash constants; the resolution loop is still behavioral telemetry |
+| Direct syscalls in shellcode | userland `ntdll` hooks | non-`ntdll` syscall return address; kernel/ETW-Ti caller view |
+| Reflective / PIC loading | module-load eventing, on-disk scanning | unbacked executable memory; no backing image for running code |
+| Staged (tiny stager) | small size budget / overflow limits | the network fetch + fresh RWX stage are both detectable |
+
+The recurring lesson: **encoding solves byte constraints, not detection** — modern endpoints judge the in-memory artifact and the behaviour, so a "stealthier" encoding usually just moves the signal (to the decoder stub, the resolution loop, or the RWX landing). Report which the client's memory-aware stack would catch.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 CVEs reach shellcode work through the exploited bug (verify each against its advisory). Shellcode technique itself evolves more than it "CVEs."
@@ -165,6 +212,8 @@ CVEs reach shellcode work through the exploited bug (verify each against its adv
 | ongoing | **API hashing moves beyond ROR13** (djb2/FNV/custom) to dodge static hash lists | Reversing + obfuscation | Malware Unicorn RE101 |
 | ongoing | **Encoders ≠ evasion** — behavior/memory detection makes `shikata` ineffective vs EDR | Modern endpoints | pair with `godmode-edr-evasion` |
 | ongoing | **PIC loaders / reflective loading (T1620)** keep code off disk | In-memory execution | MITRE T1620 |
+| 2025 | **Exploit-delivered shellcode rides kernel LPEs** — e.g. CVE-2025-29824 (CLFS) / CVE-2025-24983 (Win32k) used in PipeMagic intrusions to run SYSTEM-level stages | Windows LPE exploitation | Verify each vs. Microsoft advisory; exploitation leg in privesc skills |
+| ongoing | **Memory scanners (pe-sieve/Moneta/Elastic) make RWX shellcode loud** — drives move to image-backed/benign-looking execution | In-memory shellcode | Elastic "hunting in memory"; pe-sieve |
 
 ---
 
@@ -232,11 +281,14 @@ Defensive hardening (report these):
 
 ## Key References
 
-- ATT&CK: TA0002; T1620, T1055, T1027, T1203, T1106, T1588.005. CWE-94, CWE-787, CWE-120; CAPEC-35.
+- ATT&CK: TA0002; T1620, T1055, T1027, T1203, T1106, T1140, T1588.005. CWE-94, CWE-787, CWE-120; CAPEC-35.
 - Skape — Understanding Windows Shellcode — https://www.hick.org/code/skape/papers/win32-shellcode.pdf
 - Corelan — Exploit writing tutorial part 1 — https://www.corelan.be/index.php/2009/07/19/exploit-writing-tutorial-part-1-stack-based-overflows/
 - MITRE ATT&CK — Reflective Code Loading (T1620) — https://attack.mitre.org/techniques/T1620/
 - HITB 2023 — Windows Syscalls in Shellcode (Brizendine) — https://conference.hitb.org/hitbsecconf2023ams/materials/D1T2%20-%20Windows%20Syscalls%20in%20Shellcode%20-%20Advanced%20Techniques%20for%20Malicious%20Functionality%20-%20Bramwell%20Brizendine.pdf
 - NULL-Free Position-Independent Shellcode — https://open-advanced-windows-exploitati.gitbook.io/open-advanced-windows-exploitation/custom-shellcode/writing-shellcode/null-free-position-independent-shellcode
 - Malware Unicorn — RE101 (PEB walk, API hashing) — https://malwareunicorn.org/workshops/re101.html
+- Elastic Security Labs — Hunting in memory (shellcode/implant detection) — https://www.elastic.co/security-labs/hunting-memory
+- Hasherezade — pe-sieve — https://github.com/hasherezade/pe-sieve
 - ired.team — https://www.ired.team/
+- Companion: [`arsenal.md`](arsenal.md) — full shellcode-signal → detection matrix.

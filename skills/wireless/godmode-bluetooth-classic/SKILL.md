@@ -1,7 +1,7 @@
 ---
 name: godmode-bluetooth-classic
-description: "Bluetooth Classic (BR/EDR) offensive testing: device discovery and SDP service enumeration, pairing/authentication attacks — KNOB entropy downgrade (CVE-2019-9506), BIAS impersonation (CVE-2020-10135), legacy PIN/SSP Just-Works downgrade — plus the BlueBorne RCE/MitM class (CVE-2017-0781/0782/0783/0785, CVE-2017-1000250/251), BrakTooth fuzzing crashes, HID/keyboard spoofing and injection, and RFCOMM/OBEX/PBAP abuse. Covers hcitool/bluetoothctl/sdptool recon, Ubertooth BR/EDR survey, and internalblue/firmware-level testing. Load when assessing a BR/EDR device (headset, car infotainment, keyboard, speaker, PoS, legacy peripheral), testing pairing strength/impersonation, or SDP service exposure."
-version: "1.0.0"
+description: "Bluetooth Classic (BR/EDR) offensive testing: device discovery and SDP service enumeration, pairing/authentication attacks — KNOB entropy downgrade (CVE-2019-9506), BIAS impersonation (CVE-2020-10135), BLUFFS forward/future-secrecy session-key break (CVE-2023-24023), legacy PIN/SSP Just-Works downgrade — plus the BlueBorne RCE/MitM class (CVE-2017-0781/0782/0783/0785, CVE-2017-1000250/251), BrakTooth fuzzing crashes, unauthenticated HID/keyboard injection (CVE-2023-45866), and RFCOMM/OBEX/PBAP abuse. Covers hcitool/bluetoothctl/sdptool recon, Ubertooth BR/EDR survey, and internalblue/firmware-level LMP control. Load when assessing a BR/EDR device (headset, car infotainment, keyboard, speaker, PoS, legacy peripheral), testing pairing strength/impersonation, or SDP service exposure."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "Bluetooth Classic (BR/EDR) devices"
@@ -78,6 +78,22 @@ sources:
   - title: "Ubertooth One (Great Scott Gadgets)"
     url: "https://github.com/greatscottgadgets/ubertooth"
     kind: tool
+  - title: "BLUFFS: Bluetooth Forward and Future Secrecy Attacks and Defenses (Antonioli, EURECOM)"
+    url: "https://www.eurecom.fr/publication/7516/download/sec-publi-7516.3623066.pdf"
+    date: "2023-11"
+    kind: research
+  - title: "NVD — CVE-2023-24023 (BLUFFS)"
+    url: "https://nvd.nist.gov/vuln/detail/CVE-2023-24023"
+    date: "2023-11"
+    kind: cve
+  - title: "NVD — CVE-2023-45866 (unauthenticated Bluetooth HID injection)"
+    url: "https://nvd.nist.gov/vuln/detail/CVE-2023-45866"
+    date: "2023-12"
+    kind: cve
+  - title: "SkySafe — Hi, My Name Is Keyboard (CVE-2023-45866 write-up, Marc Newlin)"
+    url: "https://github.com/skysafe/reblog"
+    date: "2023-12"
+    kind: writeup
 ---
 
 # Bluetooth Classic (BR/EDR) — Offensive Testing
@@ -149,6 +165,21 @@ After an initial bond, BR/EDR re-authentication can be abused so an attacker **i
 
 Remediation is **Secure Connections Only** mode — test whether the device enforces it.
 
+### BLUFFS — forward/future secrecy break (CVE-2023-24023)
+
+Antonioli's **BLUFFS** (EURECOM, 2023) is a family of **six** attacks that break Bluetooth's forward and future secrecy by attacking **session-key derivation**. A MitM forces the session key to be **short and predictable**, so the **same key is derived across sessions**; the attacker brute-forces the weakened key and then impersonates/MitMs **past and future** sessions — crucially **without the pairing key and without triggering a new pairing event**.
+
+```text
+# BLUFFS pattern (LMP control via InternalBlue):
+# 1. MitM during session establishment of a bonded pair
+# 2. force the lowest session-key entropy / predictable diversifier
+# 3. same key recurs across sessions -> brute the weakened key offline
+# 4. impersonate either endpoint across sessions; decrypt/inject
+```
+
+- **Scope:** Bluetooth Core Spec **4.2–5.4** (CVSS 3.1 base 6.8). PoC: `github.com/francozappa/bluffs`.
+- **Limits (defender's out):** the attacker must be in range during encryption setup, and if the key stays **>7 octets** real-time brute-forcing may be infeasible — so the SIG mitigation (reject service-level connections with key strength <7 octets, operate **Secure Connections Only**) is effective. Test both.
+
 ### Legacy / SSP downgrade & Just Works
 
 - Advertise reduced IO capabilities (NoInputNoOutput) to coerce **Just Works** SSP (no MitM protection), or force **legacy pairing** (PIN) where supported → offline PIN crack from a captured pairing.
@@ -211,17 +242,64 @@ Passive BR/EDR sniffing is impractical for most engagements (fast AFH, proprieta
 
 ---
 
+## Command Arsenal
+
+Curated subset below. The **exhaustive set** — the hardware-requirements table, full BlueZ recon (hcitool/bluetoothctl/sdptool/l2ping/rfcomm), Ubertooth LAP survey, InternalBlue LMP control for KNOB/BIAS/BLUFFS with the PoC repos, BlueBorne triage, BrakTooth fuzzing, CVE-2023-45866 HID injection, and OBEX/PBAP pull — is in [`arsenal.md`](arsenal.md). Remember: BR/EDR passive sniffing is impractical; the real attacks are **active** at the LMP/profile layer.
+
+```bash
+# --- discover + fingerprint ---
+sudo hcitool inq ; sudo hcitool info <BDA>     # BD_ADDR, class, LMP version, features
+sudo bluetoothctl                               # scan on ; info <BDA>
+ubertooth-rx                                    # survey piconets / LAPs (non-discoverable too)
+
+# --- SDP: the attack surface ---
+sudo sdptool browse <BDA>                       # services, protocols, RFCOMM channels
+
+# --- pairing/auth attacks: need InternalBlue-supported Broadcom/Cypress chip ---
+sudo python3 -m internalblue.cli                # hook LMP: rewrite entropy / session key
+#   KNOB  (CVE-2019-9506)  -> force 1-byte entropy        github.com/francozappa/knob
+#   BIAS  (CVE-2020-10135) -> impersonate bonded, no key  github.com/francozappa/bias
+#   BLUFFS(CVE-2023-24023) -> force reusable session key   github.com/francozappa/bluffs
+
+# --- unauthenticated HID injection (CVE-2023-45866) — authorized host only ---
+sudo python3 hi_my_name_is_keyboard.py <BDA>    # inject ONE harmless keystroke sequence as PoC
+
+# --- profile abuse ---
+sudo rfcomm connect hci0 <BDA> <CH>             # open vendor SPP/serial
+obexftp -b <BDA> -B <CH> -g telecom/pb.vcf      # pull phonebook (PBAP/OBEX, legacy/weak auth)
+```
+
+**Required hardware:** discovery/SDP/RFCOMM/OBEX/HID → any BlueZ dongle; piconet survey → Ubertooth One; KNOB/BIAS/BLUFFS → an **InternalBlue-supported Broadcom/Cypress** chip (Pi 3/4, Nexus 5, CYW920819) — a stock dongle cannot rewrite entropy; BrakTooth → ESP32 + ASSET firmware.
+
+## Bypass Playbook & OPSEC
+
+Secure Connections Only (+ reject key <7 octets) is the control that closes most of this; the **full mapping** — SC-Only vs KNOB/BIAS/BLUFFS, non-discoverable-is-not-protection, capability downgrade, CVE-2023-45866 past user-confirmation, passive-sniffing futility — is in [`bypasses.md`](bypasses.md). Headline:
+
+| Control | Defeated? | Your move |
+|---|---|---|
+| **SC supported but not required** | **Yes** | fall back to legacy auth (BIAS) / negotiable entropy (KNOB/BLUFFS); test if it refuses non-SC |
+| **Secure Connections Only + key ≥7 octets** | blocks BIAS, mitigates KNOB/BLUFFS | pivot to profiles (OBEX/PBAP/HID) and stack bugs |
+| **Non-discoverable mode** | **Yes** | known/guessed BD_ADDR still answers; Ubertooth recovers LAPs |
+| **User pairing-confirmation UI** | **Yes (CVE-2023-45866)** | unauthenticated HID peripheral drives the connection, no prompt |
+| **Entropy negotiation (no integrity)** | **Yes** | MitM rewrites to 1 byte (KNOB) / short reusable key (BLUFFS) via InternalBlue |
+
+**OPSEC:** impersonation/injection/jamming transmit on 2.4 GHz (regulated — get it in writing). **BrakTooth fuzzing bricks vehicles/PoS/IoT — lab only.** HID injection is host takeover — single harmless keystroke is the PoC ceiling. BT/IoT sensors log duplicate BD_ADDR, entropy anomalies, and new unprompted HID devices.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
-| 2023-12 | **Unauthenticated HID injection (CVE-2023-45866 class, "BlueDucky")** | Android/Linux/macOS/iOS/BlueZ | spoofed keyboard pairs w/o auth → keystroke injection → host takeover |
-| 2021-09 | **BrakTooth** (20+ CVEs, many SoCs) | ESP32/Intel/Qualcomm/TI/Cypress BR/EDR | LMP fuzzing → crash/deadlock/RCE; lab only |
-| 2020-05 | **BIAS (CVE-2020-10135)** | BR/EDR devices pre-fix | impersonate bonded device w/o link key; chain KNOB |
+| 2023-12 | **Unauthenticated HID injection (CVE-2023-45866, "Hi My Name Is Keyboard" / "BlueDucky")** | Android/Linux/macOS/iOS/BlueZ HID hosts | unauthenticated peripheral-role HID device → keystroke injection → host takeover; Marc Newlin/SkySafe. Root cause CWE-287. Mitigate `ClassicBondedOnly=true` (BlueZ); platform patches. CVSS ~6.3 |
+| 2023-11 | **BLUFFS (CVE-2023-24023)** | BR/EDR Core Spec 4.2–5.4 | forward/future-secrecy break via reusable short session key; impersonate/MitM across sessions w/o pairing key. Antonioli/EURECOM. Mitigate: reject key <7 octets + SC-Only. CVSS 6.8 |
+| 2022/ongoing | **BlueToolkit large-scale automotive BT testing** | car infotainment / head units | WOOT '25 toolkit; found PBAP extraction, Just-Works central downgrade, no-numeric-comparison, account takeover — a methodology to borrow for vehicle BR/EDR |
+| 2021-09 | **BrakTooth** (20+ CVEs, many SoCs) | ESP32/Intel/Qualcomm/TI/Cypress BR/EDR | LMP/baseband fuzzing → crash/deadlock/RCE; lab only |
+| 2020-05 | **BIAS (CVE-2020-10135)** | BR/EDR devices pre-fix | impersonate bonded device w/o link key; chain KNOB; remediate SC-Only (mutual auth) |
 | 2019-08 | **KNOB (CVE-2019-9506)** | ~all BR/EDR 1.0–5.1 | 1-byte entropy → brute-force key; SIG mandated ≥7 bytes |
-| 2017-09 | **BlueBorne** (7 CVEs) | unpatched Android/Linux/Win/iOS stacks | zero-click RCE/MitM; still live on legacy/IoT |
+| 2017-09 | **BlueBorne** (7 CVEs: CVE-2017-0781/0782/0783/0785, -8628, -14315, -1000250/251) | unpatched Android/Linux/Win/iOS stacks | zero-click RCE/MitM/info-leak, no pairing; still live on legacy/IoT |
 
-Verify each CVE's affected firmware/OS build on the vendor advisory before asserting exploitability.
+Verify each CVE's affected firmware/OS build on the vendor advisory before asserting exploitability. "BlueDucky" is a packaging of the CVE-2023-45866 technique, not a separate CVE.
 
 ## Proving Impact (Safe PoC)
 
@@ -273,5 +351,9 @@ sudo rfcomm connect hci0 AA:BB:CC:DD:EE:FF 3
 - CWE-327 (broken/weak crypto), CWE-294 (capture-replay), CWE-287 (improper authentication); ATT&CK T1557 (AiTM), T1200 (Hardware Additions), T1040 (Network Sniffing).
 - KNOB — https://knobattack.com/ (CVE-2019-9506); BIAS — https://francozappa.github.io/about-bias/ (CVE-2020-10135)
 - BlueBorne — https://www.armis.com/research/blueborne/ ; BrakTooth — https://asset-group.github.io/disclosures/braktooth/
+- BLUFFS — https://www.eurecom.fr/publication/7516/download/sec-publi-7516.3623066.pdf (CVE-2023-24023); PoC — https://github.com/francozappa/bluffs
+- CVE-2023-45866 — https://nvd.nist.gov/vuln/detail/CVE-2023-45866 ; SkySafe write-up — https://github.com/skysafe/reblog
 - InternalBlue — https://github.com/seemoo-lab/internalblue ; Ubertooth — https://github.com/greatscottgadgets/ubertooth
-- Verify CVE-2023-45866 (unauthenticated HID injection) affected builds on the vendor advisory.
+- KNOB/BIAS PoCs — https://github.com/francozappa/knob · https://github.com/francozappa/bias
+- Verify CVE-2023-45866 / CVE-2023-24023 affected builds on the vendor advisory before asserting exploitability.
+- Full command arsenal: [`arsenal.md`](arsenal.md) · Defense bypass & OPSEC: [`bypasses.md`](bypasses.md)

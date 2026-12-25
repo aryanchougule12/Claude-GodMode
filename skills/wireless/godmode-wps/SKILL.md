@@ -1,7 +1,7 @@
 ---
 name: godmode-wps
-description: "Attack Wi-Fi Protected Setup (WPS) in authorized assessments to recover the WPA/WPA2 PSK via the 8-digit PIN: the Pixie Dust offline attack (pixiewps via reaver/bully) that exploits weak E-S1/E-S2 nonce entropy in vulnerable chipsets, online PIN brute force against the split 7+1-digit checksum keyspace, the null-PIN flaw, and vendor/known-default PIN prediction. Covers wash enumeration, WPS lockout handling, and when WPS beats cracking the handshake. Load when wash/airodump shows an AP with WPS enabled (and not permanently locked) and you want the PSK via WPS rather than handshake capture."
-version: "1.0.0"
+description: "Attack Wi-Fi Protected Setup (WPS) in authorized assessments to recover the WPA/WPA2 PSK via the 8-digit PIN: the Pixie Dust offline attack (pixiewps via reaver/bully/OneShot) that exploits weak E-S1/E-S2 nonce entropy in vulnerable chipsets, online PIN brute force against the split 7+1-digit checksum keyspace, the null-PIN flaw, and vendor/known-default PIN prediction (ComputePIN/EasyBox/Arcadyan). Covers wash enumeration, WPS lockout handling, clientless OneShot (no monitor mode), and when WPS beats cracking the handshake. Load when wash/airodump shows an AP with WPS enabled (and not permanently locked) and you want the PSK via WPS rather than handshake capture. See arsenal.md and bypasses.md."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "Wi-Fi WPS (WPA/WPA2-Personal)"
@@ -68,6 +68,18 @@ sources:
   - title: "HackTricks — Pentesting Wifi (WPS)"
     url: "https://book.hacktricks.xyz/generic-methodologies-and-resources/pentesting-wifi"
     kind: research
+  - title: "OneShot — WPS Pixie Dust / PIN attacks without monitor mode (wpa_supplicant)"
+    url: "https://github.com/drygdryg/OneShot"
+    kind: tool
+  - title: "bully (kimocoder fork) — WPS brute/Pixie Dust engine"
+    url: "https://github.com/kimocoder/bully"
+    kind: tool
+  - title: "Kali — bully tool documentation"
+    url: "https://www.kali.org/tools/bully/"
+    kind: docs
+  - title: "Kali — reaver (wash) tool documentation"
+    url: "https://www.kali.org/tools/reaver/"
+    kind: docs
 ---
 
 # Wi-Fi Protected Setup (WPS) — PIN & Pixie Dust Attacks
@@ -170,22 +182,65 @@ Online brute is **slow (hours–days)** and **noisy**, and modern APs lock WPS a
 
 ---
 
+## Command Arsenal
+
+Curated set across the four WPS paths. The **exhaustive** version — full reaver/bully flag matrices, manual `pixiewps` invocation from captured values, OneShot clientless flow, vendor default-PIN generators, and lockout-recovery tactics — is in [`arsenal.md`](arsenal.md). Attack only sanctioned BSSIDs; WPS hammering can crash fragile APs.
+
+```bash
+# --- 0. enumerate (BSSID | Ch | WPS version | Locked | ESSID) ---
+sudo wash -i wlan0mon                                  # Locked: Yes blocks ONLINE brute; Pixie may still work
+
+# --- 1. Pixie Dust first (offline, seconds-minutes, one exchange, chipset-dependent) ---
+sudo reaver -i wlan0mon -b <BSSID> -c <CH> -K 1 -vvv   # drives exchange + runs pixiewps
+sudo bully -b <BSSID> -c <CH> -d wlan0mon              # bully equivalent (-d = pixie-dust)
+#   manual solve from reaver -vvv values:
+pixiewps -e <PKE> -r <PKR> -s <E-Hash1> -z <E-Hash2> -a <AuthKey> -n <E-Nonce>
+
+# --- 2. clientless, no monitor mode (OneShot via wpa_supplicant) ---
+sudo python3 oneshot.py -i wlan0 -b <BSSID> -K          # -K = pixie dust; no airmon needed
+
+# --- 3. near-zero-cost checks before any brute ---
+sudo reaver -i wlan0mon -b <BSSID> -c <CH> -p '' -vvv            # null PIN
+sudo reaver -i wlan0mon -b <BSSID> -c <CH> -p <PREDICTED_PIN> -vvv  # ComputePIN/EasyBox/Arcadyan default
+
+# --- 4. online PIN brute (last resort; resumable; respects lockout) ---
+sudo reaver -i wlan0mon -b <BSSID> -c <CH> -d 15 -l 300 -vvv    # -d delay, -l lockout wait
+# on success reaver prints the WPS PIN and the WPA PSK -> authorized connect -> report "disable WPS"
+```
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique | Applies to | Notes |
 |---|---|---|---|
-| 2014-08 | **Pixie Dust** (offline nonce brute) | APs with weak E-S1/E-S2 PRNG (many Ralink/Broadcom/Realtek) | Bongard; collapses PIN recovery to seconds–minutes offline |
+| 2025 | **bully (kimocoder fork)** actively maintained; Kali docs refreshed | modern Kali | current engine alongside reaver-wps-fork-t6x; verify version with the repo/Kali page |
+| ongoing | **OneShot** — clientless Pixie/brute/PIN-prediction via `wpa_supplicant` | no monitor-mode adapters | runs WPS attacks without airmon/monitor mode; handy on constrained hardware |
+| 2014-08 | **Pixie Dust** (offline nonce brute) | APs with weak E-S1/E-S2 PRNG (many Ralink/Broadcom/Realtek) | Bongard; collapses PIN recovery to seconds–minutes offline; survives most rate-limiting |
 | ongoing | **Split 7+1 keyspace online brute** (~11k) | WPS external registrar, not locked | reaver/bully; defeated by lockout/rate-limit |
-| ongoing | **Null-PIN & vendor-default/ComputePIN prediction** | specific firmware/vendors | near-zero-cost checks before brute |
-| note | **WPS not applicable to WPA3-SAE** | WPS is a WPA/WPA2-era feature | WPA3 uses DPP/Easy Connect instead — see `godmode-wpa3-sae` |
+| ongoing | **Null-PIN & vendor-default/ComputePIN/EasyBox/Arcadyan prediction** | specific firmware/vendors | near-zero-cost checks before brute; a correct guess is instant and dodges lockout |
+| note | **WPS not applicable to WPA3-SAE** | WPS is a WPA/WPA2-era feature | WPA3 uses Wi-Fi Easy Connect (DPP) instead — see `godmode-wpa3-sae` |
 
-No fabricated CVEs: Pixie Dust is a class of weak-PRNG implementation flaws across many devices rather than a single CVE; cite the vendor/firmware when reporting a specific affected model.
+No fabricated CVEs: Pixie Dust is a **class** of weak-PRNG implementation flaws across many devices rather than a single CVE (early public tracking used US-CERT **VU#723755** for the WPS PIN brute-force design weakness). Cite the specific vendor/firmware advisory when reporting an affected model; do not invent a CVE number.
 
 ## Proving Impact (Safe PoC)
 
 - The PoC is the **recovered WPS PIN and the WPA PSK** reaver prints — demonstrate an authorized connection to the SSID, screenshot the reaver output (PIN + PSK) with a timestamp.
 - Do not reconfigure the AP or stay associated beyond proof; disconnect after.
 - Note that recovering the PIN means the PSK **cannot be fixed by changing the passphrase alone** — the PIN path persists until WPS is disabled (strong remediation point).
+
+## Bypass Playbook & OPSEC
+
+Each WPS defense mapped to whether it actually closes the path. Cross-cutting Wi-Fi controls are in the umbrella `godmode-wifi/bypasses.md`; WPS-specific depth (lockout recovery, signal/retry tuning, chipset vulnerability notes) is in [`bypasses.md`](bypasses.md). Authorized/owned-lab only; WPS hammering can DoS cheap routers.
+
+| Defense | What it blocks | Bypass / reality |
+|---|---|---|
+| **WPS lockout / rate-limit** (fail counter) | online PIN brute | **Pixie Dust** uses a single exchange and often works anyway; try it first. For brute, `-d`/`-l` delays + `reaver --restore` resume; some APs auto-unlock after a timeout, others only on reboot |
+| **Strong random PSK** | handshake cracking (`godmode-wpa2-psk`) | irrelevant to WPS — the PIN recovers the PSK regardless of its strength. WPS is often the *faster* path precisely here |
+| **CSPRNG nonces (patched firmware)** | Pixie Dust | E-S1/E-S2 no longer predictable → Pixie fails; fall back to null-PIN / prediction / online brute |
+| **PBC-only (push-button), registrar PIN off** | external-registrar PIN method | no PIN to attack — the correct config; report WPS-PIN as disabled |
+| **WPS disabled entirely** | all WPS paths | nothing to attack — the only complete fix; report as a working control |
+| **Weak signal / timeouts** | your own reliability | false "not vulnerable"; get closer / better antenna before concluding (`godmode-wifi-recon`) |
 
 ## Detection / Defender View
 
@@ -234,5 +289,7 @@ sudo reaver -i wlan0mon -b <BSSID> -c <CH> -d 15 -l 300 -vvv
 - pixiewps — https://github.com/wiire-a/pixiewps  (FAQ: https://github.com/wiire-a/pixiewps/wiki/FAQ)
 - reaver-wps-fork-t6x — https://github.com/t6x/reaver-wps-fork-t6x
 - Bongard — Offline bruteforce attack on WPS (Pixie Dust, 2014) — https://archive.org/details/2014-bongard-pixie-dust
-- Kali — pixiewps — https://www.kali.org/tools/pixiewps/
+- OneShot (clientless WPS) — https://github.com/drygdryg/OneShot · bully (kimocoder) — https://github.com/kimocoder/bully
+- Kali — pixiewps — https://www.kali.org/tools/pixiewps/ · reaver/wash — https://www.kali.org/tools/reaver/
 - HackTricks — Pentesting Wifi — https://book.hacktricks.xyz/generic-methodologies-and-resources/pentesting-wifi
+- Full command arsenal: [`arsenal.md`](arsenal.md) · WPS-specific bypass/OPSEC: [`bypasses.md`](bypasses.md)

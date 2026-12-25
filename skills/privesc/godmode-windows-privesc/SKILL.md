@@ -1,7 +1,7 @@
 ---
 name: godmode-windows-privesc
 description: "Windows local privilege escalation for authorized engagements: exploit service misconfigurations (unquoted service paths, weak service/registry ACLs, modifiable binaries), DLL search-order hijacking, the Potato family for SeImpersonate/SeAssignPrimaryToken abuse (JuicyPotato, PrintSpoofer, RoguePotato, GodPotato, DCOMPotato, JuicyPotatoNG), UAC bypasses (fodhelper, computerdefaults, sdclt, ICMLuaUtil), access-token theft/impersonation, AlwaysInstallElevated, autorun/startup abuse, and credential/registry hunting. Covers enumeration with winPEAS, PowerUp, SharpUp, and accesschk. Load when you have a shell or service account on Windows and need SYSTEM/admin, or are triaging a Windows local-privesc path."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: privesc
 surface: "Windows host (local privilege escalation)"
@@ -101,6 +101,32 @@ sources:
     url: "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2021-34527"
     date: "2021-07"
     kind: advisory
+  - title: "Microsoft Security — Exploitation of CLFS zero-day (CVE-2025-29824) leads to ransomware activity (Storm-2460 / PipeMagic)"
+    url: "https://www.microsoft.com/en-us/security/blog/2025/04/08/exploitation-of-clfs-zero-day-leads-to-ransomware-activity/"
+    date: "2025-04"
+    kind: advisory
+  - title: "MSRC — CVE-2025-29824 Windows CLFS Driver Elevation of Privilege"
+    url: "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-29824"
+    date: "2025-04"
+    kind: advisory
+  - title: "MSRC — CVE-2024-38193 Windows Ancillary Function Driver for WinSock (AFD.sys) EoP (Lazarus/FudModule, CISA KEV)"
+    url: "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-38193"
+    date: "2024-08"
+    kind: advisory
+  - title: "MSRC — CVE-2025-21418 AFD.sys for WinSock Elevation of Privilege (CISA KEV)"
+    url: "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-21418"
+    date: "2025-02"
+    kind: advisory
+  - title: "Synacktiv — NTLM reflection is dead, long live NTLM reflection (CVE-2025-33073 SMB client → SYSTEM)"
+    url: "https://www.synacktiv.com/en/publications/ntlm-reflection-is-dead-long-live-ntlm-reflection-an-in-depth-analysis-of-cve-2025-33073"
+    date: "2025-06"
+    kind: research
+  - title: "LOLBAS Project — Living Off The Land Binaries, Scripts and Libraries"
+    url: "https://lolbas-project.github.io/"
+    kind: research
+  - title: "hfiref0x — UACME (UAC bypass technique index)"
+    url: "https://github.com/hfiref0x/UACME"
+    kind: tool
 ---
 
 # Windows Local Privilege Escalation — Offensive Methodology
@@ -283,6 +309,22 @@ dir C:\Windows\Panther\unattend.xml C:\Windows\system32\sysprep\*.xml 2>nul
 
 ---
 
+## Command Arsenal
+
+The curated commands above cover the common path. The **full, copy-paste arsenal** — every enumeration one-liner, the complete Potato selection matrix with exact invocations, service/registry/unquoted-path/DLL-hijack exploitation, AlwaysInstallElevated MSI build, token-theft primitives, SeBackup/SeRestore/SeTakeOwnership abuse, stored-credential hunting (GPP cpassword, autologon, PuTTY/WinSCP/VNC, WSL/`cmdkey`), scheduled-task and autorun abuse, and offline parsing — is in [`arsenal.md`](arsenal.md) in this skill folder. Load it when you need the exhaustive set for a specific primitive. **Always check `whoami /priv` before dropping Potato tooling, restore every service/registry/binary you change, and verify any kernel CVE against `systeminfo` hotfixes + the MSRC advisory before firing.**
+
+---
+
+## Bypass Playbook — UAC, AV/EDR Awareness & Artifact Hygiene
+
+Privesc on a monitored host is as much about *what you leave behind* as the primitive itself. The **full playbook** — the UACME technique index mapped to builds, fileless registry-hijack bypasses (fodhelper/computerdefaults/sdclt/ICMLuaUtil/CMSTP), AMSI/ETW-aware tool selection (compiled SharpUp over PowerUp, in-memory execution, LOLBAS substitution), the log/telemetry each path generates, and the cleanup checklist — is in [`bypasses.md`](bypasses.md). Concept-level summary:
+
+- **UAC bypass ≠ cross-user privesc.** It only lifts an *admin's own* filtered token from medium to high integrity. The reliable, fileless family hijacks a user-writable registry key (`HKCU\Software\Classes\...\shell\open\command`) read by an `autoElevate=true` binary — no file drop, delete the key to revert. A standard (non-admin) user still needs a real escalation.
+- **AV/EDR awareness (concept, within RoE).** Unsigned PowerShell tooling (PowerUp) trips AMSI/ETW; prefer compiled, AMSI-friendlier equivalents (SharpUp) or manual `accesschk`/`sc`/`reg` enumeration. Potato binaries have well-known hashes — expect a signature hit and plan detection into the engagement rather than assuming stealth. Use signed LOLBAS (`rundll32`, `msiexec`, `schtasks`, `fodhelper`) where a technique allows, so the *parent-child/integrity anomaly* is the tell, not the binary.
+- **Artifact hygiene.** Every `sc config binpath=`, `ImagePath` edit, replaced binary, planted DLL, HKCU `ms-settings` key, dropped MSI, and added user is both a forensic artifact and a stability risk — **log it, restore it, verify the restore** (see cleanup checklist in `bypasses.md`).
+
+---
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
@@ -293,10 +335,16 @@ dir C:\Windows\Panther\unattend.xml C:\Windows\system32\sysprep\*.xml 2>nul
 | 2020-05 | **PrintSpoofer** | Win10 / Server 2016–2019 | spooler named-pipe impersonation; itm4n |
 | 2021-07 | **PrintNightmare (CVE-2021-34527 / CVE-2021-1675)** | Print Spooler unpatched | LPE + RCE via `AddPrinterDriverEx`; MSRC |
 | 2022 | **CVE-2022-26904 (User Profile Service)** | Win10/11 pre-patch | race-based LPE (metasploit module) |
-| ongoing | **UACME technique index** | per Windows build | fodhelper/computerdefaults most reliable |
+| 2025-04 | **CVE-2025-29824 (CLFS driver EoP → SYSTEM)** | Windows pre-Apr-2025; **Win11 24H2 not affected by observed exploit** | zero-day used by Storm-2460 with PipeMagic to deploy ransomware; CISA KEV; MSRC/Microsoft Security blog |
+| 2023-04 | **CVE-2023-28252 (CLFS driver EoP → SYSTEM)** | Windows pre-Apr-2023 | Nokoyawa ransomware zero-day; CISA KEV — CLFS is a recurring LPE surface (30+ bugs patched since 2018) |
+| 2024-08 | **CVE-2024-38193 (AFD.sys/WinSock UAF → SYSTEM)** | Windows pre-Aug-2024 | Lazarus "FudModule" rootkit BYO-vuln; CISA KEV |
+| 2025-02 | **CVE-2025-21418 (AFD.sys/WinSock heap overflow → SYSTEM)** | Windows pre-Feb-2025 | exploited in the wild; CISA KEV |
+| 2025-05 | **CVE-2025-32709 (afd.sys/WinSock UAF → admin)** | Windows pre-May-2025 | confirmed active exploitation; MSRC |
+| 2025-06 | **CVE-2025-33073 (SMB client NTLM reflection → SYSTEM)** | hosts not enforcing SMB signing | coerce auth back to self → SYSTEM; local LPE + remote; Synacktiv (also a lateral-movement primitive) |
+| ongoing | **UACME technique index** | per Windows build | fodhelper/computerdefaults most reliable; see `bypasses.md` |
 | ongoing | **GPP cpassword** | legacy SYSVOL Groups.xml | AES key is public → decrypt to plaintext |
 
-Confirm every patch-level CVE against `systeminfo` hotfixes and the MSRC advisory before relying on it; Potato applicability depends on the *privilege*, not the patch, so check `whoami /priv` first.
+Confirm every patch-level CVE against `systeminfo` hotfixes and the MSRC advisory before relying on it; distros/builds backport fixes and some exploits are build-version-fragile. Potato applicability depends on the *privilege*, not the patch, so check `whoami /priv` first. The CLFS and AFD.sys driver families are the dominant 2024–2025 in-the-wild LPE surface — when a patch-gap path is needed and `whoami /priv` offers no token, match the exact build to one of these verified CVEs rather than guessing.
 
 ---
 
@@ -313,6 +361,7 @@ Confirm every patch-level CVE against `systeminfo` hotfixes and the MSRC advisor
 - **Windows Security log:** 4697 (service installed), 4698/4702 (scheduled task), 4688 (process creation; enable command-line auditing) showing `sc config binpath=`, `msiexec /i` of MSIs from temp, `fodhelper.exe`/`computerdefaults.exe` with a medium→high integrity jump; 4672 (special privileges assigned) on anomalous accounts; 4673/4674 (privileged service/object) for SeImpersonate use.
 - **EDR telemetry:** token-manipulation / `DuplicateTokenEx`+`CreateProcessAsUser` sequences, LSASS access, child processes of auto-elevating binaries, parent-child integrity-level inversions.
 - **Defender ASR rules** and **Attack Surface Reduction** catch much MSI/LOLBin abuse; "Block process creations originating from PSExec and WMI" + "Block credential stealing from lsass".
+- **Kernel/driver LPE signals (CLFS/AFD.sys/win32k class):** unexpected `.blf`/CLFS log-file activity from non-system processes; a SYSTEM shell whose parent is an unprivileged/user process with no legitimate elevation path; EDR kernel callbacks on anomalous `NtFsControlFile`/IOCTL patterns to `\Device\Afd`; `dmesg`-equivalent bugcheck/crash telemetry after a failed exploit. BYOVD/FudModule-style attacks also show a freshly loaded unsigned/vulnerable driver (Sysmon EID 6 driver load) — baseline loaded drivers and alert on new ones.
 - **Hunt:** unquoted service paths and weak service ACLs in a config baseline; new/changed service binaries; writable dirs in PATH; GPP cpassword in SYSVOL; HKCU `ms-settings` command hijacks; Potato tool hashes / named-pipe patterns.
 
 ## Remediation
@@ -361,5 +410,9 @@ accesschk.exe /accepteula -uwcqv "Authenticated Users" *
 - GodPotato — https://github.com/BeichenDream/GodPotato ; DCOMPotato — https://github.com/zcgonvh/DCOMPotato
 - PowerUp — https://github.com/PowerShellMafia/PowerSploit/tree/master/Privesc ; SharpUp — https://github.com/GhostPack/SharpUp
 - winPEAS — https://github.com/peass-ng/PEASS-ng ; accesschk — https://learn.microsoft.com/en-us/sysinternals/downloads/accesschk
-- UACME (UAC bypass index) — https://github.com/hfiref0x/UACME
+- UACME (UAC bypass index) — https://github.com/hfiref0x/UACME ; LOLBAS — https://lolbas-project.github.io/
 - MSRC — PrintNightmare CVE-2021-34527 — https://msrc.microsoft.com/update-guide/vulnerability/CVE-2021-34527
+- Microsoft Security — CLFS zero-day CVE-2025-29824 (Storm-2460) — https://www.microsoft.com/en-us/security/blog/2025/04/08/exploitation-of-clfs-zero-day-leads-to-ransomware-activity/
+- MSRC — CVE-2024-38193 (AFD.sys, Lazarus), CVE-2025-21418 (AFD.sys), CVE-2025-33073 (SMB client NTLM reflection) — verify affected builds on the advisory
+- Synacktiv — CVE-2025-33073 NTLM reflection analysis — https://www.synacktiv.com/en/publications/ntlm-reflection-is-dead-long-live-ntlm-reflection-an-in-depth-analysis-of-cve-2025-33073
+- Companion files: [`arsenal.md`](arsenal.md) (full command set), [`bypasses.md`](bypasses.md) (UAC/AV-awareness/cleanup)

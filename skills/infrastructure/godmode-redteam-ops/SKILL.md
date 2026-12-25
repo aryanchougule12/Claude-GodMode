@@ -1,7 +1,7 @@
 ---
 name: godmode-redteam-ops
 description: "End-to-end red-team engagement methodology and operations: engagement planning and scoping, objective/threat-emulation design, attack infrastructure (C2 servers, redirectors, domain categorization, redirector-to-team-server separation), OPSEC discipline, the full kill chain (recon → initial access → execution → persistence → privesc → defense evasion → cred access → discovery → lateral movement → collection → C2 → exfil → impact), deconfliction with the blue team, and reporting. The connective tissue that sequences the other godmode skills. Load when planning or running a full engagement, standing up C2/redirector infrastructure, making OPSEC decisions, deconflicting, or structuring the final report."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: infrastructure
 surface: "Full red-team engagement / threat emulation"
@@ -19,6 +19,9 @@ triggers:
   - "deconfliction"
   - "engagement planning"
   - "red team report"
+  - "ja4 fingerprinting"
+  - "jarm c2 detection"
+  - "malleable c2 profile"
 tags:
   - red-team
   - operations
@@ -90,6 +93,24 @@ sources:
   - title: "Sliver C2 — Wiki/Documentation"
     url: "https://github.com/BishopFox/sliver/wiki"
     kind: tool
+  - title: "FoxIO / John Althouse — JA4+ network fingerprinting suite (JA4/JA4S/JA4X)"
+    url: "https://blog.foxio.io/ja4+-network-fingerprinting"
+    kind: research
+  - title: "APNIC — JA4+ network fingerprinting (C2/Sliver examples)"
+    url: "https://blog.apnic.net/2023/11/22/ja4-network-fingerprinting/"
+    date: "2023-11"
+    kind: blog
+  - title: "cedowens — C2-JARM (JARM hashes for Mythic/Sliver/PoshC2/Metasploit listeners)"
+    url: "https://github.com/cedowens/C2-JARM"
+    kind: tool
+  - title: "Microsoft Security — Looking for the 'Sliver' lining: hunting emerging C2 frameworks"
+    url: "https://www.microsoft.com/en-us/security/blog/2022/08/24/looking-for-the-sliver-lining-hunting-for-emerging-command-and-control-frameworks/"
+    date: "2022-08"
+    kind: research
+  - title: "Palo Alto Networks — Encrypted Sliver C2 detection without TLS decryption"
+    url: "https://www.paloaltonetworks.com/blog/network-security/eliminate-blind-spots-in-encrypted-traffic-to-outsmart-hidden-threats/"
+    date: "2025-08"
+    kind: research
 ---
 
 # Red Team Operations — Engagement Methodology & Infrastructure
@@ -193,16 +214,54 @@ Run the operation as a chain; each stage maps to an ATT&CK tactic and (where bui
 
 ---
 
+## Technique Catalog & Detection
+
+Consolidated view of the infrastructure/OPSEC concepts above, each mapped to its ATT&CK ID, the defender observable it produces, the detection, and the OPSEC mitigation (how a red team reduces — never eliminates — the signal). This is planning-and-reporting level, **not a build guide**: there are no redirector configs, malleable profiles, or C2 install steps here. The fuller landscape (C2-framework comparison, redirector topologies, categorization/aging workflow, and the detection research per framework) is in [`arsenal.md`](arsenal.md).
+
+| Concept | ATT&CK | Defender observable | Detection logic | OPSEC mitigation (red) / Hardening (blue) |
+|---|---|---|---|---|
+| C2 team server (exposed) | T1583.004 | default TLS cert, JARM/JA3S/JA4S fingerprint, listener HTTP headers | internet-scan fingerprinting (Shodan/Censys); C2-JARM hash match (Mythic/Sliver/PoshC2/MSF) | isolate server behind redirectors; valid cert; tune TLS stack; blue: TLS fingerprint feeds |
+| Layered redirectors | T1090 | redirector→team-server hop; filtering behaviour | redirector topology analysis; RedGuard-style fingerprinting (Hunt.io) | filter non-valid C2 to a decoy; separate payload/C2/phishing redirectors |
+| Categorized/aged domains | T1583.001 | newly-registered or miscategorized domain contacted | newly-observed-domain + category-mismatch scoring | age + categorize domains; blue: NOD analytics |
+| Domain fronting | T1090.004 | SNI ≠ Host header at a CDN | SNI/Host mismatch inspection | **largely dead at major CDNs** — do not architect around it; blue: SNI/Host checks |
+| HTTPS C2 (malleable profile) | T1071.001 | default URIs/UAs, low jitter, periodic beacon | beacon-periodicity + default-profile URI/UA analytics | custom profile, sleep+jitter; blue: periodicity + rare-destination analytics |
+| DNS C2 / tunneling | T1071.004 | high-entropy subdomains, abnormal record volume | DNS volume/entropy analytics | low-and-slow; blue: DNS analytics, volume caps |
+| Web-service C2 (legit site) | T1102 | beacon to a popular SaaS as blend | timing + data-asymmetry analysis on an allowed host | blend into real app traffic; blue: egress data-size asymmetry |
+| TLS/JA fingerprint | T1071.001 | stable JARM/JA3S/JA4S from un-tuned stack | JARM probe + JA4S match; Palo Alto Encrypted Sliver detection (2025, no TLS decrypt) | randomize JARM, tune stack; **JA3 easily spoofed/deprioritized** (Vectra) |
+| Named pipes / spawn-to defaults | TA0011 | default pipe names; spawn-to with no command line | Sysmon pipe events vs C2 defaults; spawn-to heuristics | change defaults; blue: default-pipe + empty-cmdline analytics |
+
+---
+
+## Bypass Playbook
+
+Defense-mapping only — an OPSEC/infra choice → the detection it is meant to defeat → how defenders still catch it. No configs or build steps; the conceptual catalog is in [`arsenal.md`](arsenal.md).
+
+| OPSEC / infra choice | Defeats | Caught by |
+|---|---|---|
+| Redirectors in front of team server | direct internet-scan discovery of the C2 | redirector fingerprinting; the team server still has a JARM/JA4S if reachable |
+| JARM randomization (RedGuard-style) | static JARM hash matching | the randomization itself is anomalous; behavior/periodicity analytics |
+| Custom malleable profile | default-URI/UA signatures | beacon periodicity, data asymmetry, rare-destination scoring |
+| Aged + categorized domains | SEG/proxy category allowlists | newly-observed-domain + low-prevalence-destination scoring |
+| Sleep + jitter | fixed-interval beacon detection | long-window periodicity analysis still clusters jittered beacons |
+| Non-CS framework (Sliver/Mythic/Havoc) | Cobalt-Strike-specific signatures | framework-agnostic JA4/behavior analytics; Palo Alto Encrypted Sliver detection |
+| Domain fronting | egress domain allowlists | SNI/Host mismatch (and CDNs disabled fronting) |
+
+The recurring lesson for the whole kill chain: **a well-sequenced defense detects the chain, not the step** — a tuned beacon that beats network fingerprinting is still caught when correlated with the host-side injection, LSASS touch, and lateral-auth it enables. Report which link the client's stack would have caught.
+
+---
+
 ## 6. Current Techniques & Recent CVEs
 
 | Date | Trend | Applies to | Notes / Source |
 |---|---|---|---|
 | ongoing | **JARM/JA3S discovery** of default C2 team servers via internet scanning | Un-tuned Cobalt Strike/other C2 | Hunt.io RedGuard; DFIR Report defender's guide |
+| 2023→ | **JA4+ supersedes JA3** — JA4/JA4S/JA4X give higher-fidelity client+malware-family ID; fingerprints drift ~yearly as TLS libs update | TLS-fingerprint detection | FoxIO; APNIC |
 | ongoing | **JA3 spoofing / deprioritization** — randomization both evades and is itself a signal | TLS fingerprint-based detection | Vectra |
+| 2025-08 | **Palo Alto "Encrypted Sliver C2" detection** — identifies Sliver comms fingerprints without TLS decryption | Sliver HTTPS C2 | Palo Alto Networks |
 | ~2018→ | **Domain fronting disabled** at major CDNs | AWS/Azure/Google/Cloudflare | MITRE T1090.004 — don't rely on it |
-| ongoing | **Non-CS frameworks** (Sliver/Mythic/Havoc) to dodge CS-specific signatures | Mature blue teams | BishopFox Sliver wiki |
+| ongoing | **Non-CS frameworks** (Sliver/Mythic/Havoc) to dodge CS-specific signatures | Mature blue teams | BishopFox Sliver wiki; Microsoft Sliver-hunting; C2-JARM |
 
-CVEs enter an engagement through `godmode-initial-access` (T1190) and privesc skills — verify every one against its vendor advisory; never cite from memory.
+CVEs enter an engagement through `godmode-initial-access` (T1190 — ClickFix/device-code/edge-device exploitation) and privesc skills (recent kernel LPEs used post-foothold: CVE-2025-29824 CLFS, CVE-2025-24983 Win32k) — verify every one against its vendor advisory; never cite from memory.
 
 ---
 
@@ -223,7 +282,7 @@ A red-team report that only lists "we got domain admin" is a failure. Deliver:
 How defenders catch an operation like this — build your OPSEC to survive each, and report which ones the client has.
 
 ### Infrastructure detection
-- **ATT&CK data source: Network Traffic / Internet Scan.** JARM/JA3S fingerprinting of exposed C2 (Shodan/Censys sweeps), default/self-signed certs, suspicious TLS stacks, newly-registered or miscategorized domains, redirector topologies.
+- **ATT&CK data source: Network Traffic / Internet Scan.** JARM/JA3S/**JA4S** fingerprinting of exposed C2 (Shodan/Censys sweeps), default/self-signed certs, suspicious TLS stacks, newly-registered or miscategorized domains, redirector topologies. **JA4+** (JA4/JA4S/JA4X) gives higher-fidelity client+malware-family identification than JA3 but drifts ~yearly as TLS libraries update, so baselines need refreshing (FoxIO/APNIC). Vendor detections now target specific frameworks without TLS decryption (Palo Alto "Encrypted Sliver C2", 2025); C2-JARM catalogs listener hashes for Mythic/Sliver/PoshC2/Metasploit.
 - **C2 traffic analytics:** periodic beacon timing (low jitter), default malleable URIs/user-agents, DNS tunneling volume/entropy anomalies, long-lived connections to rare destinations, data-size asymmetry on egress.
 - **Threat intel feeds** listing known C2 IPs/domains and framework signatures (the DFIR Report guide catalogs Cobalt Strike indicators defenders hunt).
 
@@ -283,3 +342,8 @@ Defensive improvements the engagement should drive (report these):
 - Vectra — Value of JA3 fingerprinting — https://www.vectra.ai/blogpost/is-there-still-value-in-ja3-fingerprinting
 - MITRE ATT&CK — Domain Fronting (T1090.004) — https://attack.mitre.org/techniques/T1090/004/
 - BishopFox Sliver C2 — https://github.com/BishopFox/sliver/wiki
+- FoxIO / APNIC — JA4+ network fingerprinting — https://blog.apnic.net/2023/11/22/ja4-network-fingerprinting/
+- cedowens — C2-JARM listener hashes — https://github.com/cedowens/C2-JARM
+- Microsoft — Hunting emerging C2 frameworks (Sliver) — https://www.microsoft.com/en-us/security/blog/2022/08/24/looking-for-the-sliver-lining-hunting-for-emerging-command-and-control-frameworks/
+- Palo Alto Networks — Encrypted Sliver C2 detection — https://www.paloaltonetworks.com/blog/network-security/eliminate-blind-spots-in-encrypted-traffic-to-outsmart-hidden-threats/
+- Companion: [`arsenal.md`](arsenal.md) — C2-framework & infrastructure landscape with detection.

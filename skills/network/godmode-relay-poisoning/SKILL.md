@@ -1,7 +1,7 @@
 ---
 name: godmode-relay-poisoning
 description: "Name-resolution poisoning and NTLM relay for authorized Active Directory and internal red-team engagements: LLMNR/NBT-NS/mDNS poisoning and WPAD abuse with Responder, capturing NetNTLMv1/v2 for cracking, and relaying authentication with ntlmrelayx to SMB, LDAP/LDAPS, AD CS web enrollment (ESC8), and MSSQL. Covers authentication coercion (PetitPotam/MS-EFSR, PrinterBug/MS-RPRN, DFSCoerce/MS-DFSNM, ShadowCoerce) to force DC/host callbacks, SMB signing and LDAP channel-binding/signing checks that decide what is relayable, and full coercion-to-DCSync and RBCD relay chains. Load when you have an unauthenticated foothold on a Windows/AD network and want initial credentials or domain escalation without a password."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: network
 surface: "On-prem Active Directory / Windows LAN"
@@ -81,6 +81,16 @@ sources:
   - title: "Certipy — AD CS abuse toolkit"
     url: "https://github.com/ly4k/Certipy"
     kind: tool
+  - title: "Synacktiv — NTLM reflection is dead, long live NTLM reflection (CVE-2025-33073)"
+    url: "https://www.synacktiv.com/en/publications/ntlm-reflection-is-dead-long-live-ntlm-reflection-an-in-depth-analysis-of-cve-2025"
+    date: "2025-06"
+    kind: research
+  - title: "BloodHound docs — Coerce and Relay NTLM to AD CS (ESC8/ESC11)"
+    url: "https://bloodhound.specterops.io/resources/edges/coerce-and-relay-ntlm-to-adcs"
+    kind: docs
+  - title: "NetExec — release notes (coerce_plus, modules)"
+    url: "https://www.netexec.wiki/"
+    kind: docs
 ---
 
 # Name-Resolution Poisoning & NTLM Relay — Authorized AD Testing
@@ -213,15 +223,29 @@ secretsdump.py -k -no-pass dc01.corp.local       # DCSync krbtgt/admin (GATE THI
 
 ---
 
+## Command Arsenal
+
+The commands above cover the common paths. The **full, copy-paste arsenal** — analyze/relay-target discovery, the complete Responder capture+downgrade set, the exhaustive `ntlmrelayx` target matrix (SMB/LDAP/LDAPS/ADCS-ESC8/ADCS-RPC-ESC11/MSSQL/IPv6/socks), every coercion vector (Coercer/PetitPotam/PrinterBug/DFSCoerce/ShadowCoerce/WebClient), the coercion→ESC8→DCSync and relay→RBCD / Shadow-Credentials chains, the CVE-2025-33073 self-reflection PoC, and full teardown/revert — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set for a specific target.
+
+## Bypass Playbook / OPSEC
+
+The whole game is *what is still relayable* once signing and channel binding are on, and *which coercion vector is unpatched*. The full playbook — the relayability matrix (SMB signing / LDAP 389 signing / LDAPS 636 channel binding / ESC8-HTTP / ESC11-RPC / MSSQL), why **HTTP beats SMB signing** (ESC8 + WebClient), the coercion-vector patch map, the CVE-2025-33073 "reflection despite the patch" detail, and the detection you trip — is in [`bypasses.md`](bypasses.md). Always run analyze-mode first and confirm the signing/EPA posture empirically before firing a relay.
+
+---
+
 ## Current Techniques & Recent CVEs
 
-| Date | Technique | Applies to | Notes / Source |
+Keep this table dated and sourced; refresh on every `last_verified` bump.
+
+| Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
-| ongoing | **ESC8 (coercion → AD CS HTTP enrollment relay → DCSync)** | AD CS Web Enrollment on HTTP / no EPA | Most reliable password-less DA path; mitigate with HTTPS+EPA and disabling NTLM on enrollment (dirkjanm; CrowdStrike) |
-| ongoing | **Multi-protocol coercion** (PetitPotam/MS-EFSR, PrinterBug/MS-RPRN, DFSCoerce/MS-DFSNM, ShadowCoerce/MS-FSRVP) | Domain controllers & member servers | If one vector is patched, Coercer finds another; RPC filters are the catch-all mitigation (The Hacker Recipes; CrowdStrike) |
+| 2025-06 | **CVE-2025-33073** — SMB client NTLM/**Kerberos** reflection: coerce a victim to auth to a crafted/marshalled name (`CredMarshalTargetInfo`) that reflects back to its own SMB → **SYSTEM** on any host not enforcing SMB signing. Patched 2025-06-10; CISA KEV; narrow client-side fix has reported PoC bypasses | Windows hosts without **SMB signing required** | Revives self-relay; verify UBR vs MSRC table; only robust fix is SMB signing (Synacktiv) |
+| ongoing | **ESC8 (coercion → AD CS HTTP enrollment relay → DCSync)** | AD CS Web Enrollment on HTTP / no EPA | Most reliable password-less DA path; HTTP is relayable even where SMB signing is on; mitigate with HTTPS+EPA + disable NTLM on enrollment (dirkjanm; CrowdStrike) |
+| ongoing | **ESC11 (relay to AD CS RPC / ICPR)** — bypasses the ESC8 web mitigations when `IF_ENFORCEENCRYPTICERTREQUEST` is off | CAs with unencrypted ICertPassage | `ntlmrelayx -t rpc://ca -rpc-mode ICPR --adcs`; `certipy find -vulnerable` flags it (BloodHound docs) |
+| ongoing | **Multi-protocol coercion** (PetitPotam/MS-EFSR, PrinterBug/MS-RPRN, DFSCoerce/MS-DFSNM, ShadowCoerce/MS-FSRVP, WebClient→HTTP) | DCs & member servers | `coercer scan`/`coerce_plus` fires all; if one is patched another works; RPC filters are the catch-all (CrowdStrike) |
 | ongoing | **IPv6 primary-auth capture (mitm6) → LDAP relay → RBCD/Shadow Creds** | Dual-stack AD | Far higher hit-rate than LLMNR; IPv6 defenses lag — `godmode-ipv6-attacks` |
 | ongoing | **Shadow Credentials via relayed LDAP** (`msDS-KeyCredentialLink`) | DCs without LDAP signing/EPA | PKINIT as the victim object; alternative to RBCD |
-| trend | **NTLM deprecation / EPA-by-default hardening** | Recent Windows Server builds | Microsoft is phasing NTLM and extending EPA defaults — verify per build before assuming a relay works (CrowdStrike) |
+| trend | **NTLM deprecation / EPA-by-default hardening** | Recent Windows Server builds | Microsoft is phasing out NTLM and extending EPA defaults — verify per build before assuming a relay works (CrowdStrike) |
 
 Verify any specific CVE (e.g. for a given coercion vector) against Microsoft's Security Update Guide before citing a number — do not invent CVE IDs.
 
@@ -289,3 +313,6 @@ hashcat -m 5600 netntlmv2.txt wordlist.txt -r rules/best64.rule
 - lgandx/Responder — https://github.com/lgandx/Responder
 - Impacket (ntlmrelayx) — https://github.com/fortra/impacket ; Certipy — https://github.com/ly4k/Certipy
 - CrowdStrike — NTLM keeps haunting Microsoft — https://www.crowdstrike.com/en-us/blog/ntlm-keeps-haunting-microsoft/
+- Synacktiv — CVE-2025-33073 SMB NTLM/Kerberos reflection — https://www.synacktiv.com/en/publications/ntlm-reflection-is-dead-long-live-ntlm-reflection-an-in-depth-analysis-of-cve-2025
+- BloodHound docs — Coerce and Relay NTLM to AD CS (ESC8/ESC11) — https://bloodhound.specterops.io/resources/edges/coerce-and-relay-ntlm-to-adcs
+- Companion files: [`arsenal.md`](arsenal.md) (full command set), [`bypasses.md`](bypasses.md) (relayability matrix / OPSEC).

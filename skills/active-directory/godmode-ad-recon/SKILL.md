@@ -1,7 +1,7 @@
 ---
 name: godmode-ad-recon
 description: "Active Directory domain enumeration and attack-path analysis for authorized internal engagements: collect the graph with BloodHound CE / SharpHound / bloodhound-python / RustHound, enumerate with PowerView, ldapsearch, ldapdomaindump, ADExplorer, and NetExec, then map users, groups, computers, ACLs, GPOs, trusts, sessions, LAPS, gMSA/dMSA, SPNs, and delegation. Covers authenticated and unauthenticated LDAP, SYSVOL/GPP, null/guest sessions, Cypher attack-path queries, and OPSEC-aware collection. Load when you have a foothold or any domain credential and need to understand the domain, find privilege-escalation paths, or pick the next AD technique."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "On-prem Active Directory"
@@ -77,6 +77,16 @@ sources:
   - title: "NetExec — Official wiki"
     url: "https://www.netexec.wiki/"
     kind: docs
+  - title: "SharpHound CE — collection method flags"
+    url: "https://bloodhound.specterops.io/collect-data/ce-collection/sharphound-flags"
+    kind: docs
+  - title: "SecuraBV — Timeroast (computer-account hash via MS-SNTP)"
+    url: "https://github.com/SecuraBV/Timeroast"
+    kind: tool
+  - title: "Akamai — BadSuccessor (dMSA abuse, CVE-2025-53779)"
+    url: "https://www.akamai.com/blog/security-research/abusing-dmsa-for-privilege-escalation-in-active-directory"
+    date: "2025-05"
+    kind: research
 ---
 
 # Active Directory Recon & Attack-Path Analysis
@@ -305,12 +315,26 @@ Workflow: mark Owned → run "Shortest Path to Domain Admins" from owned → ins
 
 ---
 
+## Command Arsenal
+
+The commands above cover the common flow. The **full, copy-paste arsenal** — first-contact/RID-cycling, the complete SharpHound/bloodhound-python/RustHound/ADExplorer collection-method matrix, PowerView + ldapsearch + ldapdomaindump targeted enumeration (SPN/no-preauth/delegation/RBCD/ACL/GPO/LAPS/gMSA/dMSA/trusts), the `userAccountControl` bit table, high-value object sweeps, and the BloodHound Cypher pack — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set.
+
+## Bypass Playbook / OPSEC
+
+Collection stealth is the whole game: pull the graph while generating the least directory (4662/1644) and host (session/SAMR) telemetry, and avoid honeytokens. The full playbook — the collection-method noise ladder, what each step trips on the DC, honeytoken fingerprinting, LDAPS/channel-binding gating, and credential-less recon (RID cycling, Timeroasting, GPP cpassword) — is in [`bypasses.md`](bypasses.md).
+
+---
+
 ## Current Techniques & Recent CVEs
+
+Keep this table dated and sourced; refresh on every `last_verified` bump.
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
 | 2025-07 | **BloodHound CE v8 + OpenGraph** — model non-AD identity systems (GitHub/Snowflake/MSSQL) as attack-path nodes; 170+ curated queries | CE 8.0+ | SpecterOps blog; fold cloud/app identity into the same graph |
-| 2025-05 | **BadSuccessor** (dMSA abuse, CVE-2025-53779) — enumerate writable `dMSA` objects / OUs where you can create them | Server 2025 DCs | Akamai research; recon for it = find OUs with create-child + existing dMSAs (see privesc/persistence) |
+| 2025-08 | **SharpHound CE methods `CertServices` + `WebClientService`** — collect ADCS objects and which hosts run WebClient (NTLM-relay/WebDAV coercion targets) in the graph | CE collectors | SpecterOps SharpHound flags docs |
+| 2025-05 | **BadSuccessor** (dMSA abuse, CVE-2025-53779, Server 2025) — recon = find OUs with create-child + existing `dMSA` objects / `msDS-ManagedAccountPrecededByLink` | Server 2025 DCs | Akamai; patched 2025-08-12 (verify DCs patched) — see `godmode-ad-persistence` |
+| 2025+ | **Timeroasting** (MS-SNTP) — unauthenticated NTP request with a computer-account RID returns a hash-derived MAC (hashcat **31300**) | Any DC | credential-less computer-account enumeration; occasionally cracks legacy accounts (SecuraBV) |
 | 2022 | **noPac** (CVE-2021-42278 + CVE-2021-42287) — recon machine accounts with `ms-DS-MachineAccountQuota>0` | Unpatched DCs | enables sAMAccountName spoofing → DA |
 | ongoing | **RID cycling via guest/null** when LDAP is locked | Legacy/misconfigured | NetExec `--rid-brute`; builds user lists for roasting/spray |
 | ongoing | **GPP cpassword in SYSVOL** | Any domain with legacy GPP | AES key is published; instant plaintext |
@@ -381,3 +405,6 @@ certipy find -u user@domain.local -p pass -dc-ip DC_IP -vulnerable -stdout
 - The Hacker Recipes (AD recon) — https://www.thehacker.recipes/ad/recon/
 - HackTricks AD methodology — https://book.hacktricks.xyz/windows-hardening/active-directory-methodology
 - NetExec wiki — https://www.netexec.wiki/
+- SharpHound CE collection flags — https://bloodhound.specterops.io/collect-data/ce-collection/sharphound-flags
+- SecuraBV Timeroast — https://github.com/SecuraBV/Timeroast
+- Companion files: [`arsenal.md`](arsenal.md) (full enumeration set + Cypher), [`bypasses.md`](bypasses.md) (collection stealth).
