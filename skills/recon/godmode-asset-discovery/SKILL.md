@@ -1,7 +1,7 @@
 ---
 name: godmode-asset-discovery
 description: "Attack-surface mapping for authorized bug bounty and pentest: expand a scope into the full set of reachable assets. Covers ASN/CIDR enumeration (amass intel, asnmap, mapcidr), passive+active subdomain enumeration (subfinder, amass, assetfinder, dnsx, massdns, puredns, shuffledns), DNS permutation/alterations, subdomain-takeover detection (dnsx CNAME, subzy, nuclei takeovers, can-i-take-over-xyz), live-host probing and tech fingerprinting (httpx, wappalyzer), port/service scanning (naabu, nmap), content/endpoint discovery (ffuf, feroxbuster, katana, hakrawler, gau, waymore, gospider), and JavaScript endpoint/secret mining. Load when turning a root domain, ASN, or org into a deduplicated, prioritised list of live hosts, endpoints and services to test."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: recon
 surface: "External attack surface / web & network assets"
@@ -98,6 +98,21 @@ sources:
   - title: "MITRE ATT&CK — Active Scanning (T1595)"
     url: "https://attack.mitre.org/techniques/T1595/"
     kind: standard
+  - title: "ProjectDiscovery — Nuclei v3.3.x release notes (global matchers/extractors, MongoDB export)"
+    url: "https://github.com/projectdiscovery/nuclei/releases"
+    date: "2024-10"
+    kind: tool
+  - title: "Help Net Security — SubSnipe: open-source tool for finding subdomains vulnerable to takeover"
+    url: "https://www.helpnetsecurity.com/2024/07/17/subsnipe-open-source-tool-find-subdomains-vulnerable-takeover/"
+    date: "2024-07"
+    kind: tool
+  - title: "Stratus Security — Subdominator (subdomain-takeover detection)"
+    url: "https://github.com/Stratus-Security/Subdominator"
+    kind: tool
+  - title: "SANS ISC — Automating the favicon.ico method of host recon (mmh3 hash pivot)"
+    url: "https://isc.sans.edu/diary/33110"
+    date: "2026"
+    kind: blog
 ---
 
 # Attack-Surface Mapping — From Scope to Target List
@@ -288,14 +303,33 @@ Any secret found in JS is reportable exposure — report with minimal proof, don
 
 | Date | Tooling / source change | Why it matters | Source |
 |---|---|---|---|
+| 2024-10 | **Nuclei v3.3.x** — global matchers/extractors for HTTP templates, stop-at-first-match for network templates, MongoDB result export, `-no-clobber` | Cleaner single-pass scans and reporting; fewer redundant requests across templates | ProjectDiscovery release notes |
+| 2024–25 | **Dedicated takeover tools: SubSnipe (2024), Subdominator** alongside subzy/nuclei | Purpose-built fingerprint matching cuts false positives; cloud (esp. Azure) fingerprints drift, so run ≥2 and verify by hand | Help Net Security / Stratus Security |
 | 2023–present | **ProjectDiscovery one-shot chains** (`subfinder\|dnsx\|naabu\|httpx\|katana\|nuclei`) | Unix-pipe recon: each tool consumes the last; reproducible end-to-end surface map | ProjectDiscovery one-shot recon |
 | 2023–present | **puredns / shuffledns + massdns** with vetted resolver lists & wildcard filtering | Fast mass DNS brute without false positives; resolver hygiene is the quality lever | YesWeHack / community |
-| 2023–present | **katana JS-crawl (`-jc`)** renders + parses bundles for API endpoints | SPA attack surface lives in JS; static crawlers miss it | ProjectDiscovery docs |
-| ongoing | **nuclei `http/takeovers/` + subzy** both run, verified vs can-i-take-over-xyz | No single tool covers all services; fingerprints drift | HackerOne / can-i-take-over-xyz |
+| 2023–present | **katana JS-crawl (`-jc -kf all`)** renders + parses bundles for API endpoints | SPA attack surface lives in JS; static crawlers miss it. Pipe through `anew` to diff runs | ProjectDiscovery docs |
+| ongoing | **nuclei `http/takeovers/` + subzy/SubSnipe** all run, verified vs can-i-take-over-xyz (repo last refreshed 2025) | No single tool covers all ~76+ services; fingerprints drift | HackerOne / can-i-take-over-xyz |
 | ongoing | **waymore + gau + uro** for archive URL coverage then dedupe | Archives expose dead/forgotten endpoints; uro cuts param noise to a usable set | Intigriti recon tools |
-| ongoing | **httpx `-favicon`/`-jarm` pivots** to cluster stacks & find related/origin hosts | Favicon mmh3 + JARM link assets across IPs/CDNs | ProjectDiscovery docs |
+| ongoing | **httpx `-favicon` (mmh3) / `-jarm` pivots** to cluster stacks & find related/origin hosts | Favicon mmh3 + JARM link assets across IPs/CDNs; base64-newline matters when computing the hash by hand | ProjectDiscovery docs / SANS ISC |
 
 Always check each tool's current `-h`/README — flags and default sources change frequently across releases.
+
+## Command Arsenal
+
+The commands above cover the common path. The **full command arsenal** — the complete passive+active pipeline (ASN/CIDR, every subdomain source, resolver hygiene, permutation, httpx probing, naabu/nmap, katana/gau/waymore, ffuf/feroxbuster, JS mining), the one-shot ProjectDiscovery chain, and a **subdomain-takeover fingerprint reference table** (service → CNAME pattern → tell-tale response) — is in [`arsenal.md`](arsenal.md) in this skill folder.
+
+High-signal inline picks:
+
+```bash
+# one-shot surface map (each tool consumes the last)
+subfinder -d example.com -all -silent | dnsx -silent | naabu -silent -top-ports 1000 \
+  | httpx -silent -sc -title -td -cname -cdn -favicon -jarm -o live.txt
+# takeover sweep (run ≥2 tools, verify vs can-i-take-over-xyz)
+dnsx -l subs.txt -cname -resp -silent -o cnames.txt
+subzy run --targets subs.txt ; nuclei -l subs.txt -t http/takeovers/ -o takeover.txt
+# favicon pivot: same mmh3 hash = same org's other sites
+curl -s https://app.example.com/favicon.ico | base64 | <mmh3> ; # Shodan http.favicon.hash:<hash>
+```
 
 ## WAF / Filter / Defense Bypass
 

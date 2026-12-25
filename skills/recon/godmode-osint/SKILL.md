@@ -1,7 +1,7 @@
 ---
 name: godmode-osint
 description: "Open-source intelligence tooling for authorized recon: enumerate an organization's people, emails, domains, hosts, credentials and exposed data from public sources. Covers theHarvester, recon-ng, SpiderFoot, Amass intel, Maltego, GitHub/code-leak and dork search, certificate-transparency mining, breach/credential-leak data (HIBP, DeHashed), employee and email-format enumeration (LinkedIn, hunter.io), metadata extraction (exiftool, FOCA-style), Shodan/Censys/FOFA device search, and multi-source evidence corroboration. Load when building a target's external footprint, gathering emails/usernames for an authorized phishing or password-spray list, hunting leaked secrets, or profiling an org before active testing."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: recon
 surface: "Organization external footprint / people & data"
@@ -95,6 +95,21 @@ sources:
   - title: "Netlas — theHarvester, a classic OSINT tool (overview)"
     url: "https://netlas.io/blog/theharvester/"
     date: "2024"
+    kind: blog
+  - title: "Truffle Security — TruffleHog (800+ detectors, live secret verification)"
+    url: "https://trufflesecurity.com/trufflehog"
+    kind: tool
+  - title: "GitGuardian — State of Secrets Sprawl 2025/2026 (public-GitHub leaked-secret volume)"
+    url: "https://www.gitguardian.com/state-of-secrets-sprawl-report-2025"
+    date: "2025"
+    kind: research
+  - title: "Qualys — How security-tool misuse is reshaping cloud compromise (TruffleHog in adversary workflows)"
+    url: "https://blog.qualys.com/qualys-insights/2026/02/19/how-security-tool-misuse-is-reshaping-cloud-compromise"
+    date: "2026-02"
+    kind: blog
+  - title: "SANS ISC — Automating the favicon.ico method of host recon"
+    url: "https://isc.sans.edu/diary/33110"
+    date: "2026"
     kind: blog
 ---
 
@@ -267,15 +282,38 @@ Recon is a tooling arms race; keep this dated and sourced. Refresh on each `last
 
 | Date | Tooling / source change | Why it matters | Source |
 |---|---|---|---|
-| 2023–present | **Trufflehog live-verification** (`--only-verified`) across GitHub/GitLab/S3/filesystem | Cuts false positives — reports only keys that still authenticate; prioritise these | trufflesecurity/trufflehog |
+| 2025 | **Secrets sprawl keeps climbing** — GitGuardian counted ~28.65M new hardcoded secrets in public GitHub commits in 2025 (~34% up on 2024); a Truffle scan of 224M repos found ~1.1M exposed credentials, median 784 days before a leaked credential stopped being public | GitHub/GitLab leak hunting | GitGuardian / Truffle Security (verify figures at source) |
+| 2025 | **Attackers run the same tools** — the Shai-Hulud npm worm (Sept 2025) downloaded TruffleHog to scavenge secrets on infected hosts; Qualys documents TruffleHog in adversary discover→validate→enumerate→access chains | secret-scanning as recon and as a detection signal | Qualys / Socket |
+| 2023–present | **TruffleHog live-verification** (`--only-verified`, 800+ detectors) across GitHub/GitLab/S3/GCS/Docker/CI/filesystem | Cuts false positives — reports only keys that still authenticate; prioritise these | Truffle Security |
 | 2023–present | **OWASP Amass v4+** split into `enum`/`intel`/`db` with graph backend; `-passive` strict mode | Cleaner passive-only runs for scope-sensitive recon; reverse-whois org pivots | owasp-amass/amass |
 | ongoing | **SpiderFoot 200+ modules / dark-web + breach correlation** | One-seed breadth; good for coverage, must be hand-verified (third-party noise) | smicallef/spiderfoot |
 | ongoing | **CT-log first** (crt.sh, CertSpotter, Censys certs) as primary passive domain source | Highest-signal, zero-touch domain expansion; catches internal/dev names in SANs | crt.sh / Amass |
+| ongoing | **Favicon mmh3 pivot** (Shodan `http.favicon.hash`, FOFA `icon_hash`, Censys MD5/SHA256) links org infra across IPs/CDNs | Cheap passive clustering of related/origin hosts; mind base64-newline when hashing by hand | SANS ISC |
 | ongoing | **Username-pivot graphs** (Sherlock/Maigret) linking staff across platforms | Builds people graph for phishing/pretexting without touching the target | OSINT Framework |
 
 Verify any tool flag against current `-h`/README before relying on it — OSINT tools and their source lists change fast and APIs deprecate.
 
 ---
+
+## Command Arsenal
+
+The commands above cover the common path. The **full command arsenal** — the complete passive-first toolkit (CT/passive-DNS, theHarvester/recon-ng/SpiderFoot, email-format inference + validation ladder, the full GitHub-dork and secret-scanner set, cloud-asset/bucket enumeration, breach/HIBP/DeHashed queries, metadata extraction, and Shodan/Censys/FOFA dork library) — is in [`arsenal.md`](arsenal.md) in this skill folder.
+
+High-signal inline picks:
+
+```bash
+# domains (zero-touch)
+curl -s "https://crt.sh/?q=%25.example.com&output=json" | jq -r '.[].name_value' | sed 's/\*\.//' | sort -u
+amass enum -passive -d example.com -silent
+# people/emails
+theHarvester -d example.com -b all -f harvest.html
+# live, verified secret hunt (verified = key still authenticates → high severity, do NOT use)
+trufflehog github --org=example-corp --only-verified --results=verified,unknown
+# breach exposure (account-level)
+curl -s -H "hibp-api-key: $HIBP_KEY" "https://haveibeenpwned.com/api/v3/breachedaccount/user@example.com"
+# internet-facing devices (passive against target — you query the scanner's cache)
+shodan search 'org:"Example Corp"' ; shodan search 'ssl.cert.subject.cn:example.com'
+```
 
 ## Detection / Defender View
 

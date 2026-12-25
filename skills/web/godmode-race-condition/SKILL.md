@@ -1,7 +1,7 @@
 ---
 name: godmode-race-condition
-description: "Web race condition / TOCTOU testing for authorized engagements: detect and exploit limit-overrun races (coupon reuse, gift-card/withdrawal double-spend, vote/like inflation), multi-endpoint and single-endpoint collisions, time-sensitive (rate-limit/OTP) bypasses, and partial-construction races. Centers on James Kettle's single-packet attack (HTTP/2) and last-byte synchronization (HTTP/1.1) with Turbo Intruder and Burp Repeater tab-groups, plus RyotaK's first-sequence-sync for breaking the single-packet size limit. Load when an action should only be allowed once or N times, when testing coupon/balance/transfer/OTP logic, or when you suspect a TOCTOU window between check and use."
-version: "1.0.0"
+description: "Web race condition / TOCTOU testing for authorized engagements: detect and exploit limit-overrun races (coupon reuse, gift-card/withdrawal double-spend, vote/like inflation), multi-endpoint and single-endpoint collisions, time-sensitive (rate-limit/OTP) bypasses, and partial-construction races. Centers on James Kettle's single-packet attack (HTTP/2), the 2024 ping-frame/connection-warming refinement, last-byte synchronization (HTTP/1.1), and HTTP/3 variants, with Turbo Intruder, h2spacex, and Burp Repeater tab-groups, plus RyotaK's first-sequence-sync for breaking the single-packet size limit. Includes copy-paste Turbo Intruder templates (arsenal.md). Load when an action should only be allowed once or N times, when testing coupon/balance/transfer/OTP logic, or when you suspect a TOCTOU window between check and use."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: web
 surface: "Web application / API business logic"
@@ -71,6 +71,16 @@ sources:
   - title: "YesWeHack — The ultimate guide to race condition vulnerabilities"
     url: "https://www.yeswehack.com/learn-bug-bounty/ultimate-guide-race-condition-vulnerabilities"
     kind: blog
+  - title: "James Kettle — Listen to the whispers: web timing attacks that actually work (Black Hat USA 2024 / DEF CON 32)"
+    url: "https://portswigger.net/research/listen-to-the-whispers"
+    date: "2024-08"
+    kind: research
+  - title: "h2spacex — Python single-packet-attack / HTTP/2 low-level timing toolkit"
+    url: "https://github.com/nxenon/h2spacex"
+    kind: tool
+  - title: "CyberArk — Racing and Fuzzing HTTP/3: open-sourcing QuicDraw (H3 race conditions)"
+    url: "https://www.cyberark.com/resources/threat-research-blog/racing-and-fuzzing-http-3-open-sourcing-quicdraw"
+    kind: research
 ---
 
 # Web Race Conditions / TOCTOU — Offensive Testing Methodology
@@ -186,13 +196,64 @@ If "max 3 OTP attempts" is enforced by a counter incremented after validation, a
 
 ---
 
+## Payload Arsenal
+
+The curated single-packet template above covers the common case. The **full set of copy-paste Turbo Intruder templates** — single-packet with the 2024 ping-frame refinement, last-byte sync (HTTP/1.1), multi-endpoint gate, connection-warming, OTP/limit-overrun with a wordlist, first-sequence-sync notes, and an h2spacex HTTP/2 script — is in [`arsenal.md`](arsenal.md).
+
+### Single-packet attack (HTTP/2, the default)
+
+```python
+def queueRequests(target, wordlists):
+    engine = RequestEngine(endpoint=target.endpoint, concurrentConnections=1, engine=Engine.BURP2)
+    for i in range(30):
+        engine.queue(target.req, gate='race1')   # withhold final frame of each stream
+    engine.openGate('race1')                       # release all at once -> ~1 ms spread
+def handleResponse(req, interesting):
+    table.add(req)
+```
+
+### Ping-frame refinement (2024 — for servers that start processing early)
+
+```python
+# Kettle "Listen to the whispers" (BH USA 2024): add a short delay + an HTTP/2 PING frame
+# before the final frames so every request's last byte lands after the server is primed.
+# In Turbo Intruder set the engine to delay the gate release slightly; in h2spacex use the
+# built-in ping-based send. Reported >200% accuracy gain on nginx; shrinks exploitable
+# windows from ~30,000 us down to ~200 us.
+engine = RequestEngine(endpoint=target.endpoint, concurrentConnections=1,
+                       engine=Engine.BURP2, readCallback=table.add)
+```
+
+### Burp Repeater tab-group (no scripting)
+
+```text
+Add N copies of the request to a tab group -> "Send group in parallel (single-packet attack)".
+Fast 2-of-N proof. For HTTP/1.1 targets Burp falls back to last-byte sync automatically.
+```
+
+### Quick limit-overrun check (coupon / withdraw / gift-card)
+
+```python
+for i in range(20):
+    engine.queue(target.req, gate='g')   # 20 identical redemptions
+engine.openGate('g')
+# success criterion: 2+ success responses / negative balance / duplicate unique row
+```
+
+Full templates (multi-endpoint, OTP wordlist, warming, last-byte, first-sequence-sync, h2spacex) are in [`arsenal.md`](arsenal.md).
+
+---
+
 ## Current Techniques & Recent CVEs
 
 Race conditions are usually app-logic bugs (not CVEs), so track the *techniques* that make them exploitable at distance.
 
 | Date | Technique / research | Applies to | Notes / Source |
 |---|---|---|---|
+| 2024-08 | **Ping-frame / connection-warming refinement** — add a short delay + an HTTP/2 PING frame before the final frames so every last byte lands after the server is primed; shrinks exploitable windows from ~30,000 µs to ~200 µs, >200% accuracy on nginx | HTTP/2 targets where the server starts processing early in the stream | Kettle, "Listen to the whispers" (BH USA 2024 / DEF CON 32); tooling in Param Miner / h2spacex |
+| 2024-08 | **Timing-based race/state detection** — use the same single-packet precision to *measure* server-side timing differences (whisper-level, ~200 µs), revealing hidden state, validation order, and secret-dependent branches to target a race | Any HTTP/2 app with timing-dependent logic | Kettle 2024 — pairs detection with the overrun attack |
 | 2024-08 | **First-sequence-sync** — breaks the single-packet attack's ~1,500-byte / 20–30-request cap using IP fragmentation + TCP sequence reordering; ~10,000 requests in ~166 ms | Large requests / races needing thousands of parallel hits | RyotaK / GMO Flatt Security |
+| 2024 | **HTTP/3 (QUIC) races — QuicDraw** — last-byte-sync adapted to HTTP/3 so the attack reaches QUIC-only front-ends; open-sourced H3 race/fuzz tooling | HTTP/3 / QUIC targets (no HTTP/2 downgrade available) | CyberArk threat research — verify tool version before use |
 | 2023-10 | **Single-packet attack** — 20–30 HTTP/2 requests in one packet; removes network jitter (median spread ~1 ms vs ~4 ms last-byte) | Any HTTP/2 target | PortSwigger; Turbo Intruder `race-single-packet-attack.py` |
 | 2023-08 | **Sub-state / state-machine races** — exploit brief intermediate object states, not just limit overruns | Multi-step flows, partial construction | "Smashing the State Machine" |
 | canonical | **Last-byte synchronization** | HTTP/1.1 targets | Pre-staged requests, simultaneous final-byte release |
@@ -201,9 +262,21 @@ Verify any product-specific race CVE against the vendor advisory before citing �
 
 ---
 
-## WAF / Filter / Defense Bypass
+## Bypass Playbook
 
-Races are often *invisible* to signature WAFs — the payloads are legitimate requests; only their timing is hostile. Rate-limiters that count *after* the action are the very defense races defeat. If a WAF throttles bursts, the single-packet attack's one-packet delivery can slip under per-second rate windows; for request-level evasion see `godmode-waf-bypass`.
+Races are often *invisible* to signature WAFs — the payloads are legitimate requests; only their timing is hostile. The defences you actually defeat here are **rate limits, counters, and jitter**:
+
+| Defence in the way | Bypass |
+|---|---|
+| Rate-limiter that counts *after* the action | This is the bug — a single-packet burst all passes the check before any count commits |
+| Per-second / per-minute throttle on bursts | Single-packet delivery puts ~30 requests in **one** packet, under most per-second windows; or warm the connection then fire |
+| Network jitter hiding a sub-ms window | 2024 ping-frame refinement + connection warming (lands last bytes after the server is primed) |
+| Single-packet ~1,500-byte / ~30-request cap | First-sequence-sync (IP fragmentation + TCP reorder) for thousands of parallel requests |
+| HTTP/2 downgraded / only HTTP/3 at the edge | QuicDraw-style HTTP/3 last-byte sync; otherwise last-byte sync on HTTP/1.1 |
+| Single-use CSRF/session token invalidating queued reqs | Grab a fresh token, or disable Turbo Intruder's token handling, and ensure every queued request carries a valid one |
+| CDN/cache serving some requests a cached response | Cache-buster param or target a non-cacheable method so every request hits origin |
+
+For request-level WAF evasion (encoding, smuggling the request past a front-end) see `godmode-waf-bypass` and `godmode-request-smuggling`.
 
 ---
 
@@ -256,5 +329,7 @@ curl -sI --http2 https://target/ -o /dev/null -w '%{http_version}\n'
 - PortSwigger Research — Smashing the State Machine (2023) — https://portswigger.net/research/smashing-the-state-machine
 - PortSwigger Research — The single-packet attack (2023) — https://portswigger.net/research/the-single-packet-attack-making-remote-race-conditions-local
 - GMO Flatt Security — Beyond the limit: first sequence sync (2024) — https://flatt.tech/research/posts/beyond-the-limit-expanding-single-packet-race-condition-with-first-sequence-sync
-- Turbo Intruder — https://github.com/PortSwigger/turbo-intruder
+- James Kettle — Listen to the whispers: web timing attacks that actually work (BH USA 2024 / DEF CON 32) — https://portswigger.net/research/listen-to-the-whispers
+- Turbo Intruder — https://github.com/PortSwigger/turbo-intruder ; h2spacex — https://github.com/nxenon/h2spacex ; QuicDraw (HTTP/3) — https://www.cyberark.com/resources/threat-research-blog/racing-and-fuzzing-http-3-open-sourcing-quicdraw
 - YesWeHack — Ultimate guide to race conditions — https://www.yeswehack.com/learn-bug-bounty/ultimate-guide-race-condition-vulnerabilities
+- Companion file in this skill folder: [`arsenal.md`](arsenal.md) (full Turbo Intruder / h2spacex template set).

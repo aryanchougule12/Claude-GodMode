@@ -1,7 +1,7 @@
 ---
 name: godmode-business-logic
-description: "Business logic and workflow abuse for authorized web/API testing: state-machine and multi-step workflow bypass (skip/replay/reorder steps), price and currency manipulation, coupon/voucher/gift-card and refund abuse, negative and overflow quantities, parameter tampering, excessive trust in client-side controls, race-condition-driven limit overruns (limit-overrun, multi-endpoint, single-packet attack), and anti-fraud/rate-limit defeat. Load when a target has carts, checkout, payments, discounts, tiered access, approvals, transfers, or any multi-request flow whose rules live in code rather than in a single input filter."
-version: "1.0.0"
+description: "Business logic and workflow abuse for authorized web/API testing: state-machine and multi-step workflow bypass (skip/replay/reorder steps), price and currency manipulation, coupon/voucher/gift-card and refund abuse, negative and overflow quantities, parameter tampering, excessive trust in client-side controls, race-condition-driven limit overruns (limit-overrun, multi-endpoint, single-packet attack), and anti-fraud/rate-limit defeat. Includes a per-category exploitation playbook (arsenal.md) covering price/qty/coupon/refund/workflow/race. Load when a target has carts, checkout, payments, discounts, tiered access, approvals, transfers, or any multi-request flow whose rules live in code rather than in a single input filter."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: web
 surface: "Web application / API business workflows"
@@ -78,6 +78,16 @@ sources:
   - title: "YesWeHack — Ultimate guide to race condition vulnerabilities"
     url: "https://www.yeswehack.com/learn-bug-bounty/ultimate-guide-race-condition-vulnerabilities"
     kind: blog
+  - title: "Intigriti — Hunting the most common price manipulation vulnerabilities in e-commerce"
+    url: "https://www.intigriti.com/blog/news/top-6-price-manipulation-vulnerabilities-ecommerce"
+    kind: blog
+  - title: "James Kettle — Listen to the whispers: web timing attacks that actually work (BH USA 2024 / DEF CON 32)"
+    url: "https://portswigger.net/research/listen-to-the-whispers"
+    date: "2024-08"
+    kind: research
+  - title: "HackerOne — Stripe business-logic error (unlimited discount redemption) case study"
+    url: "https://www.hackerone.com/vulnerability-management/stripe-business-logic-error-bug"
+    kind: writeup
 ---
 
 # Business Logic & Workflow Abuse — Offensive Testing Methodology
@@ -258,22 +268,86 @@ Business flows often encode authorization as a status field rather than a real c
 
 ---
 
+## Payload Arsenal
+
+Business logic has no generic payload — the "arsenal" is a **per-category tampering playbook**. The curated set is below; the **exhaustive playbook** (every value-tamper variant, the full coupon/refund abuse matrix, mass-assignment field lists, and worked multi-step chains) is in [`arsenal.md`](arsenal.md).
+
+### Price / total / currency
+
+```text
+unit_price=19.99 -> 0.01 / 0 / -5            total=59.98 -> client-supplied 0.01
+amount=100 -> 100.000001 (extra precision)   currency=USD -> IDR/VND (weak-unit swap)
+add to cart at catalog price, then PATCH the price in a later request the server trusts
+intercept the price the SPA sends to a pricing microservice (often unvalidated internally)
+```
+
+### Quantity
+
+```text
+qty=-1 / -3   (negative line total -> credit / drops order total)
+qty=0         (free item that unlocks free shipping / bundle)
+qty=2147483648 / 1e9   (overflow / wrap / cast-to-small-int)
+qty=1.5       (fractional where only integers are expected)
+```
+
+### Coupon / voucher / gift-card
+
+```text
+reuse single-use: apply -> checkout -> cancel -> is the code un-consumed?
+stack exclusives:  coupon=WELCOME10 then STUDENT20 then FLASH30  -> compound?
+array / duplicate: {"coupons":["SAVE50","SAVE50","SAVE50"]}       &coupon=X&coupon=X
+race the limit:    N parallel redemptions of a once-only code (single-packet) -> see race section
+```
+
+### Refund / cancellation
+
+```text
+refund to a DIFFERENT payment method/account than the one charged
+refund an item, keep it (digital / instant-fulfilment goods)
+partial-refund rounding: 33.34 x3 of 100 -> 100.02 out
+buy high -> price drops -> refund at the higher (original) amount
+double-refund via replay / race
+```
+
+### Workflow / state (skip·replay·reorder·as-other)
+
+```text
+SKIP payment:  R1(create) -> R3(activate)  (omit R2 pay) -> entitlement without charge
+REPLAY confirm: send the confirm/credit step twice
+REORDER: confirm before validate; activate before pay
+AS-OTHER: start as user A, finish with user B's id/token (cross-account transition)
+self-asserted state: status=shipped / approved=true / kyc_verified=true / paid=true
+```
+
+### Mass assignment (privileged fields the server shouldn't accept)
+
+```text
+role=admin  isAdmin=true  is_staff=true  verified=true  balance=99999
+plan=enterprise  discount_eligible=true  account_type=premium  user_id=<victim>
+```
+
+Full per-category matrices and worked chains are in [`arsenal.md`](arsenal.md).
+
+---
+
 ## Current Techniques & Recent CVEs
 
 Keep this table dated and sourced; refresh on every `last_verified` bump.
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
+| 2024-08 | **Ping-frame single-packet refinement** — adds a delay + HTTP/2 PING before the final frames; shrinks exploitable race windows to ~200 µs (from ~30,000 µs), >200% nginx accuracy — makes previously "too tight" limit-overruns practical | Any read-then-write limit check on HTTP/2 | Kettle, "Listen to the whispers" (BH USA 2024 / DEF CON 32); see `godmode-race-condition` |
+| 2025 | **API logic flaws in real programs** — self-registration + email-verification bypass, purchase-limit bypass via fresh/fake accounts (scalping), payment-API tampering — recurring 2024–2025 bug-bounty classes | APIs exposing signup/verify/purchase/payment | Public bug-bounty disclosures (YesWeHack/Bugcrowd/HackerOne write-ups); confirm each case against its own report |
 | 2023-08 | **Single-packet attack** — withhold the final byte of ~20–30 HTTP/2 requests, release together; removes network jitter so true server-side race windows (sub-millisecond) are exploitable remotely | Any read-then-write limit check (coupons, balances, trials, OTP counters) | PortSwigger "Smashing the state machine" (Kettle, 2023) — now built into Turbo Intruder |
 | 2023 | **Multi-endpoint / connection-warming races** — exploit windows that span two different endpoints by warming the connection then firing both in one packet batch | Checkout + cart, order + payment flows | PortSwigger race-conditions labs |
 | 2023 (edition) | **API6:2023 Unrestricted Access to Sensitive Business Flows** — abuse of a legitimate flow at scale (bulk purchase/scalping, mass-signup bonus) with no per-business-flow throttling | APIs exposing purchase/booking/signup | OWASP API Security Top 10 2023 |
-| ongoing | **Weak-currency / rounding manipulation** — swap currency to a low-value unit or exploit float rounding across partial refunds | Multi-currency checkout, refund engines | Intigriti business-logic guide |
+| ongoing | **Weak-currency / rounding manipulation** — swap currency to a low-value unit or exploit float rounding across partial refunds | Multi-currency checkout, refund engines | Intigriti price-manipulation guide |
 
 Never cite a product-specific CVE from memory — confirm the number and affected versions against the vendor advisory before putting it in a report.
 
 ---
 
-## WAF / Filter / Defense Bypass
+## Bypass Playbook
 
 Logic bugs rarely trip WAFs because the payloads are valid business values. The relevant "defenses" to defeat are *anti-automation and rate limits*:
 
@@ -290,6 +364,15 @@ Logic bugs rarely trip WAFs because the payloads are valid business values. The 
 ```
 
 Do not interpret "defeat anti-fraud" as building fraud tooling — it means demonstrating that a control an authorized client relies on can be bypassed, so the business can fix it.
+
+| Control gating the flow | Bypass (authorized testing) |
+|---|---|
+| Per-IP rate limit | Rotate `X-Forwarded-For`/`X-Real-IP`/`X-Client-IP` only if the app trusts them; otherwise distribute across sessions/accounts |
+| Per-account "once only" | Single-packet race beats the counter without volume (see `godmode-race-condition`) |
+| Uneven limit coverage | Switch `GET`<->`POST`, add trailing slash, case-vary the path, hit a v1 vs v2 endpoint |
+| Email/phone verification gate | Reuse a half-verified state, race the verify step, or find an unverified path that still grants the entitlement |
+| Purchase/booking limit (scalping control) | Fresh/throwaway accounts, or the limit-overrun race — demonstrate the missing per-business-flow throttle (API6:2023) |
+| Idempotency key / DB constraint | A negative result here is a *positive* finding that the control exists — don't force it with out-of-scope volume |
 
 ---
 
@@ -346,5 +429,7 @@ Do not interpret "defeat anti-fraud" as building fraud tooling — it means demo
 - PortSwigger Research — Smashing the state machine (single-packet attack, 2023) — https://portswigger.net/research/smashing-the-state-machine
 - OWASP WSTG — Business Logic Testing — https://owasp.org/www-project-web-security-testing-guide/
 - OWASP API Security Top 10 — API6:2023 — https://owasp.org/API-Security/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/
-- Intigriti — Exploiting business logic error vulnerabilities — https://www.intigriti.com/researchers/blog/hacking-tools/exploiting-business-logic-error-vulnerabilities
+- Intigriti — Exploiting business logic error vulnerabilities — https://www.intigriti.com/researchers/blog/hacking-tools/exploiting-business-logic-error-vulnerabilities ; price-manipulation guide — https://www.intigriti.com/blog/news/top-6-price-manipulation-vulnerabilities-ecommerce
+- James Kettle — Listen to the whispers (BH USA 2024 / DEF CON 32) — https://portswigger.net/research/listen-to-the-whispers ; HackerOne — Stripe business-logic case — https://www.hackerone.com/vulnerability-management/stripe-business-logic-error-bug
 - YesWeHack — Ultimate guide to race condition vulnerabilities — https://www.yeswehack.com/learn-bug-bounty/ultimate-guide-race-condition-vulnerabilities
+- Companion file in this skill folder: [`arsenal.md`](arsenal.md) (full per-category exploitation playbook).

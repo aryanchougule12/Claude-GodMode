@@ -1,7 +1,7 @@
 ---
 name: godmode-osint-methodology
 description: "Structured intelligence-collection methodology for authorized recon: run OSINT as a disciplined process rather than ad-hoc googling. Covers the intelligence cycle (planning/direction, collection, processing, analysis, dissemination), writing collection requirements and PIRs, the passive->active escalation ladder, pivoting and link analysis, sock-puppet creation and account OPSEC, attribution/infra separation, de-confliction with the client/other teams, evidence provenance and chain-of-custody, and the legal/ethical limits of 'public' data (PII, breach data, GDPR/CFAA). Load before or during any OSINT effort to structure collection, stay OPSEC-clean, and keep findings defensible; pair with godmode-osint for the tooling."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: recon
 surface: "Intelligence collection process / tradecraft"
@@ -69,6 +69,12 @@ sources:
   - title: "PTES — Pre-engagement Interactions & Intelligence Gathering"
     url: "http://www.pentest-standard.org/index.php/Intelligence_Gathering"
     kind: standard
+  - title: "Bellingcat — Online Investigation Toolkit (vetted OSINT source/tool directory)"
+    url: "https://www.bellingcat.com/resources/2022/10/24/our-most-popular-online-investigation-tools/"
+    kind: docs
+  - title: "SANS — MGT/SEC OSINT: collection planning & reliability grading guidance"
+    url: "https://www.sans.org/blog/what-is-opsec"
+    kind: blog
 ---
 
 # OSINT Methodology — Collection as a Discipline
@@ -239,6 +245,21 @@ Recon that looks like an attack can trigger incident response or collide with an
 | ongoing | **Graph-first analysis** (Maltego / notes graphs) over flat spreadsheets | Surfaces non-obvious links; makes false-link pruning explicit | OSINT Framework |
 | ongoing | **Archive-on-collect** (WARC / web.archive save) as standard practice | Public pages change/vanish; provenance requires a frozen copy | PTES / tradecraft |
 | ongoing | **Reliability grading** of sources in reports | Separates fact from inference for the consumer; reduces over-trust | Secjuice / intel doctrine |
+| 2024–present | **Operators run the same scanners defenders do** (TruffleHog/SpiderFoot in adversary workflows) raising the bar on OPSEC and de-confliction | Your collection can look identical to an attacker's — announce active phases and log them | Qualys / tradecraft |
+| ongoing | **Vetted source directories** (Bellingcat toolkit, OSINT Framework) curate live, legal sources as platforms deprecate APIs | Keeps the collection plan pointed at sources that still exist and are in-policy | Bellingcat / OSINT Framework |
+
+## Collection Playbook & Templates
+
+The process above is the method; the **ready-to-use templates** — a fill-in PIR/collection-plan sheet, the full pivot-and-link-analysis recipe table (email↔username↔domain↔IP↔person↔doc), the sock-puppet stand-up checklist, the passive→active ladder decision gate, the evidence/provenance log schema, the NATO-style reliability grid, and a de-confliction one-pager — are in [`arsenal.md`](arsenal.md) in this skill folder. Load it when scoping a collection effort or writing up findings.
+
+Inline quick-reference (the single biggest quality levers):
+
+```text
+PIR template:   <question> | purpose/why | known / learnable / unknowable | sources | "good enough" bar
+Provenance:     value | source(s) | method | UTC | persona | in-scope(y/n) | confidence(A1..F6)
+Ladder gate:    Rung 0-2 passive (no target touch) ── decision point ──> Rung 3-4 active (needs scope)
+Corroborate:    >=2 independent signals before you attribute an asset/person; prune false links
+```
 
 ## Detection / Defender View
 

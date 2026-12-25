@@ -1,7 +1,7 @@
 ---
 name: godmode-api-abuse
 description: "API business-logic and automation abuse for authorized engagements: endpoint chaining and state-machine skipping, mass assignment / parameter pollution, request batching and alias/array abuse on REST (GraphQL-style brute from one request), rate-limit bypass (IP rotation, race windows, batching, casing/path tricks), webhook hijacking and SSRF via callback URLs, promo/coupon and currency/quantity logic flaws, replay and idempotency-key abuse, and versioned/shadow/zombie-endpoint discovery. Load when testing API business logic, bypassing rate limits or anti-automation, abusing a multi-step flow (checkout, signup, transfer, OTP), or chaining endpoints for impact beyond a single bug."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: api
 surface: "REST / JSON API business logic"
@@ -84,6 +84,17 @@ sources:
   - title: "Cobalt — Mass Assignment / APIs: Exploitation in the Wild"
     url: "https://www.cobalt.io/blog/mass-assignment-apis-exploitation-in-the-wild"
     kind: blog
+  - title: "Escape.tech — GraphQL batching & aliasing cause DoS (unrestricted resource consumption)"
+    url: "https://escape.tech/blog/graphql-batch-attacks-cause-dos/"
+    date: "2024"
+    kind: research
+  - title: "OWASP Cheat Sheet — GraphQL Security (alias/batch limits, query cost, throttling)"
+    url: "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html"
+    kind: standard
+  - title: "PortSwigger — Single-packet attack (HTTP/2 race condition technique)"
+    url: "https://portswigger.net/research/smashing-the-state-machine"
+    date: "2023-08"
+    kind: research
 ---
 
 # API Abuse — Business-Logic & Automation Tradecraft
@@ -249,19 +260,48 @@ Keep dated and sourced; verify CVE numbers against the vendor advisory before re
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
 | ongoing | **Batching/alias brute** bypasses per-request rate limits (full 6-digit OTP sweep in a few requests) | GraphQL + array/JSON-RPC REST | Checkmarx GraphQL batching research; mitigate with per-operation limits |
+| 2024 | **GraphQL alias/batch DoS at scale** — a scan of 160 public GraphQL APIs found ~69% susceptible to DoS via unrestricted resource consumption (alias overloading, deep nesting, batched arrays). Confirms the vector is the norm, not the exception | public GraphQL endpoints | Escape.tech 2024 research (verify figure at source) |
+| 2023-08 | **Single-packet attack** — send the last bytes of 20–30 HTTP/2 requests in one TCP packet to erase network jitter and win check-then-act races (coupon/balance/limit overrun) | HTTP/2 check-then-act flows | PortSwigger "Smashing the state machine"; Turbo Intruder `sendAll()` |
 | 2023 | **API6:2023 sensitive business flows** formalized — anti-automation (CAPTCHA/device/caps) is in-scope as a control, its absence a finding | signup/purchase/vote/invite flows | OWASP API6:2023 |
 | ongoing | **Idempotency-key confusion** — reuse key with altered body to replay or cache-poison a financial op | payment/transfer APIs | OWASP business-logic testing |
-| ongoing | **Single-packet race** (HTTP/2) to overrun one-time limits (coupons, balances) | check-then-act flows | PortSwigger race conditions |
-| ongoing | **Inbound webhook forgery** where provider signatures (HMAC/`Stripe-Signature`) are unverified | payment/integration callbacks | mark-as-paid / entitlement grants |
+| ongoing | **Inbound webhook forgery** where provider signatures (HMAC/`Stripe-Signature`) are unverified or verified without constant-time/raw-body comparison | payment/integration callbacks | mark-as-paid / entitlement grants |
+| ongoing | **Limiter-key mutation** — IP header spoof (`X-Forwarded-For` rotate), path case/slash, query padding, token/account rotation, and version/shadow endpoints that lack the limiter entirely | header/path/token-keyed rate limiters | HackTricks rate-limit bypass |
 
 ---
 
-## WAF / Filter / Defense Bypass
+## Payload Arsenal
 
-- **Limiter keying**: most rate limiters key on IP, path, or token — mutate whichever one they key on (headers, casing, trailing slash, query padding, new token).
-- **Proxy/backend parser gap** (HPP / duplicate JSON keys): the edge sees one value, the app another — use to smuggle the attacker value past validation.
-- **Batching** sidesteps per-request counters entirely.
-- Validate each bypass end-to-end (did attempt N+1 truly process?), and see `godmode-waf-bypass`.
+The recipes above cover the common path. The **full arsenal** — batch/alias brute templates (GraphQL, JSON-RPC 2.0, REST arrays), Turbo Intruder single-packet race scripts, idempotency-key confusion sequences, value-tampering dictionaries (negative/overflow/currency/type-juggle), webhook SSRF + inbound-forgery payloads, and the version/shadow endpoint sweep — is in [`arsenal.md`](arsenal.md) in this skill folder.
+
+High-signal inline picks:
+
+```json
+// GraphQL alias batching — whole 6-digit OTP space across a few requests, one HTTP req = many tries
+{"query":"{a:verify(code:\"000000\"){ok} a1:verify(code:\"000001\"){ok} a2:verify(code:\"000002\"){ok}}"}
+// JSON-RPC 2.0 batch array — same bypass on RPC APIs
+[{"jsonrpc":"2.0","id":1,"method":"redeem","params":{"code":"X"}},
+ {"jsonrpc":"2.0","id":2,"method":"redeem","params":{"code":"X"}}]
+```
+
+```http
+# value tampering — set client-trusted fields to attacker values
+{"qty":-1}  {"price":0}  {"amount":0.01}  {"currency":"IDR"}  {"total":1,"items":[...]}
+# idempotency confusion — same key, different body (replay / cache-poison a financial op)
+POST /api/v1/payments   Idempotency-Key: abc123   {"amount":100}   # then replay {"amount":1}
+# webhook SSRF + inbound forgery
+POST /api/v1/webhooks            {"url":"http://169.254.169.254/latest/meta-data/"}
+POST /api/v1/webhooks/stripe     {"type":"payment_intent.succeeded","data":{"orderId":"<yours>"}}
+```
+
+## Bypass Playbook — rate-limit & anti-automation
+
+The curated order-of-noise above (header IP spoof → path/case → query pad → token rotate → batch/alias → race) is the fast path. The **full bypass playbook** — every limiter-keying mutation tied to the control it defeats and the observable it leaves, plus HPP/parser-gap smuggling, CAPTCHA/device-check evasion notes, and the end-to-end validation step — is in [`bypasses.md`](bypasses.md). Core principles:
+
+- **Limiter keying**: most limiters key on IP, path, or token — mutate whichever one they key on (headers, casing, trailing slash, query padding, new token).
+- **Proxy/backend parser gap** (HPP / duplicate JSON keys): the edge sees one value, the app another — smuggle the attacker value past validation.
+- **Batching/aliases** sidestep per-request counters entirely (count operations, not requests).
+- **Shadow/zombie/old-version endpoints** frequently lack the limiter — run the brute there.
+- Always validate end-to-end: did attempt N+1 truly *process* (state changed), not just return 200? See also `godmode-waf-bypass`.
 
 ---
 

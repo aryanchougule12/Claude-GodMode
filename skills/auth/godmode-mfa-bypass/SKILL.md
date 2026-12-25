@@ -1,7 +1,7 @@
 ---
 name: godmode-mfa-bypass
 description: "Multi-factor / 2FA bypass for authorized web/API testing: OTP brute-force and rate-limit/lockout bypass, response and status manipulation to skip the factor, flow/step skipping and forced browsing past 2FA, backup/recovery-code abuse, remember-device and trust-token flaws, OTP reuse/non-expiry/lack-of-binding, enrollment bypass and attacker-controlled factor enrollment, and (for sanctioned testing only, described as methodology) SIM-swap and push-fatigue/MFA-bombing plus AiTM OTP-relay. Notes WebAuthn/FIDO2 as the phishing-resistant control. Covers mapping the 2FA state machine, Burp Intruder/Turbo Intruder OTP attacks, and safe PoC. Load when testing OTP/TOTP/SMS/email codes, authenticator apps, push approval, or any second-factor step."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: auth
 surface: "Multi-factor / two-factor authentication"
@@ -69,6 +69,17 @@ sources:
   - title: "HackerOne — How Inadequate Authentication Logic Led to MFA Bypass and ATO"
     url: "https://www.hackerone.com/blog/how-inadequate-authentication-logic-led-mfa-bypass-and-account-takeover"
     kind: writeup
+  - title: "Proofpoint — Don't Phish, Let Me Down: FIDO authentication downgrade"
+    url: "https://www.proofpoint.com/us/blog/threat-insight/dont-phish-let-me-down-fido-authentication-downgrade"
+    date: "2025"
+    kind: research
+  - title: "Push Security — MFA downgrade attacks"
+    url: "https://pushsecurity.com/blog/mfa-downgrade-attacks"
+    date: "2025"
+    kind: research
+  - title: "PortSwigger Web Security Academy — Bypassing rate limits via race conditions"
+    url: "https://portswigger.net/web-security/race-conditions/lab-race-conditions-bypassing-rate-limits"
+    kind: docs
 ---
 
 # MFA / 2FA Bypass — Offensive Testing Methodology
@@ -123,7 +134,20 @@ POST /2fa/trust-device -> remember-device token
 #   request OTP for victim but verify while logged into attacker context.
 ```
 
-Decision tree: Triage 1/2 are often instant full bypass — test before any brute force.
+Decision tree (instant full-bypass checks first):
+
+```text
+post-2FA resource reachable w/ intermediate token (T1) -> factor not enforced. STOP, confirm gated read.
+else client-trusted verify response (T2)                -> flip boolean/status; confirm a SUBSEQUENT gated read.
+else code hygiene broken (T4: reuse/expiry/cross-acct)  -> use the hygiene flaw; no brute needed.
+else no/weak rate limit (T3)                            -> brute the live window; or single-packet race a lazy counter.
+else enroll endpoint takes pre-2FA token                -> enroll attacker authenticator (ATO).
+else remember-device token weak/unbound                 -> forge/reuse it.
+else weaker factor enrolled alongside passkey           -> downgrade (sanctioned) then AiTM-relay the weak factor.
+else passkey-only, WebAuthn in use                       -> test IMPLEMENTATION (origin/RP-ID/challenge/uv), not relay.
+```
+
+Triage 1/2 are often instant full bypass — test before any brute force. Against a passkey-only flow, do not claim "AiTM works" — pivot to WebAuthn implementation flaws (arsenal.md §11).
 
 ---
 
@@ -213,12 +237,42 @@ Keep attempts within engagement limits; OTP brute against production is noisy an
 
 ---
 
+## Payload Arsenal
+
+The curated techniques above cover the common path; the **full arsenal** — step-skipping, response/status flips, the OTP brute + rate-limit-bypass ladder, single-packet race recipe, code-hygiene abuse, backup-code and remember-device flaws, enrollment/downgrade, passkey/FIDO2 downgrade (sanctioned), AiTM relay / push fatigue / SIM swap (sanctioned social-engineering only), and **WebAuthn implementation-flaw tests** (origin/RP-ID/challenge/uv) — is in [`arsenal.md`](arsenal.md).
+
+```text
+# skip:    POST /login (valid) -> GET /dashboard  (reuse intermediate token, no OTP)
+# flip:    {"verified":false}->true   401->200   {"require_2fa":true}->false
+# brute:   POST /2fa/verify code=§000000§   (match exact success signal; mind the live window)
+# race:    Turbo Intruder race-single-packet-attack.py over 000000.. before the counter persists
+# hygiene: reuse a used OTP | account-A code on account-B | request for victim, verify in attacker session
+# enroll:  POST /2fa/enroll with only the pre-2FA token -> bind attacker TOTP/phone
+# downgrade (sanctioned): "use another method" -> SMS/TOTP -> AiTM-relay that factor
+# webauthn impl: missing origin/RP-ID check | challenge reuse | uv=0 accepted | attestation unchecked
+```
+
+## Bypass Playbook
+
+Most MFA bugs are enforcement flaws; the "bypass" is the missing server-side check. High-signal moves (full ladder in [`bypasses.md`](bypasses.md)):
+
+- **OTP rate limit:** rotate forwarding headers, single-packet race a lazy counter, resend-resets-budget, equivalent endpoints, restart the flow.
+- **Enforcement:** step-skip with the intermediate token, flip client-trusted responses, finalize-endpoint without an OTP event, factor checked only on the web path not the API.
+- **Code hygiene:** reuse/expiry/cross-account/no-session-binding; infinite resend with the same code.
+- **Trust token:** forge predictable/unbound remember-device tokens; JWT trust tokens -> `godmode-jwt`.
+- **Factor downgrade (sanctioned):** force a weaker enrolled factor, passkey-prompt steering (Tycoon 2FA-style), recovery-path downgrade. Passkey-only flows are not downgradable this way — report honestly.
+- **WebAuthn implementation flaws:** origin/RP-ID/challenge/uv/attestation checks skipped, or enrollment via a pre-2FA token.
+
+---
+
 ## Current Techniques & Recent CVEs
 
 Verify any CVE/version against the vendor advisory before reporting.
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
+| 2025 | **FIDO2 / passkey downgrade** — AiTM phishlet (Tycoon 2FA-style JS) detects the passkey prompt and steers the user to a weaker enrolled factor, then relays it | passkey deployments that keep SMS/TOTP/push fallback | Proofpoint "Don't Phish, Let Me Down"; Push Security — passkey-only flows resist |
+| 2023+ | **Single-packet race beats OTP rate limits** — parallel codes before a non-atomic attempt counter persists (e.g. ~2500 req/s in testing) | OTP verify endpoints with lazy counters | PortSwigger (Kettle); Vaultwarden GHSA-v6pg-v89r-w8wr class |
 | ongoing | **Step skipping / response manipulation** | apps trusting client-side 2FA outcome | HackerOne: inadequate logic -> MFA bypass + ATO |
 | ongoing | **OTP brute via rate-limit bypass** (XFF rotation, resend-resets-counter, concurrency) | OTP endpoints without robust throttling | Cobalt; PortSwigger labs |
 | 2024 | **AiTM OTP relay & push fatigue** as primary MFA-bypass vectors; move to phishing-resistant MFA | SMS/TOTP/push deployments | CSA Singapore AD-2024-020; NIST 800-63B push limits |
@@ -228,12 +282,6 @@ Verify any CVE/version against the vendor advisory before reporting.
 Product-specific MFA-bypass CVEs appear regularly (VPNs, IdPs, admin panels) — check the vendor advisory and affected versions for the exact target.
 
 ---
-
-## WAF / Filter / Defense Bypass
-
-- Rate limits: rotate forwarding headers, abuse resend-to-reset, vary identifier casing, use HTTP/2 concurrency/single-packet, and restart the flow for a fresh budget.
-- Lockout: spread attempts and respect windows; prefer logic bypass (skip/relay) over brute where possible.
-- These are mostly enforcement flaws — the "bypass" is the missing server-side check.
 
 ## Proving Impact (Safe PoC)
 
@@ -287,3 +335,7 @@ Product-specific MFA-bypass CVEs appear regularly (VPNs, IdPs, admin panels) —
 - NIST SP 800-63B — Authentication guidelines — https://pages.nist.gov/800-63-3/sp800-63b.html
 - Cobalt — MFA bypass techniques — https://www.cobalt.io/blog/bypassing-the-protections-mfa-bypass-techniques-for-the-win
 - HackerOne — inadequate auth logic -> MFA bypass + ATO — https://www.hackerone.com/blog/how-inadequate-authentication-logic-led-mfa-bypass-and-account-takeover
+- Proofpoint — Don't Phish, Let Me Down (FIDO downgrade) — https://www.proofpoint.com/us/blog/threat-insight/dont-phish-let-me-down-fido-authentication-downgrade
+- Push Security — MFA downgrade attacks — https://pushsecurity.com/blog/mfa-downgrade-attacks
+- PortSwigger — Bypassing rate limits via race conditions — https://portswigger.net/web-security/race-conditions/lab-race-conditions-bypassing-rate-limits
+- Companion files: [`arsenal.md`](arsenal.md) (full attack set), [`bypasses.md`](bypasses.md) (rate-limit/enforcement/downgrade bypass playbook).
