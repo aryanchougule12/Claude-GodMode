@@ -1,0 +1,100 @@
+{
+  "name": "claude-godmode",
+  "version": "0.1.0",
+  "license": "MIT",
+  "homepage": "https://github.com/aryanchougule12/claude-godmode",
+  "skill_count": 2,
+  "category_count": 2,
+  "categories": {
+    "methodology": [
+      "godmode-rules-of-engagement"
+    ],
+    "web": [
+      "godmode-sqli"
+    ]
+  },
+  "skills": [
+    {
+      "name": "godmode-rules-of-engagement",
+      "category": "methodology",
+      "surface": "Engagement governance",
+      "severity": "info",
+      "difficulty": "beginner",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/methodology/godmode-rules-of-engagement/SKILL.md",
+      "description": "Pre-engagement gate and operating discipline for every offensive task: confirm authorization, scope, and rules of engagement before any active testing, and run engagements safely and professionally. Load this at the start of any pentest, red-team op, bug-bounty session, or CTF, and whenever a request would touch a system the operator may not be authorized to test. Covers scope validation, in/out-of-scope boundaries, destructive-action gating, deconfliction, evidence handling, and emergency stop.",
+      "triggers": [
+        "rules of engagement",
+        "am I authorized",
+        "is this in scope",
+        "start a pentest",
+        "start a red team engagement",
+        "bug bounty scope",
+        "authorization to test"
+      ],
+      "tags": [
+        "methodology",
+        "authorization",
+        "scope",
+        "roe",
+        "ethics"
+      ],
+      "mitre": [
+        "TA0043"
+      ],
+      "cwe": [],
+      "owasp": [
+        "WSTG-INFO"
+      ],
+      "tools": [
+        "scope-checklist"
+      ]
+    },
+    {
+      "name": "godmode-sqli",
+      "category": "web",
+      "surface": "Web application / API",
+      "severity": "critical",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/web/godmode-sqli/SKILL.md",
+      "description": "SQL injection for authorized web and API testing: detect and exploit error-based, UNION, boolean/time-based blind, out-of-band (OAST), second-order, and stacked-query SQLi across MySQL/MariaDB, PostgreSQL, MSSQL, Oracle, and SQLite, plus NoSQL, ORM, GraphQL, and JSON-operator injection. Covers input-vector mapping, DBMS fingerprinting, schema/data extraction, authentication bypass, privilege escalation and RCE paths, WAF/filter bypass, and sqlmap/ghauri automation. Load when testing a parameter, header, cookie, JSON field, or API filter that may reach a database, or when triaging a suspected SQLi.",
+      "triggers": [
+        "sql injection",
+        "sqli",
+        "blind sql injection",
+        "union based injection",
+        "sqlmap",
+        "database injection",
+        "error based sqli",
+        "waf bypass sql"
+      ],
+      "tags": [
+        "injection",
+        "database",
+        "web",
+        "owasp-top-10"
+      ],
+      "mitre": [
+        "T1190"
+      ],
+      "cwe": [
+        "CWE-89",
+        "CWE-943"
+      ],
+      "owasp": [
+        "A03:2021",
+        "WSTG-INPV-05"
+      ],
+      "tools": [
+        "sqlmap",
+        "ghauri",
+        "burp-suite",
+        "interactsh",
+        "hashcat"
+      ]
+    }
+  ]
+}
