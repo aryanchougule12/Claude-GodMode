@@ -48,7 +48,7 @@ prerequisites:
   - godmode-rules-of-engagement
 related:
   - godmode-race-condition
-  - godmode-authz
+  - godmode-access-control
   - godmode-idor
   - godmode-api-security
 authorization: required
@@ -254,7 +254,7 @@ stock reservation             -> oversell / reserve beyond limit
 
 ### Parameter tampering for authorization-in-logic
 
-Business flows often encode authorization as a status field rather than a real check: `order.status=shipped` set by the client, `request.approved=true` without an approver, `kyc_verified=true` sent by the app. Flip these and see if the server honours them. (Pure object-ownership bugs live in `godmode-idor`/`godmode-authz`; here the issue is the *workflow* trusting a self-asserted state.)
+Business flows often encode authorization as a status field rather than a real check: `order.status=shipped` set by the client, `request.approved=true` without an approver, `kyc_verified=true` sent by the app. Flip these and see if the server honours them. (Pure object-ownership bugs live in `godmode-idor`/`godmode-access-control`; here the issue is the *workflow* trusting a self-asserted state.)
 
 ---
 

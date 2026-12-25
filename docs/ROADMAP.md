@@ -1,5 +1,7 @@
 # claude-godmode — Skill Roadmap / Inventory
 
+> **Status: v0.1.0 complete — all 107 skills across 24 categories are built.** The ⬜ markers below reflect the original plan; every listed skill now exists. Future work tracked in CHANGELOG.
+
 Target: match **and surpass** Claude-Red's 23-category / 79-skill coverage, with one-surface-one-skill granularity, current techniques, and the full GodMode quality bar. Monolithic skills in prior art are split into focused skills here.
 
 Legend: ✅ built · 🔧 in progress · ⬜ planned

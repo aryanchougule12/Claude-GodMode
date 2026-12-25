@@ -71,27 +71,30 @@ Paste a `SKILL.md` into a Project's system prompt.
 <!-- BEGIN SKILL INDEX -->
 | Category | Skills | Focus |
 |---|---:|---|
-| [Methodology & ROE](#methodology) | 1 | Engagement governance |
+| [Methodology & ROE](#methodology) | 2 | Engagement orchestration |
 | [Reconnaissance](#recon) | 3 | External attack surface / web & network assets |
 | [Web Application](#web) | 22 | Web application / API |
 | [API Security](#api) | 3 | REST / JSON API business logic |
 | [Auth & Identity](#auth) | 6 | Web / API authentication flows |
-| [Active Directory](#active-directory) | 4 | On-prem Active Directory (DACLs) |
+| [Active Directory](#active-directory) | 9 | On-prem Active Directory (DACLs) |
 | [Network Attacks](#network) | 3 | Dual-stack IPv6 Windows/AD network |
-| [Wireless](#wireless) | 11 | Bluetooth Low Energy (BLE) peripherals and central apps |
-| [Cloud](#cloud) | 2 | Amazon Web Services (AWS) account / IAM |
+| [Wireless](#wireless) | 14 | Bluetooth Low Energy (BLE) peripherals and central apps |
+| [Cloud](#cloud) | 4 | Amazon Web Services (AWS) account / IAM |
 | [Mobile](#mobile) | 2 | Android application |
-| [IoT & Embedded](#iot) | 2 | Embedded / IoT firmware |
-| [Infrastructure & Red Team](#infrastructure) | 3 | Windows endpoint — EDR/AV sensor |
+| [IoT & Embedded](#iot) | 4 | Embedded / IoT firmware |
+| [Infrastructure & Red Team](#infrastructure) | 6 | Windows endpoint — EDR/AV sensor |
 | [Privilege Escalation](#privesc) | 2 | Linux / Unix host (local privilege escalation) |
-| [Post-Exploitation](#post-exploitation) | 1 | Host & cloud credential stores |
+| [Post-Exploitation](#post-exploitation) | 4 | Host & cloud credential stores |
 | [Container & Kubernetes](#container) | 2 | Linux container runtime (Docker / containerd / CRI-O) |
 | [CI/CD & Pipeline](#cicd) | 2 | CI/CD pipelines (GitHub Actions, GitLab CI, Jenkins, Azure DevOps) |
+| [Supply Chain](#supply-chain) | 2 | Package registries (npm, PyPI, NuGet, Maven, RubyGems) |
 | [Cryptography](#crypto) | 2 | Application cryptography (tokens, cookies, APIs, custom protocols) |
-| [Exploit Development](#exploit-dev) | 1 | Native binaries (ELF/PE), CTF pwn, exploit research |
+| [Exploit Development](#exploit-dev) | 4 | Crash dumps, sanitizer reports, fuzzing corpora |
 | [Fuzzing & Vuln Research](#fuzzing) | 3 | Native/library/parser code under test |
 | [Forensics & C2](#forensics) | 2 | Host logging, EDR, and DFIR recoverability |
-| [Social Engineering](#social-engineering) | 1 | Email / credential phishing simulation |
+| [Social Engineering](#social-engineering) | 2 | Email / credential phishing simulation |
+| [AI Security](#ai) | 2 | LLM / agentic application |
+| [Utility](#utility) | 2 | Cross-surface rapid triage |
 
 ### Methodology & ROE
 
@@ -99,6 +102,7 @@ Paste a `SKILL.md` into a Project's system prompt.
 
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
+| [`godmode-engagement-workflow`](skills/methodology/godmode-engagement-workflow/SKILL.md) | info | 2026-12-25 | The orchestration map for the whole GodMode library: given a target type (external web/app, internal network/AD, cloud, wireless, mobile, de… |
 | [`godmode-rules-of-engagement`](skills/methodology/godmode-rules-of-engagement/SKILL.md) | info | 2026-12-25 | Pre-engagement gate and operating discipline for every offensive task: confirm authorization, scope, and rules of engagement before any acti… |
 
 ### Reconnaissance
@@ -170,9 +174,14 @@ Paste a `SKILL.md` into a Project's system prompt.
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
 | [`godmode-ad-acl-abuse`](skills/active-directory/godmode-ad-acl-abuse/SKILL.md) | high | 2026-12-25 | Active Directory DACL/ACE abuse for authorized engagements: turn dangerous object permissions into account takeover |
+| [`godmode-ad-persistence`](skills/active-directory/godmode-ad-persistence/SKILL.md) | critical | 2026-12-25 | Active Directory domain persistence for authorized red-team operations: forged Kerberos tickets (Golden, Silver, Diamond, Sapphire), krbtgt … |
 | [`godmode-ad-recon`](skills/active-directory/godmode-ad-recon/SKILL.md) | high | 2026-12-25 | Active Directory domain enumeration and attack-path analysis for authorized internal engagements: collect the graph with BloodHound CE / Sha… |
+| [`godmode-adcs-abuse`](skills/active-directory/godmode-adcs-abuse/SKILL.md) | critical | 2026-12-25 | Active Directory Certificate Services (AD CS) abuse for authorized engagements: enumerate vulnerable CAs and templates with Certipy and Cert… |
 | [`godmode-asreproasting`](skills/active-directory/godmode-asreproasting/SKILL.md) | high | 2026-12-25 | AS-REP roasting for authorized AD engagements: find accounts with Kerberos pre-authentication disabled (DONT_REQ_PREAUTH / userAccountContro… |
+| [`godmode-dcsync-dcshadow`](skills/active-directory/godmode-dcsync-dcshadow/SKILL.md) | critical | 2026-12-25 | DCSync and DCShadow for authorized AD engagements: abuse directory replication (MS-DRSR DRSGetNCChanges) to extract krbtgt, Administrator, a… |
+| [`godmode-delegation-abuse`](skills/active-directory/godmode-delegation-abuse/SKILL.md) | critical | 2026-12-25 | Kerberos delegation abuse for authorized AD engagements: exploit unconstrained delegation (TGT capture + coercion), constrained delegation (… |
 | [`godmode-kerberoasting`](skills/active-directory/godmode-kerberoasting/SKILL.md) | high | 2026-12-25 | Kerberoasting for authorized AD engagements: enumerate accounts with SPNs, request TGS-REP tickets and extract the encrypted service-ticket … |
+| [`godmode-netexec`](skills/active-directory/godmode-netexec/SKILL.md) | high | 2026-12-25 | NetExec (nxc, the maintained successor to CrackMapExec) for authorized internal network and Active Directory assessment: sweep and authentic… |
 
 ### Network Attacks
 
@@ -193,13 +202,16 @@ Paste a `SKILL.md` into a Project's system prompt.
 | [`godmode-bluetooth-ble`](skills/wireless/godmode-bluetooth-ble/SKILL.md) | high | 2026-12-25 | Bluetooth Low Energy (BLE/4.x–5.x) offensive testing: GATT service/characteristic enumeration, pairing/bonding security-mode analysis and Ju… |
 | [`godmode-bluetooth-classic`](skills/wireless/godmode-bluetooth-classic/SKILL.md) | high | 2026-12-25 | Bluetooth Classic (BR/EDR) offensive testing: device discovery and SDP service enumeration, pairing/authentication attacks — KNOB entropy do… |
 | [`godmode-deauth-disassoc`](skills/wireless/godmode-deauth-disassoc/SKILL.md) | medium | 2026-12-25 | 802.11 deauthentication and disassociation attacks for authorized Wi-Fi testing: targeted and broadcast deauth/disassoc frame injection to f… |
+| [`godmode-evil-twin`](skills/wireless/godmode-evil-twin/SKILL.md) | critical | 2026-12-25 | Rogue-AP and evil-twin attacks for authorized wireless assessments: stand up a look-alike AP (hostapd/hostapd-mana/eaphammer/wifiphisher), r… |
 | [`godmode-krack-fragattacks`](skills/wireless/godmode-krack-fragattacks/SKILL.md) | high | 2026-12-25 | Wi-Fi protocol attacks against WPA/WPA2/WPA3 clients and APs: KRACK key-reinstallation (4-way, group, FT, TDLS, PeerKey, WNM-sleep handshake… |
+| [`godmode-lorawan-sub-ghz`](skills/wireless/godmode-lorawan-sub-ghz/SKILL.md) | high | 2026-12-25 | LoRaWAN and generic sub-GHz (433/868/915 MHz ISM) RF offensive testing: LoRaWAN key/join attacks (ABP frame-counter replay, OTAA DevNonce/jo… |
 | [`godmode-wifi`](skills/wireless/godmode-wifi/SKILL.md) | high | 2026-12-25 | 802.11 Wi-Fi attack-surface overview and entrypoint for authorized wireless assessments: standards (802.11a/b/g/n/ac/ax/be), 2.4/5/6 GHz ban… |
 | [`godmode-wifi-recon`](skills/wireless/godmode-wifi-recon/SKILL.md) | medium | 2026-12-25 | Wireless reconnaissance for authorized 802.11 assessments: choose the right USB adapter/chipset for monitor mode and packet injection, enabl… |
 | [`godmode-wpa-enterprise`](skills/wireless/godmode-wpa-enterprise/SKILL.md) | critical | 2026-12-25 | Attack WPA2/WPA3-Enterprise (802.1X/EAP) in authorized assessments: stand up an evil-twin RADIUS with hostapd-wpe or eaphammer to harvest EA… |
 | [`godmode-wpa2-psk`](skills/wireless/godmode-wpa2-psk/SKILL.md) | high | 2026-12-25 | Attack WPA/WPA2-PSK (Personal) networks in authorized assessments: capture the EAPOL 4-way handshake (airodump-ng + targeted/broadcast deaut… |
 | [`godmode-wpa3-sae`](skills/wireless/godmode-wpa3-sae/SKILL.md) | high | 2026-12-25 | Attack WPA3-Personal (SAE / Dragonfly) in authorized assessments: understand the SAE commit/confirm handshake and why it resists offline dic… |
 | [`godmode-wps`](skills/wireless/godmode-wps/SKILL.md) | high | 2026-12-25 | Attack Wi-Fi Protected Setup (WPS) in authorized assessments to recover the WPA/WPA2 PSK via the 8-digit PIN: the Pixie Dust offline attack … |
+| [`godmode-z-wave`](skills/wireless/godmode-z-wave/SKILL.md) | high | 2026-12-25 | Z-Wave (sub-GHz 868/908/916 MHz home-automation mesh) offensive testing: capturing and decoding frames, the S0 security weakness (network ke… |
 | [`godmode-zigbee-thread-matter`](skills/wireless/godmode-zigbee-thread-matter/SKILL.md) | high | 2026-12-25 | 802.15.4 mesh IoT offensive testing across Zigbee, Thread, and Matter: capture/analysis with KillerBee (zbdump/zbreplay/zbstumbler/zbdsniff)… |
 
 ### Cloud
@@ -210,6 +222,8 @@ Paste a `SKILL.md` into a Project's system prompt.
 |---|---|---|---|
 | [`godmode-aws`](skills/cloud/godmode-aws/SKILL.md) | critical | 2026-12-25 | AWS offensive testing for authorized cloud red-team and pentest engagements: IAM enumeration and privilege-escalation path finding (Pacu, en… |
 | [`godmode-azure-entra`](skills/cloud/godmode-azure-entra/SKILL.md) | critical | 2026-12-25 | Azure and Entra ID (Azure AD) offensive testing for authorized cloud red-team engagements: tenant and directory recon (AADInternals, ROADtoo… |
+| [`godmode-cloud-privesc`](skills/cloud/godmode-cloud-privesc/SKILL.md) | critical | 2026-12-25 | Cross-provider cloud privilege-escalation and pivoting methodology for authorized red-team and pentest engagements: the universal chain SSRF… |
+| [`godmode-gcp`](skills/cloud/godmode-gcp/SKILL.md) | critical | 2026-12-25 | Google Cloud Platform offensive testing for authorized cloud red-team and pentest engagements: service-account enumeration and impersonation… |
 
 ### Mobile
 
@@ -228,6 +242,8 @@ Paste a `SKILL.md` into a Project's system prompt.
 |---|---|---|---|
 | [`godmode-firmware-analysis`](skills/iot/godmode-firmware-analysis/SKILL.md) | high | 2026-12-25 | Embedded/IoT firmware security analysis for authorized engagements: firmware acquisition (vendor downloads, OTA capture, flash dump), identi… |
 | [`godmode-hardware-interfaces`](skills/iot/godmode-hardware-interfaces/SKILL.md) | high | 2026-12-25 | Embedded hardware debug/bus interface attacks for authorized engagements: identifying and interacting with UART, JTAG, SWD, SPI, and I2C on … |
+| [`godmode-ics-ot`](skills/iot/godmode-ics-ot/SKILL.md) | critical | 2026-12-25 | Industrial control system / OT security assessment for authorized, safety-gated engagements: SAFE discovery and enumeration of ICS/SCADA pro… |
+| [`godmode-iot-protocols`](skills/iot/godmode-iot-protocols/SKILL.md) | high | 2026-12-25 | IoT application/messaging protocol testing for authorized engagements: MQTT (unauthenticated brokers, topic enumeration and subscription, me… |
 
 ### Infrastructure & Red Team
 
@@ -237,7 +253,10 @@ Paste a `SKILL.md` into a Project's system prompt.
 |---|---|---|---|
 | [`godmode-edr-evasion`](skills/infrastructure/godmode-edr-evasion/SKILL.md) | high | 2026-12-25 | How modern EDR/AV works and the red-team evasion concepts tested against it, at a methodology + detection level for authorized engagements |
 | [`godmode-initial-access`](skills/infrastructure/godmode-initial-access/SKILL.md) | critical | 2026-12-25 | Initial-access tradecraft for authorized red-team engagements (ATT&CK TA0001): payload-delivery vectors and their tradeoffs — spearphishing … |
+| [`godmode-payload-development`](skills/infrastructure/godmode-payload-development/SKILL.md) | high | 2026-12-25 | Payload, loader, and stager concepts for authorized red-team work, with the process-injection TECHNIQUE TAXONOMY at its core: classic DLL in… |
 | [`godmode-redteam-ops`](skills/infrastructure/godmode-redteam-ops/SKILL.md) | critical | 2026-12-25 | End-to-end red-team engagement methodology and operations: engagement planning and scoping, objective/threat-emulation design, attack infras… |
+| [`godmode-shellcode`](skills/infrastructure/godmode-shellcode/SKILL.md) | high | 2026-12-25 | Shellcode concepts for exploit development and authorized exploitation: position-independent code (PIC) principles, null-byte and bad-charac… |
+| [`godmode-windows-defense-evasion`](skills/infrastructure/godmode-windows-defense-evasion/SKILL.md) | high | 2026-12-25 | How Windows security controls work and how authorized red teams test them — and, emphasized, how defenders detect each: AMSI (scan model and… |
 
 ### Privilege Escalation
 
@@ -255,6 +274,9 @@ Paste a `SKILL.md` into a Project's system prompt.
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
 | [`godmode-credential-access`](skills/post-exploitation/godmode-credential-access/SKILL.md) | critical | 2026-12-25 | Credential access for authorized red-team and pentest engagements: dump and parse Windows LSASS (comsvcs MiniDump, nanodump, procdump, direc… |
+| [`godmode-data-exfiltration`](skills/post-exploitation/godmode-data-exfiltration/SKILL.md) | high | 2026-12-25 | Exfiltration-channel taxonomy for authorized red-team testing of DLP and egress controls, with a detection-first emphasis: how data can leav… |
+| [`godmode-lateral-movement`](skills/post-exploitation/godmode-lateral-movement/SKILL.md) | high | 2026-12-25 | Lateral movement for authorized red-team and pentest engagements: Pass-the-Hash, Pass-the-Ticket and Overpass-the-Hash; remote execution via… |
+| [`godmode-persistence`](skills/post-exploitation/godmode-persistence/SKILL.md) | high | 2026-12-25 | Persistence for authorized red-team engagements: establish and document durable access on Windows (registry Run/RunOnce keys, scheduled task… |
 
 ### Container & Kubernetes
 
@@ -274,6 +296,15 @@ Paste a `SKILL.md` into a Project's system prompt.
 | [`godmode-cicd-pipeline`](skills/cicd/godmode-cicd-pipeline/SKILL.md) | critical | 2026-12-25 | CI/CD pipeline exploitation for authorized assessments of GitHub Actions, GitLab CI, Jenkins, and Azure DevOps: poisoned pipeline execution … |
 | [`godmode-cicd-secrets`](skills/cicd/godmode-cicd-secrets/SKILL.md) | critical | 2026-12-25 | CI/CD secret and cloud-identity abuse for authorized assessments: extract secrets from pipeline environments, logs, and build artifacts (Git… |
 
+### Supply Chain
+
+`skills/supply-chain/`
+
+| Skill | Sev | Verified | Description |
+|---|---|---|---|
+| [`godmode-dependency-confusion`](skills/supply-chain/godmode-dependency-confusion/SKILL.md) | high | 2026-12-25 | Dependency-confusion / namespace-substitution testing for authorized assessments across npm, PyPI, NuGet, Maven, and RubyGems: detect intern… |
+| [`godmode-supply-chain`](skills/supply-chain/godmode-supply-chain/SKILL.md) | critical | 2026-12-25 | Software supply-chain attack classes for AUTHORIZED red-team assessment and threat modeling: typosquatting and starjacking, malicious-mainta… |
+
 ### Cryptography
 
 `skills/crypto/`
@@ -289,7 +320,10 @@ Paste a `SKILL.md` into a Project's system prompt.
 
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
+| [`godmode-crash-triage`](skills/exploit-dev/godmode-crash-triage/SKILL.md) | high | 2026-12-25 | Crash analysis and exploitability triage for fuzzing, exploit research, and authorized vuln work on your own/lab binaries: reading the crash… |
 | [`godmode-exploit-development`](skills/exploit-dev/godmode-exploit-development/SKILL.md) | critical | 2026-12-25 | Binary memory-corruption exploitation for CTF, exploit research, and authorized testing against your own/lab binaries: stack buffer overflow… |
+| [`godmode-mitigation-bypass`](skills/exploit-dev/godmode-mitigation-bypass/SKILL.md) | critical | 2026-12-25 | Defeating modern exploit mitigations for CTF and authorized exploit research on your own/lab binaries: ASLR/PIE defeat via info leaks (GOT/f… |
+| [`godmode-toctou`](skills/exploit-dev/godmode-toctou/SKILL.md) | high | 2026-12-25 | Time-of-check to time-of-use (TOCTOU) race-condition exploitation at the OS/binary layer for CTF, exploit research, and authorized local pri… |
 
 ### Fuzzing & Vuln Research
 
@@ -317,6 +351,25 @@ Paste a `SKILL.md` into a Project's system prompt.
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
 | [`godmode-phishing`](skills/social-engineering/godmode-phishing/SKILL.md) | high | 2026-12-25 | Sanctioned phishing-simulation methodology for authorized security-awareness and red-team engagements: campaign design and infrastructure wi… |
+| [`godmode-social-engineering`](skills/social-engineering/godmode-social-engineering/SKILL.md) | high | 2026-12-25 | Human-layer attack methodology for AUTHORIZED red-team engagements: OSINT-driven pretexting, vishing (phone), smishing (SMS), help-desk / MF… |
+
+### AI Security
+
+`skills/ai/`
+
+| Skill | Sev | Verified | Description |
+|---|---|---|---|
+| [`godmode-llm-security`](skills/ai/godmode-llm-security/SKILL.md) | high | 2026-12-25 | Authorized red-teaming of LLM and agentic applications: direct and indirect prompt injection, jailbreaking (roleplay, token/encoding smuggli… |
+| [`godmode-ml-security`](skills/ai/godmode-ml-security/SKILL.md) | high | 2026-12-25 | Authorized adversarial machine-learning testing of classic ML/DL models and their pipelines: model extraction/stealing via query APIs, membe… |
+
+### Utility
+
+`skills/utility/`
+
+| Skill | Sev | Verified | Description |
+|---|---|---|---|
+| [`godmode-fast-checking`](skills/utility/godmode-fast-checking/SKILL.md) | info | 2026-12-25 | Rapid triage and quick-win checklist for time-boxed authorized assessments: the fastest high-signal checks across web, API, network, Active … |
+| [`godmode-reporting`](skills/utility/godmode-reporting/SKILL.md) | info | 2026-12-25 | Professional pentest, red-team, and bug-bounty reporting: scoring findings with CVSS 4.0 (and 3.1 where required), writing clear reproductio… |
 
 <!-- END SKILL INDEX -->
 

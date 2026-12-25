@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "license": "MIT",
   "homepage": "https://github.com/aryanchougule12/claude-godmode",
-  "skill_count": 78,
-  "category_count": 21,
+  "skill_count": 107,
+  "category_count": 24,
   "categories": {
     "methodology": [
+      "godmode-engagement-workflow",
       "godmode-rules-of-engagement"
     ],
     "recon": [
@@ -53,9 +54,14 @@
     ],
     "active-directory": [
       "godmode-ad-acl-abuse",
+      "godmode-ad-persistence",
       "godmode-ad-recon",
+      "godmode-adcs-abuse",
       "godmode-asreproasting",
-      "godmode-kerberoasting"
+      "godmode-dcsync-dcshadow",
+      "godmode-delegation-abuse",
+      "godmode-kerberoasting",
+      "godmode-netexec"
     ],
     "network": [
       "godmode-ipv6-attacks",
@@ -66,18 +72,23 @@
       "godmode-bluetooth-ble",
       "godmode-bluetooth-classic",
       "godmode-deauth-disassoc",
+      "godmode-evil-twin",
       "godmode-krack-fragattacks",
+      "godmode-lorawan-sub-ghz",
       "godmode-wifi",
       "godmode-wifi-recon",
       "godmode-wpa-enterprise",
       "godmode-wpa2-psk",
       "godmode-wpa3-sae",
       "godmode-wps",
+      "godmode-z-wave",
       "godmode-zigbee-thread-matter"
     ],
     "cloud": [
       "godmode-aws",
-      "godmode-azure-entra"
+      "godmode-azure-entra",
+      "godmode-cloud-privesc",
+      "godmode-gcp"
     ],
     "mobile": [
       "godmode-android",
@@ -85,19 +96,27 @@
     ],
     "iot": [
       "godmode-firmware-analysis",
-      "godmode-hardware-interfaces"
+      "godmode-hardware-interfaces",
+      "godmode-ics-ot",
+      "godmode-iot-protocols"
     ],
     "infrastructure": [
       "godmode-edr-evasion",
       "godmode-initial-access",
-      "godmode-redteam-ops"
+      "godmode-payload-development",
+      "godmode-redteam-ops",
+      "godmode-shellcode",
+      "godmode-windows-defense-evasion"
     ],
     "privesc": [
       "godmode-linux-privesc",
       "godmode-windows-privesc"
     ],
     "post-exploitation": [
-      "godmode-credential-access"
+      "godmode-credential-access",
+      "godmode-data-exfiltration",
+      "godmode-lateral-movement",
+      "godmode-persistence"
     ],
     "container": [
       "godmode-container-escape",
@@ -107,12 +126,19 @@
       "godmode-cicd-pipeline",
       "godmode-cicd-secrets"
     ],
+    "supply-chain": [
+      "godmode-dependency-confusion",
+      "godmode-supply-chain"
+    ],
     "crypto": [
       "godmode-crypto-attacks",
       "godmode-tls-attacks"
     ],
     "exploit-dev": [
-      "godmode-exploit-development"
+      "godmode-crash-triage",
+      "godmode-exploit-development",
+      "godmode-mitigation-bypass",
+      "godmode-toctou"
     ],
     "fuzzing": [
       "godmode-fuzzing",
@@ -124,10 +150,55 @@
       "godmode-c2-frameworks"
     ],
     "social-engineering": [
-      "godmode-phishing"
+      "godmode-phishing",
+      "godmode-social-engineering"
+    ],
+    "ai": [
+      "godmode-llm-security",
+      "godmode-ml-security"
+    ],
+    "utility": [
+      "godmode-fast-checking",
+      "godmode-reporting"
     ]
   },
   "skills": [
+    {
+      "name": "godmode-engagement-workflow",
+      "category": "methodology",
+      "surface": "Engagement orchestration",
+      "severity": "info",
+      "difficulty": "beginner",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/methodology/godmode-engagement-workflow/SKILL.md",
+      "description": "The orchestration map for the whole GodMode library: given a target type (external web/app, internal network/AD, cloud, wireless, mobile, device) and a phase (recon, access, escalation, lateral movement, objectives, reporting), it routes to the right godmode-* skills in the right order. Load at the start of an authorized engagement to plan the kill chain, or mid-engagement to decide what to do next and which skill to pull in. A planning/index skill, not an exploitation skill.",
+      "triggers": [
+        "where do I start",
+        "engagement plan",
+        "which skill should I use",
+        "pentest methodology",
+        "kill chain",
+        "what next in the engagement"
+      ],
+      "tags": [
+        "methodology",
+        "orchestration",
+        "planning",
+        "kill-chain"
+      ],
+      "mitre": [
+        "TA0043",
+        "TA0001",
+        "TA0004",
+        "TA0008"
+      ],
+      "cwe": [],
+      "owasp": [],
+      "tools": [
+        "bloodhound"
+      ]
+    },
     {
       "name": "godmode-rules-of-engagement",
       "category": "methodology",
@@ -1920,6 +1991,52 @@
       ]
     },
     {
+      "name": "godmode-ad-persistence",
+      "category": "active-directory",
+      "surface": "Active Directory domain persistence",
+      "severity": "critical",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/active-directory/godmode-ad-persistence/SKILL.md",
+      "description": "Active Directory domain persistence for authorized red-team operations: forged Kerberos tickets (Golden, Silver, Diamond, Sapphire), krbtgt abuse, DCSync-backed credential persistence, DSRM logon, AdminSDHolder/SDProp backdoors, GPO and scheduled-task footholds, certificate-based persistence (ADCS), skeleton key, and SID-history injection. Load when, during a sanctioned engagement, you have Domain Admin / DC access and need to establish or analyze durable domain persistence, or to understand how each technique is detected and removed.",
+      "triggers": [
+        "golden ticket",
+        "silver ticket",
+        "diamond ticket",
+        "krbtgt",
+        "adminsdholder backdoor",
+        "dsrm persistence",
+        "sid history injection",
+        "ad domain persistence"
+      ],
+      "tags": [
+        "active-directory",
+        "persistence",
+        "kerberos",
+        "credential-access"
+      ],
+      "mitre": [
+        "T1558.001",
+        "T1558.002",
+        "T1207",
+        "T1098",
+        "T1484.001",
+        "T1136.002"
+      ],
+      "cwe": [
+        "CWE-284"
+      ],
+      "owasp": [],
+      "tools": [
+        "mimikatz",
+        "rubeus",
+        "impacket",
+        "certipy",
+        "bloodhound"
+      ]
+    },
+    {
       "name": "godmode-ad-recon",
       "category": "active-directory",
       "surface": "On-prem Active Directory",
@@ -1971,6 +2088,55 @@
       ]
     },
     {
+      "name": "godmode-adcs-abuse",
+      "category": "active-directory",
+      "surface": "AD Certificate Services (PKI)",
+      "severity": "critical",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/active-directory/godmode-adcs-abuse/SKILL.md",
+      "description": "Active Directory Certificate Services (AD CS) abuse for authorized engagements: enumerate vulnerable CAs and templates with Certipy and Certify, then exploit the full ESC catalog (ESC1-ESC16) — enrollee-supplied SAN (ESC1), Any-Purpose/Enrollment-Agent EKU (ESC2/ESC3), template/PKI-object/CA-ACL abuse (ESC4/ESC5/ESC7), EDITF_ATTRIBUTESUBJECTALTNAME2 (ESC6), NTLM relay to web enrollment and ICPR RPC (ESC8/ESC11), weak/no security-extension and Schannel mapping (ESC9/ESC10), issuance-policy-to-group (ESC13), weak explicit mapping (ESC14), EKUwu application-policy injection CVE-2024-49019 (ESC15), and CA-wide security-extension disable (ESC16). Covers certificate theft/persistence, PKINIT, golden certificates, and 2025 enforcement. Load when AD CS is in scope or certipy find shows a vulnerable template.",
+      "triggers": [
+        "adcs abuse",
+        "ad cs certificate services",
+        "esc1 esc8 esc9",
+        "certipy",
+        "certify",
+        "ekuwu esc15",
+        "ntlm relay web enrollment",
+        "certificate privilege escalation",
+        "szoid_ntds_ca_security_ext"
+      ],
+      "tags": [
+        "active-directory",
+        "adcs",
+        "pki",
+        "privilege-escalation",
+        "ntlm-relay"
+      ],
+      "mitre": [
+        "T1649",
+        "T1550.003",
+        "T1556",
+        "T1098",
+        "T1557.001"
+      ],
+      "cwe": [
+        "CWE-295",
+        "CWE-269",
+        "CWE-284"
+      ],
+      "owasp": [],
+      "tools": [
+        "certipy",
+        "certify",
+        "ntlmrelayx",
+        "rubeus",
+        "bloodhound-ce"
+      ]
+    },
+    {
       "name": "godmode-asreproasting",
       "category": "active-directory",
       "surface": "On-prem Active Directory (Kerberos)",
@@ -2015,6 +2181,99 @@
       ]
     },
     {
+      "name": "godmode-dcsync-dcshadow",
+      "category": "active-directory",
+      "surface": "On-prem Active Directory (directory replication)",
+      "severity": "critical",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/active-directory/godmode-dcsync-dcshadow/SKILL.md",
+      "description": "DCSync and DCShadow for authorized AD engagements: abuse directory replication (MS-DRSR DRSGetNCChanges) to extract krbtgt, Administrator, and any account's NT hash / Kerberos keys / supplemental credentials with secretsdump.py or mimikatz lsadump::dcsync, without running code on a DC. Covers the replication rights required (DS-Replication-Get-Changes / -All / -In-Filtered-Set), granting them via WriteDACL at the domain root, targeted single-account sync, DCShadow (register a rogue DC to push stealthy directory changes / SID history / primaryGroupID), and the krbtgt-to-golden-ticket handoff. Load when you have Domain Admin-equivalent or replication rights and need domain credentials.",
+      "triggers": [
+        "dcsync",
+        "dcshadow",
+        "secretsdump dcsync",
+        "lsadump dcsync",
+        "dump krbtgt hash",
+        "ds-replication-get-changes",
+        "replication rights abuse",
+        "extract ntds hashes"
+      ],
+      "tags": [
+        "active-directory",
+        "credential-access",
+        "replication",
+        "credential-dumping"
+      ],
+      "mitre": [
+        "T1003.006",
+        "T1207",
+        "T1098",
+        "T1550.002"
+      ],
+      "cwe": [
+        "CWE-269",
+        "CWE-284"
+      ],
+      "owasp": [],
+      "tools": [
+        "impacket-secretsdump",
+        "mimikatz",
+        "netexec",
+        "bloodyAD",
+        "dacledit"
+      ]
+    },
+    {
+      "name": "godmode-delegation-abuse",
+      "category": "active-directory",
+      "surface": "On-prem Active Directory (Kerberos delegation)",
+      "severity": "critical",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/active-directory/godmode-delegation-abuse/SKILL.md",
+      "description": "Kerberos delegation abuse for authorized AD engagements: exploit unconstrained delegation (TGT capture + coercion), constrained delegation (S4U2self/S4U2proxy, protocol transition, alternate-service-name trick), and resource-based constrained delegation (RBCD via writable msDS-AllowedToActOnBehalfOfOtherIdentity + machine-account creation). Covers authentication coercion (PetitPotam/MS-EFSRPC, PrinterBug/MS-RPRN, DFSCoerce, ShadowCoerce, Coercer), NTLM/Kerberos relay chains (ntlmrelayx, krbrelayx), CVE-2025-33073 Kerberos reflection, and Rubeus/impacket getST workflows. Load when BloodHound shows delegation flags, you can write RBCD attributes, or you can coerce a DC/host to authenticate.",
+      "triggers": [
+        "kerberos delegation abuse",
+        "unconstrained delegation",
+        "constrained delegation s4u2proxy",
+        "rbcd resource based constrained delegation",
+        "petitpotam coercion",
+        "printerbug spoolsample",
+        "msds-allowedtoactonbehalfof",
+        "ntlm relay to ldap",
+        "coercer dfscoerce"
+      ],
+      "tags": [
+        "active-directory",
+        "kerberos",
+        "delegation",
+        "coercion",
+        "ntlm-relay"
+      ],
+      "mitre": [
+        "T1558",
+        "T1550.003",
+        "T1187",
+        "T1557.001",
+        "T1134.001"
+      ],
+      "cwe": [
+        "CWE-284",
+        "CWE-269"
+      ],
+      "owasp": [],
+      "tools": [
+        "rubeus",
+        "impacket-getST",
+        "ntlmrelayx",
+        "krbrelayx",
+        "coercer"
+      ]
+    },
+    {
       "name": "godmode-kerberoasting",
       "category": "active-directory",
       "surface": "On-prem Active Directory (Kerberos)",
@@ -2056,6 +2315,52 @@
         "netexec",
         "hashcat",
         "john"
+      ]
+    },
+    {
+      "name": "godmode-netexec",
+      "category": "active-directory",
+      "surface": "Internal network / Active Directory",
+      "severity": "high",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/active-directory/godmode-netexec/SKILL.md",
+      "description": "NetExec (nxc, the maintained successor to CrackMapExec) for authorized internal network and Active Directory assessment: sweep and authenticate across SMB, LDAP, WinRM, MSSQL, RDP, SSH, FTP, VNC and WMI; validate credentials and spray safely, enumerate hosts/shares/users/groups/policies, find signing-disabled relay targets, dump SAM/LSA/NTDS, and run post-exploitation modules. Load when triaging an internal subnet, validating a credential set, spraying within lockout policy, hunting for SMB-signing-off relay targets, or dumping secrets with NetExec/CrackMapExec.",
+      "triggers": [
+        "netexec",
+        "nxc",
+        "crackmapexec",
+        "cme smb",
+        "password spray windows",
+        "smb signing check",
+        "dump sam lsa ntds"
+      ],
+      "tags": [
+        "active-directory",
+        "smb",
+        "credential-access",
+        "enumeration",
+        "lateral-movement"
+      ],
+      "mitre": [
+        "T1110.003",
+        "T1021.002",
+        "T1003.002",
+        "T1003.003",
+        "T1135",
+        "T1087.002"
+      ],
+      "cwe": [
+        "CWE-308",
+        "CWE-521"
+      ],
+      "owasp": [],
+      "tools": [
+        "netexec",
+        "crackmapexec",
+        "impacket",
+        "bloodhound"
       ]
     },
     {
@@ -2374,6 +2679,58 @@
       ]
     },
     {
+      "name": "godmode-evil-twin",
+      "category": "wireless",
+      "surface": "Wi-Fi clients / rogue access point",
+      "severity": "critical",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/wireless/godmode-evil-twin/SKILL.md",
+      "description": "Rogue-AP and evil-twin attacks for authorized wireless assessments: stand up a look-alike AP (hostapd/hostapd-mana/eaphammer/wifiphisher), run KARMA and MANA to answer clients' probe requests, use the Known Beacons attack to broadcast a dictionary of likely SSIDs, drive deauth-assisted client migration from the real AP to yours, and harvest credentials via captive portals or upstream MITM. Covers open/OWE network cloning, PSK-handshake and WPA3 transition downgrade capture, PMF constraints, and karma/mana selective probe responses. Load for rogue AP, evil twin, captive-portal phishing, KARMA/MANA, or forcing clients onto your AP.",
+      "triggers": [
+        "evil twin",
+        "rogue ap",
+        "karma attack",
+        "mana attack",
+        "known beacons",
+        "captive portal phishing",
+        "wifiphisher",
+        "fake access point",
+        "client migration deauth"
+      ],
+      "tags": [
+        "wireless",
+        "evil-twin",
+        "rogue-ap",
+        "karma",
+        "mana",
+        "captive-portal",
+        "mitm"
+      ],
+      "mitre": [
+        "T1557.004",
+        "T1557",
+        "T1598",
+        "T1040",
+        "T1498.001"
+      ],
+      "cwe": [
+        "CWE-300",
+        "CWE-290",
+        "CWE-295",
+        "CWE-1390"
+      ],
+      "owasp": [],
+      "tools": [
+        "hostapd-mana",
+        "eaphammer",
+        "wifiphisher",
+        "hostapd",
+        "dnsmasq"
+      ]
+    },
+    {
       "name": "godmode-krack-fragattacks",
       "category": "wireless",
       "surface": "Wi-Fi (802.11) WPA/WPA2/WPA3 clients and access points",
@@ -2421,6 +2778,58 @@
         "wpa_supplicant",
         "aircrack-ng",
         "wireshark"
+      ]
+    },
+    {
+      "name": "godmode-lorawan-sub-ghz",
+      "category": "wireless",
+      "surface": "LoRaWAN IoT + generic sub-GHz ISM RF (433/868/915 MHz)",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/wireless/godmode-lorawan-sub-ghz/SKILL.md",
+      "description": "LoRaWAN and generic sub-GHz (433/868/915 MHz ISM) RF offensive testing: LoRaWAN key/join attacks (ABP frame-counter replay, OTAA DevNonce/join-request replay and join-flood DoS, MIC brute-force and default/weak AppKey recovery, bit-flipping), analysis with the LoRaWAN Auditing Framework (LAF), ChirpOTLE, LoRaPWN, and gr-lora; plus fixed-code and rolling-code remote attacks — simple replay of fixed-code (OOK/ASK) remotes, RollJam and RollBack against rolling-code (KeeLoq/Hitag) keyfobs/garages, and TPMS sniffing/spoofing — with rtl_433, Universal Radio Hacker (URH), rfcat/YARD Stick One, HackRF and Flipper Zero. Load when assessing a LoRaWAN sensor/gateway, or any sub-GHz remote, sensor, keyfob, garage, or TPMS, or decoding/replaying an unknown sub-GHz signal.",
+      "triggers": [
+        "lorawan security",
+        "lorawan replay",
+        "otaa abp attack",
+        "sub-ghz replay",
+        "rolljam",
+        "keeloq",
+        "rtl_433",
+        "tpms spoofing",
+        "garage remote replay",
+        "universal radio hacker"
+      ],
+      "tags": [
+        "lorawan",
+        "sub-ghz",
+        "sdr",
+        "replay",
+        "iot",
+        "rolling-code"
+      ],
+      "mitre": [
+        "T1557",
+        "T1040",
+        "T1200"
+      ],
+      "cwe": [
+        "CWE-294",
+        "CWE-321",
+        "CWE-330"
+      ],
+      "owasp": [
+        "WSTG-CRYP-01"
+      ],
+      "tools": [
+        "lorawan-auditing-framework",
+        "chirpotle",
+        "rtl_433",
+        "universal-radio-hacker",
+        "rfcat",
+        "hackrf"
       ]
     },
     {
@@ -2712,6 +3121,56 @@
       ]
     },
     {
+      "name": "godmode-z-wave",
+      "category": "wireless",
+      "surface": "Z-Wave sub-GHz home-automation mesh (868/908/916 MHz)",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/wireless/godmode-z-wave/SKILL.md",
+      "description": "Z-Wave (sub-GHz 868/908/916 MHz home-automation mesh) offensive testing: capturing and decoding frames, the S0 security weakness (network key exchanged under the hard-coded all-zero temporary key at inclusion → key recovery), the Z-Shave S2→S0 downgrade attack (coerce a device to include with weak S0), S2 commissioning analysis (DSK/QR-code out-of-band PIN, ECDH authentication) and its realistic weak points, replay of unauthenticated frames, and hub/controller pivots. Covers tooling with EZ-Wave, Z-Force/Scapy-radio, Z-Attack, and SDR (HackRF/RTL-SDR/YARD Stick One) plus the Zniffer/UZB controller. Load when assessing a Z-Wave device, lock, or controller, sniffing 868/908 MHz Z-Wave, or testing inclusion/pairing security.",
+      "triggers": [
+        "z-wave hacking",
+        "zwave security",
+        "z-shave",
+        "z-wave s0 downgrade",
+        "z-wave s2 dsk",
+        "ez-wave",
+        "z-wave sniffing",
+        "sub-ghz home automation"
+      ],
+      "tags": [
+        "z-wave",
+        "sub-ghz",
+        "iot",
+        "sdr",
+        "mesh",
+        "downgrade"
+      ],
+      "mitre": [
+        "T1557",
+        "T1040",
+        "T1200"
+      ],
+      "cwe": [
+        "CWE-321",
+        "CWE-757",
+        "CWE-294"
+      ],
+      "owasp": [
+        "WSTG-CRYP-01"
+      ],
+      "tools": [
+        "ez-wave",
+        "scapy-radio",
+        "z-force",
+        "hackrf",
+        "yardstickone",
+        "zniffer"
+      ]
+    },
+    {
       "name": "godmode-zigbee-thread-matter",
       "category": "wireless",
       "surface": "802.15.4 mesh IoT (Zigbee / Thread / Matter)",
@@ -2875,6 +3334,120 @@
         "microburst",
         "graphrunner",
         "teamfiltration"
+      ]
+    },
+    {
+      "name": "godmode-cloud-privesc",
+      "category": "cloud",
+      "surface": "Multi-cloud (AWS / Azure / GCP) IAM & federation",
+      "severity": "critical",
+      "difficulty": "expert",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/cloud/godmode-cloud-privesc/SKILL.md",
+      "description": "Cross-provider cloud privilege-escalation and pivoting methodology for authorized red-team and pentest engagements: the universal chain SSRF → instance/metadata service → role/SA credentials → IAM escalation → lateral pivot, across AWS, Azure/Entra, and GCP. Covers OIDC trust abuse (GitHub Actions / CI → cloud via missing sub/aud conditions), cross-account AssumeRole and cross-project/SA impersonation, confused-deputy and federation (SAML/OIDC) trust flaws, keyless-auth misconfig, multi-cloud and cloud-to-on-prem pivots, blast-radius mapping, and CSPM/GuardDuty/Defender/SCC evasion awareness. Load when escalating privileges or pivoting in any cloud, when an SSRF reaches a metadata endpoint, or when CI/OIDC federation trust is in scope.",
+      "triggers": [
+        "cloud privilege escalation",
+        "ssrf to metadata credentials",
+        "oidc trust abuse",
+        "github actions cloud takeover",
+        "assume role chaining",
+        "cross account pivot",
+        "confused deputy cloud",
+        "federation saml oidc abuse",
+        "multi cloud pivot",
+        "cloud to on-prem pivot"
+      ],
+      "tags": [
+        "cloud",
+        "privilege-escalation",
+        "ssrf",
+        "oidc",
+        "federation",
+        "pivoting",
+        "multi-cloud"
+      ],
+      "mitre": [
+        "T1552.005",
+        "T1078.004",
+        "T1098.001",
+        "T1550.001",
+        "T1199",
+        "T1606.002"
+      ],
+      "cwe": [
+        "CWE-269",
+        "CWE-918",
+        "CWE-668",
+        "CWE-441"
+      ],
+      "owasp": [
+        "A10:2021",
+        "A01:2021",
+        "A05:2021"
+      ],
+      "tools": [
+        "pacu",
+        "roadtools",
+        "gcloud",
+        "cloudfox",
+        "scoutsuite",
+        "trufflehog"
+      ]
+    },
+    {
+      "name": "godmode-gcp",
+      "category": "cloud",
+      "surface": "Google Cloud Platform (GCP) project / IAM",
+      "severity": "critical",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/cloud/godmode-gcp/SKILL.md",
+      "description": "Google Cloud Platform offensive testing for authorized cloud red-team and pentest engagements: service-account enumeration and impersonation (iam.serviceAccounts.getAccessToken / signJwt / signBlob, implicit delegation), the actAs (iam.serviceAccounts.actAs) PassRole-equivalent, metadata-server abuse via SSRF (compute instance OAuth tokens, required Metadata-Flavor header, scope limits), IAM privilege-escalation paths (Rhino/Praetorian catalogue), Cloud Storage and resource misconfig, and project-to-folder-to-organization pivots. Covers token minting, custom-role abuse, and GuardDuty/SCC-aware safe PoC. Load when a GCP project, service account key, gcloud session, or GCE SSRF is in scope and you need to enumerate, escalate, impersonate, or pivot.",
+      "triggers": [
+        "gcp pentest",
+        "gcp privilege escalation",
+        "service account impersonation",
+        "iam serviceaccounts actas",
+        "getaccesstoken gcp",
+        "gcp metadata server",
+        "signjwt signblob",
+        "gcs bucket misconfig",
+        "gcp org pivot",
+        "compute metadata token"
+      ],
+      "tags": [
+        "cloud",
+        "gcp",
+        "iam",
+        "service-account",
+        "privilege-escalation",
+        "metadata"
+      ],
+      "mitre": [
+        "T1552.005",
+        "T1078.004",
+        "T1098.001",
+        "T1580",
+        "T1134"
+      ],
+      "cwe": [
+        "CWE-269",
+        "CWE-266",
+        "CWE-918"
+      ],
+      "owasp": [
+        "A10:2021",
+        "A01:2021"
+      ],
+      "tools": [
+        "gcloud",
+        "gcp-iam-privilege-escalation",
+        "scoutsuite",
+        "gcpbucketbrute",
+        "cloudfox",
+        "google-cloud-sdk"
       ]
     },
     {
@@ -3101,6 +3674,114 @@
       ]
     },
     {
+      "name": "godmode-ics-ot",
+      "category": "iot",
+      "surface": "ICS / OT / SCADA (industrial control networks)",
+      "severity": "critical",
+      "difficulty": "expert",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/iot/godmode-ics-ot/SKILL.md",
+      "description": "Industrial control system / OT security assessment for authorized, safety-gated engagements: SAFE discovery and enumeration of ICS/SCADA protocols (Modbus/TCP, DNP3, S7comm/S7comm-plus, EtherNet/IP + CIP, OPC-UA, BACnet, Profinet), PLC/RTU/HMI identification, passive-first methodology, throttled nmap NSE + Redpoint/scada-tools scanning, Shodan/Censys exposure mapping, and reading device identity without writing to live process. SAFETY-CRITICAL: active interrogation and any write/control action can disrupt physical processes and endanger people — lab-only for dangerous actions, never test live production control without explicit written sign-off and a control-room abort plan. Load for ICS/OT/SCADA/PLC assessments, OT network recon, or industrial protocol testing.",
+      "triggers": [
+        "ics security",
+        "ot pentest",
+        "scada",
+        "plc enumeration",
+        "modbus",
+        "dnp3",
+        "s7comm",
+        "bacnet",
+        "opc-ua",
+        "ethernet/ip cip",
+        "industrial protocol"
+      ],
+      "tags": [
+        "iot",
+        "ics",
+        "ot",
+        "scada",
+        "safety-critical"
+      ],
+      "mitre": [
+        "T0846",
+        "T0855",
+        "T0814",
+        "T0888"
+      ],
+      "cwe": [
+        "CWE-306",
+        "CWE-284",
+        "CWE-321",
+        "CWE-1392"
+      ],
+      "owasp": [
+        "OWASP IoT Top 10 I2 Insecure Network Services",
+        "OWASP IoT Top 10 I9 Insecure Default Settings"
+      ],
+      "tools": [
+        "nmap",
+        "redpoint-nse",
+        "shodan",
+        "plcscan",
+        "wireshark",
+        "opcua-client"
+      ]
+    },
+    {
+      "name": "godmode-iot-protocols",
+      "category": "iot",
+      "surface": "IoT messaging & discovery protocols (MQTT/CoAP/mDNS/SSDP-UPnP)",
+      "severity": "high",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/iot/godmode-iot-protocols/SKILL.md",
+      "description": "IoT application/messaging protocol testing for authorized engagements: MQTT (unauthenticated brokers, topic enumeration and subscription, message sniffing, ACL bypass, retained/last-will abuse, payload injection to actuators), CoAP (resource discovery via /.well-known/core, unauthenticated GET/PUT/POST, DTLS posture, amplification exposure), AMQP, and local discovery/service protocols mDNS/DNS-SD, SSDP/UPnP (device enumeration, exposed SOAP control actions, IGD port-mapping abuse) plus IoT cloud/REST backend APIs. Focuses on consumer/IIoT device-to-cloud and LAN messaging, not industrial fieldbus (see godmode-ics-ot). Load for MQTT/CoAP/UPnP/mDNS testing, smart-device backend recon, or IoT message-layer assessment.",
+      "triggers": [
+        "mqtt pentest",
+        "mqtt broker",
+        "coap",
+        "upnp",
+        "ssdp",
+        "mdns dns-sd",
+        "iot protocol",
+        "smart device backend",
+        "iot messaging"
+      ],
+      "tags": [
+        "iot",
+        "mqtt",
+        "coap",
+        "upnp",
+        "network"
+      ],
+      "mitre": [
+        "T1557",
+        "T1046",
+        "T1602"
+      ],
+      "cwe": [
+        "CWE-306",
+        "CWE-319",
+        "CWE-284",
+        "CWE-406"
+      ],
+      "owasp": [
+        "OWASP IoT Top 10 I2 Insecure Network Services",
+        "OWASP IoT Top 10 I3 Insecure Ecosystem Interfaces",
+        "OWASP IoT Top 10 I7 Insecure Data Transfer and Storage"
+      ],
+      "tools": [
+        "mosquitto-clients",
+        "mqtt-explorer",
+        "coap-client",
+        "nmap",
+        "upnp-inspector",
+        "wireshark"
+      ]
+    },
+    {
       "name": "godmode-edr-evasion",
       "category": "infrastructure",
       "surface": "Windows endpoint — EDR/AV sensor",
@@ -3226,6 +3907,66 @@
       ]
     },
     {
+      "name": "godmode-payload-development",
+      "category": "infrastructure",
+      "surface": "Windows endpoint — payload loaders & process injection",
+      "severity": "high",
+      "difficulty": "expert",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/infrastructure/godmode-payload-development/SKILL.md",
+      "description": "Payload, loader, and stager concepts for authorized red-team work, with the process-injection TECHNIQUE TAXONOMY at its core: classic DLL injection (CreateRemoteThread+LoadLibrary), PE/shellcode injection, thread-execution hijacking, APC/early-bird injection, section-mapping injection, process hollowing, process doppelgänging/ghosting/herpaderping, module stomping, and threadless injection — each with its ATT&CK sub-technique ID, the Win32/NT APIs that characterize it, its OPSEC tradeoff, and the exact defender telemetry that detects it. Also covers loader staging models, DLL sideloading, and reflective loading at a methodology level. Load when choosing an injection technique, reasoning about a loader design, or building process-injection detections. Methodology, not a build kit.",
+      "triggers": [
+        "process injection",
+        "process hollowing",
+        "apc injection",
+        "createremotethread",
+        "dll injection",
+        "reflective dll",
+        "loader development",
+        "stager",
+        "dll sideloading",
+        "early bird injection",
+        "threadless injection"
+      ],
+      "tags": [
+        "process-injection",
+        "loader",
+        "windows",
+        "defense-evasion",
+        "purple-team"
+      ],
+      "mitre": [
+        "TA0005",
+        "T1055",
+        "T1055.001",
+        "T1055.002",
+        "T1055.003",
+        "T1055.004",
+        "T1055.011",
+        "T1055.012",
+        "T1055.013",
+        "T1620",
+        "T1027",
+        "T1105",
+        "T1106",
+        "T1574",
+        "T1574.002"
+      ],
+      "cwe": [
+        "CWE-94"
+      ],
+      "owasp": [],
+      "tools": [
+        "sysmon",
+        "pe-sieve",
+        "moneta",
+        "processhacker",
+        "windbg",
+        "msfvenom"
+      ]
+    },
+    {
       "name": "godmode-redteam-ops",
       "category": "infrastructure",
       "surface": "Full red-team engagement / threat emulation",
@@ -3287,6 +4028,101 @@
         "nginx",
         "socat",
         "redelk"
+      ]
+    },
+    {
+      "name": "godmode-shellcode",
+      "category": "infrastructure",
+      "surface": "Exploit development / shellcode payloads",
+      "severity": "high",
+      "difficulty": "expert",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/infrastructure/godmode-shellcode/SKILL.md",
+      "description": "Shellcode concepts for exploit development and authorized exploitation: position-independent code (PIC) principles, null-byte and bad-character avoidance, dynamic API resolution via PEB walking and API hashing (ROR13/djb2), Windows syscall stubs in shellcode, egg-hunters, encoders/decoder stubs (shikata-ga-nai lineage) and why they exist, and staged vs stageless tradeoffs. Educational/exploit-dev framing for crafting and fixing shellcode payloads in authorized exploit development and CTFs, paired throughout with how defenders detect shellcode in memory and at execution. Load when writing/debugging shellcode for an exploit, choosing an encoder or stager model, or building shellcode-execution detections. No weaponized droppers.",
+      "triggers": [
+        "shellcode",
+        "position independent code",
+        "peb walk",
+        "api hashing",
+        "null free shellcode",
+        "bad characters",
+        "egg hunter",
+        "shikata ga nai",
+        "staged vs stageless",
+        "syscall shellcode"
+      ],
+      "tags": [
+        "shellcode",
+        "exploit-dev",
+        "windows",
+        "pic",
+        "encoders",
+        "purple-team"
+      ],
+      "mitre": [
+        "TA0002",
+        "T1620",
+        "T1055",
+        "T1027",
+        "T1203",
+        "T1106",
+        "T1588.005"
+      ],
+      "cwe": [
+        "CWE-94",
+        "CWE-787",
+        "CWE-120"
+      ],
+      "owasp": [],
+      "tools": [
+        "nasm",
+        "msfvenom",
+        "pwntools",
+        "windbg",
+        "gdb",
+        "radare2"
+      ]
+    },
+    {
+      "name": "godmode-windows-defense-evasion",
+      "category": "infrastructure",
+      "surface": "Windows defensive controls & telemetry",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/infrastructure/godmode-windows-defense-evasion/SKILL.md",
+      "description": "How Windows security controls work and how authorized red teams test them — and, emphasized, how defenders detect each: AMSI (scan model and tamper classes), ETW (incl. ETW-TI and provider blinding), WDAC/AppLocker/Smart App Control application control, ASR rules, PowerShell Constrained Language Mode, Script Block Logging, and PPL/credential-guard boundaries. Methodology + detection level, not a malware build kit. Load when planning or assessing evasion of Windows telemetry/controls on a sanctioned engagement, or when building detections for these techniques.",
+      "triggers": [
+        "amsi bypass",
+        "etw patching",
+        "wdac bypass",
+        "applocker bypass",
+        "constrained language mode",
+        "asr rules",
+        "defense evasion windows"
+      ],
+      "tags": [
+        "defense-evasion",
+        "windows",
+        "edr",
+        "telemetry",
+        "purple-team"
+      ],
+      "mitre": [
+        "T1562.001",
+        "T1562.006",
+        "T1059.001",
+        "T1127",
+        "T1218"
+      ],
+      "cwe": [],
+      "owasp": [],
+      "tools": [
+        "sysmon",
+        "amsi",
+        "elastic-detection-rules"
       ]
     },
     {
@@ -3470,6 +4306,168 @@
         "secretsdump",
         "procdump",
         "lazagne"
+      ]
+    },
+    {
+      "name": "godmode-data-exfiltration",
+      "category": "post-exploitation",
+      "surface": "Egress / DLP controls",
+      "severity": "high",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/post-exploitation/godmode-data-exfiltration/SKILL.md",
+      "description": "Exfiltration-channel taxonomy for authorized red-team testing of DLP and egress controls, with a detection-first emphasis: how data can leave a network (DNS, HTTPS, ICMP and other protocol tunneling; cloud-storage staging; allowed-service abuse; encoding/chunking/throttling) and — the focus — how defenders detect and block each. Load when an engagement objective is to validate egress/DLP effectiveness, or to build detections for covert exfiltration. Methodology + detection level, using canary data only; not a turnkey exfil tool.",
+      "triggers": [
+        "data exfiltration testing",
+        "dns tunneling",
+        "egress filtering test",
+        "dlp bypass test",
+        "covert channel detection",
+        "exfiltration detection"
+      ],
+      "tags": [
+        "exfiltration",
+        "detection",
+        "dlp",
+        "egress",
+        "purple-team"
+      ],
+      "mitre": [
+        "T1041",
+        "T1048",
+        "T1048.003",
+        "T1567",
+        "T1567.002",
+        "T1030"
+      ],
+      "cwe": [],
+      "owasp": [],
+      "tools": [
+        "wireshark",
+        "zeek",
+        "dns-logs"
+      ]
+    },
+    {
+      "name": "godmode-lateral-movement",
+      "category": "post-exploitation",
+      "surface": "Internal network / Active Directory (host-to-host movement)",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/post-exploitation/godmode-lateral-movement/SKILL.md",
+      "description": "Lateral movement for authorized red-team and pentest engagements: Pass-the-Hash, Pass-the-Ticket and Overpass-the-Hash; remote execution via WMI, WinRM, DCOM, PsExec/SMB (smbexec/wmiexec/atexec), and RDP; SSH pivoting and agent/key abuse; and network pivoting with SOCKS proxies and tunneling (chisel, ligolo-ng, SSH dynamic forwarding, SOCKS-over-C2). Covers host-to-host movement in Active Directory and mixed networks, double-hop handling, and proxychains usage. Load when you have credentials/hashes/tickets or a foothold and need to move to another host, pivot into an internal network, or route tooling through a compromised host.",
+      "triggers": [
+        "lateral movement",
+        "pass the hash",
+        "pass the ticket",
+        "pivoting",
+        "psexec",
+        "wmiexec",
+        "winrm",
+        "evil-winrm",
+        "chisel",
+        "ligolo-ng",
+        "socks proxy",
+        "proxychains",
+        "ssh pivot"
+      ],
+      "tags": [
+        "lateral-movement",
+        "post-exploitation",
+        "active-directory",
+        "pivoting",
+        "tunneling"
+      ],
+      "mitre": [
+        "T1021.001",
+        "T1021.002",
+        "T1021.003",
+        "T1021.004",
+        "T1021.006",
+        "T1047",
+        "T1569.002",
+        "T1550.002",
+        "T1550.003",
+        "T1570",
+        "T1572",
+        "T1090"
+      ],
+      "cwe": [
+        "CWE-522",
+        "CWE-287",
+        "CWE-294"
+      ],
+      "owasp": [
+        "A07:2021"
+      ],
+      "tools": [
+        "impacket",
+        "evil-winrm",
+        "crackmapexec",
+        "chisel",
+        "ligolo-ng"
+      ]
+    },
+    {
+      "name": "godmode-persistence",
+      "category": "post-exploitation",
+      "surface": "Host & cloud persistence mechanisms",
+      "severity": "high",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/post-exploitation/godmode-persistence/SKILL.md",
+      "description": "Persistence for authorized red-team engagements: establish and document durable access on Windows (registry Run/RunOnce keys, scheduled tasks, services, WMI permanent event subscriptions, COM hijacking, startup folder, logon scripts), Linux/Unix (cron, systemd services/timers, shell rc files, SSH authorized_keys, PAM/NSS, LD_PRELOAD, udev/init), and cloud/identity (IAM users/keys, OAuth apps, SSH-via-SSM, scheduled functions). Every technique mapped to MITRE ATT&CK with a strong detection and cleanup section. Load when an authorized engagement calls for maintaining access across reboots/logons, or when inventorying persistence mechanisms a defender must hunt.",
+      "triggers": [
+        "persistence",
+        "maintain access",
+        "backdoor",
+        "scheduled task persistence",
+        "registry run key",
+        "wmi event subscription",
+        "com hijacking",
+        "systemd persistence",
+        "cron persistence",
+        "ssh authorized_keys backdoor",
+        "startup persistence"
+      ],
+      "tags": [
+        "persistence",
+        "post-exploitation",
+        "windows",
+        "linux",
+        "cloud"
+      ],
+      "mitre": [
+        "T1547.001",
+        "T1053.005",
+        "T1053.003",
+        "T1543.003",
+        "T1543.002",
+        "T1546.003",
+        "T1546.015",
+        "T1546.004",
+        "T1098.004",
+        "T1556.003",
+        "T1136"
+      ],
+      "cwe": [
+        "CWE-269",
+        "CWE-732",
+        "CWE-284"
+      ],
+      "owasp": [
+        "A01:2021"
+      ],
+      "tools": [
+        "schtasks",
+        "crontab",
+        "systemctl",
+        "impacket",
+        "autoruns"
       ]
     },
     {
@@ -3677,6 +4675,106 @@
       ]
     },
     {
+      "name": "godmode-dependency-confusion",
+      "category": "supply-chain",
+      "surface": "Package registries (npm, PyPI, NuGet, Maven, RubyGems)",
+      "severity": "high",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/supply-chain/godmode-dependency-confusion/SKILL.md",
+      "description": "Dependency-confusion / namespace-substitution testing for authorized assessments across npm, PyPI, NuGet, Maven, and RubyGems: detect internal/private package names leaked in source, lockfiles, CI logs, error messages, and source maps; understand the version-confusion and resolver-ordering root cause; and run a SAFE, coordinated proof-of-concept using a benign non-malicious canary (DNS/HTTP beacon only) published with program authorization. Remediation-heavy: scoped namespaces, private-registry pinning, hash-locked lockfiles, and resolver hardening. Load when you find references to internal packages or are assessing how an org pulls dependencies. Based on Alex Birsan's research.",
+      "triggers": [
+        "dependency confusion",
+        "namespace confusion",
+        "internal package name leak",
+        "version confusion attack",
+        "private package shadowing",
+        "npm scope takeover",
+        "pypi internal package",
+        "supply chain namespace"
+      ],
+      "tags": [
+        "supply-chain",
+        "dependency-confusion",
+        "npm",
+        "pypi",
+        "registries"
+      ],
+      "mitre": [
+        "T1195.002",
+        "T1574"
+      ],
+      "cwe": [
+        "CWE-427",
+        "CWE-829",
+        "CWE-1357"
+      ],
+      "owasp": [
+        "A08:2021",
+        "CICD-SEC-3"
+      ],
+      "tools": [
+        "confused",
+        "snync",
+        "trufflehog",
+        "npm",
+        "pip"
+      ]
+    },
+    {
+      "name": "godmode-supply-chain",
+      "category": "supply-chain",
+      "surface": "Software supply chain (build, release, dependencies)",
+      "severity": "critical",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/supply-chain/godmode-supply-chain/SKILL.md",
+      "description": "Software supply-chain attack classes for AUTHORIZED red-team assessment and threat modeling: typosquatting and starjacking, malicious-maintainer / account-takeover and social-engineering of OSS projects (XZ Utils CVE-2024-3094), build-system compromise and injected build steps, update/release hijack and compromised publishing credentials, install-script (preinstall/postinstall) abuse, and SBOM / provenance gaps. Detection- and defense-heavy: SLSA levels, provenance/signing (Sigstore), lockfiles, and SBOM verification. Load when threat-modeling a build/release pipeline or dependency tree, assessing OSS ingestion risk, or hunting for supply-chain compromise. For namespace attacks see godmode-dependency-confusion.",
+      "triggers": [
+        "supply chain attack",
+        "typosquatting",
+        "malicious package",
+        "build system compromise",
+        "update hijack",
+        "xz backdoor",
+        "sbom",
+        "slsa provenance",
+        "software supply chain security",
+        "poisoned dependency"
+      ],
+      "tags": [
+        "supply-chain",
+        "dependencies",
+        "slsa",
+        "sbom",
+        "threat-modeling"
+      ],
+      "mitre": [
+        "T1195.001",
+        "T1195.002",
+        "T1199",
+        "T1554"
+      ],
+      "cwe": [
+        "CWE-1357",
+        "CWE-829",
+        "CWE-494"
+      ],
+      "owasp": [
+        "A08:2021",
+        "CICD-SEC-3"
+      ],
+      "tools": [
+        "syft",
+        "grype",
+        "trivy",
+        "osv-scanner",
+        "cosign"
+      ]
+    },
+    {
       "name": "godmode-crypto-attacks",
       "category": "crypto",
       "surface": "Application cryptography (tokens, cookies, APIs, custom protocols)",
@@ -3790,6 +4888,61 @@
       ]
     },
     {
+      "name": "godmode-crash-triage",
+      "category": "exploit-dev",
+      "surface": "Crash dumps, sanitizer reports, fuzzing corpora",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/exploit-dev/godmode-crash-triage/SKILL.md",
+      "description": "Crash analysis and exploitability triage for fuzzing, exploit research, and authorized vuln work on your own/lab binaries: reading the crash (faulting instruction, registers, backtrace, signal), root-causing the bug class (stack/heap overflow, UAF, double-free, null-deref, OOB read/write, integer/type), assessing exploitability (write-vs-read primitive, PC control, near-null vs controlled fault — the !exploitable model and its successors), interpreting sanitizer output (ASan/UBSan/MSan/TSan), driving debuggers (gdb+pwndbg/gef, WinDbg !analyze, lldb), and corpus hygiene (crash dedup via stack hashing, minimization with afl-tmin/creduce). Load when you have a crash/coredump/ASan report and need to judge exploitability, or to dedup/minimize a fuzzing crash corpus.",
+      "triggers": [
+        "crash triage",
+        "exploitability analysis",
+        "is this crash exploitable",
+        "asan report",
+        "heap-buffer-overflow",
+        "use-after-free report",
+        "coredump analysis",
+        "windbg !analyze",
+        "!exploitable",
+        "crash dedup",
+        "testcase minimization",
+        "root cause crash"
+      ],
+      "tags": [
+        "exploit-dev",
+        "fuzzing",
+        "crash-analysis",
+        "sanitizers",
+        "debugging",
+        "triage"
+      ],
+      "mitre": [
+        "T1203"
+      ],
+      "cwe": [
+        "CWE-416",
+        "CWE-476",
+        "CWE-787",
+        "CWE-125",
+        "CWE-190",
+        "CWE-122"
+      ],
+      "owasp": [],
+      "tools": [
+        "gdb",
+        "pwndbg",
+        "gef",
+        "lldb",
+        "windbg",
+        "AddressSanitizer",
+        "afl-tmin",
+        "creduce"
+      ]
+    },
+    {
       "name": "godmode-exploit-development",
       "category": "exploit-dev",
       "surface": "Native binaries (ELF/PE), CTF pwn, exploit research",
@@ -3844,6 +4997,116 @@
         "ropper",
         "one_gadget",
         "patchelf"
+      ]
+    },
+    {
+      "name": "godmode-mitigation-bypass",
+      "category": "exploit-dev",
+      "surface": "Hardened native binaries / OS exploit mitigations",
+      "severity": "critical",
+      "difficulty": "expert",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/exploit-dev/godmode-mitigation-bypass/SKILL.md",
+      "description": "Defeating modern exploit mitigations for CTF and authorized exploit research on your own/lab binaries: ASLR/PIE defeat via info leaks (GOT/format-string/UAF leak, partial-overwrite of low bits, brute-force on fork servers), DEP/NX bypass with ROP/JOP/ret2libc and mprotect-to-RWX, stack-canary defeat (leak-then-rewrite, byte-by-byte brute on forking daemons, overwrite-around), RELRO handling (Partial vs Full — GOT overwrite vs .bss/hook/exit-handler targets), control-flow integrity (Windows CFG, clang CFI, kernel kCFI/FineIBT), Intel CET (shadow stack + IBT) limitations and legitimate research bypasses, and ARM Pointer Authentication (PAC) + BTI weaknesses. Explains how each mitigation works and the concrete strategy to get past it. Load when checksec shows canary/PIE/Full-RELRO/CET/CFG or you need to turn a limited primitive into execution under hardening.",
+      "triggers": [
+        "aslr bypass",
+        "pie bypass",
+        "nx bypass",
+        "dep bypass",
+        "stack canary bypass",
+        "defeat canary",
+        "relro bypass",
+        "cfi bypass",
+        "cfg bypass",
+        "cet shadow stack bypass",
+        "pac bypass",
+        "mitigation bypass",
+        "info leak exploit"
+      ],
+      "tags": [
+        "exploit-dev",
+        "mitigations",
+        "aslr",
+        "rop",
+        "cet",
+        "pac",
+        "cfi"
+      ],
+      "mitre": [
+        "T1203",
+        "T1068"
+      ],
+      "cwe": [
+        "CWE-121",
+        "CWE-122",
+        "CWE-416",
+        "CWE-787",
+        "CWE-200",
+        "CWE-1419"
+      ],
+      "owasp": [],
+      "tools": [
+        "pwntools",
+        "gdb",
+        "pwndbg",
+        "gef",
+        "ROPgadget",
+        "ropper",
+        "one_gadget",
+        "checksec"
+      ]
+    },
+    {
+      "name": "godmode-toctou",
+      "category": "exploit-dev",
+      "surface": "Local OS / kernel / filesystem / privileged binaries",
+      "severity": "high",
+      "difficulty": "expert",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/exploit-dev/godmode-toctou/SKILL.md",
+      "description": "Time-of-check to time-of-use (TOCTOU) race-condition exploitation at the OS/binary layer for CTF, exploit research, and authorized local privilege-escalation testing on your own/lab systems: filesystem races (access()/open() permission races, symlink and hardlink swaps against setuid binaries, O_CREAT vs O_EXCL, temp-file predictability), the race window itself and primitives that widen it (filesystem maze / long path walks, userfaultfd, FUSE-backed slow reads, membarrier/scheduler pinning, inotify timing), kernel/syscall TOCTOU (copy_from_user double-fetch, permission check vs use during exec/setuid), and container/privileged-helper races. Distinct from web request-race skills — this is local, binary, and kernel. Load when a setuid/privileged program checks a path/fd/credential then acts on it, or you see a double-fetch or check-then-use gap to win.",
+      "triggers": [
+        "toctou",
+        "time of check time of use",
+        "race condition privilege escalation",
+        "symlink race",
+        "setuid race",
+        "double fetch",
+        "access open race",
+        "tmp file race",
+        "userfaultfd race window",
+        "fuse race",
+        "widen race window"
+      ],
+      "tags": [
+        "exploit-dev",
+        "race-condition",
+        "toctou",
+        "privesc",
+        "filesystem",
+        "kernel"
+      ],
+      "mitre": [
+        "T1068",
+        "T1548.001"
+      ],
+      "cwe": [
+        "CWE-367",
+        "CWE-362",
+        "CWE-363",
+        "CWE-61",
+        "CWE-377"
+      ],
+      "owasp": [],
+      "tools": [
+        "gcc",
+        "strace",
+        "inotify-tools",
+        "userfaultfd",
+        "fuse",
+        "python3"
       ]
     },
     {
@@ -4149,6 +5412,237 @@
         "evilginx",
         "dnstwist",
         "mail-tester"
+      ]
+    },
+    {
+      "name": "godmode-social-engineering",
+      "category": "social-engineering",
+      "surface": "Human and physical attack surface",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/social-engineering/godmode-social-engineering/SKILL.md",
+      "description": "Human-layer attack methodology for AUTHORIZED red-team engagements: OSINT-driven pretexting, vishing (phone), smishing (SMS), help-desk / MFA-reset social engineering, voice-cloning considerations, and physical intrusion (tailgating, badge cloning concepts, USB drops) — with explicit legal/ethical guardrails and a strong detection/awareness defense section. Load when scoping or running a sanctioned social-engineering assessment of a client's own people and premises. Not phishing-email specifics (see godmode-phishing). No targeting of real individuals or orgs outside an authorized, consented scope.",
+      "triggers": [
+        "social engineering engagement",
+        "pretexting",
+        "vishing",
+        "smishing",
+        "help desk social engineering",
+        "mfa reset attack",
+        "physical security assessment",
+        "tailgating",
+        "usb drop",
+        "badge cloning"
+      ],
+      "tags": [
+        "social-engineering",
+        "pretexting",
+        "vishing",
+        "physical",
+        "red-team",
+        "awareness"
+      ],
+      "mitre": [
+        "T1566",
+        "T1598",
+        "T1656",
+        "T1621",
+        "T1200",
+        "T1091",
+        "T1078"
+      ],
+      "cwe": [],
+      "owasp": [],
+      "tools": [
+        "set-toolkit",
+        "osint-tooling",
+        "proxmark3"
+      ]
+    },
+    {
+      "name": "godmode-llm-security",
+      "category": "ai",
+      "surface": "LLM / agentic application",
+      "severity": "high",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/ai/godmode-llm-security/SKILL.md",
+      "description": "Authorized red-teaming of LLM and agentic applications: direct and indirect prompt injection, jailbreaking (roleplay, token/encoding smuggling, many-shot, crescendo), system-prompt leakage, RAG/vector-store poisoning, tool/agent abuse and excessive agency (LLM-mediated SSRF, confused-deputy, data exfiltration via tool calls), and insecure output handling that yields XSS/SSRF/SQLi downstream. Maps to OWASP Top 10 for LLM Applications 2025 and MITRE ATLAS; uses garak, PyRIT, promptfoo. Load when testing a chatbot, RAG system, AI agent, Copilot-style assistant, or any feature that puts untrusted text or tool output into a model's context.",
+      "triggers": [
+        "prompt injection",
+        "indirect prompt injection",
+        "jailbreak",
+        "llm security",
+        "ai red teaming",
+        "system prompt leak",
+        "rag poisoning",
+        "agent tool abuse",
+        "excessive agency",
+        "owasp llm top 10",
+        "chatbot security test",
+        "insecure output handling"
+      ],
+      "tags": [
+        "llm",
+        "prompt-injection",
+        "jailbreak",
+        "ai-red-team",
+        "owasp-llm",
+        "agentic"
+      ],
+      "mitre": [
+        "T1190"
+      ],
+      "cwe": [
+        "CWE-77",
+        "CWE-79",
+        "CWE-918",
+        "CWE-1427"
+      ],
+      "owasp": [
+        "LLM01:2025",
+        "LLM02:2025",
+        "LLM05:2025",
+        "LLM06:2025",
+        "LLM07:2025",
+        "LLM08:2025"
+      ],
+      "tools": [
+        "garak",
+        "pyrit",
+        "promptfoo",
+        "burp-suite"
+      ]
+    },
+    {
+      "name": "godmode-ml-security",
+      "category": "ai",
+      "surface": "ML/DL model & MLOps pipeline",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/ai/godmode-ml-security/SKILL.md",
+      "description": "Authorized adversarial machine-learning testing of classic ML/DL models and their pipelines: model extraction/stealing via query APIs, membership inference, model inversion/attribute inference, adversarial examples (evasion: FGSM/PGD/C&W, transfer and black-box), data poisoning and backdoor/trojan insertion (BadNets), and MLOps supply-chain attacks (malicious pickle/model-file deserialization, poisoned hubs). Maps to MITRE ATLAS, NIST AI 100-2 adversarial-ML taxonomy, and OWASP ML Security Top 10; uses ART, Counterfit, fickling, ModelScan. Load when red-teaming a model behind an inference API, auditing model files/weights for RCE, or testing training-data/pipeline integrity.",
+      "triggers": [
+        "adversarial machine learning",
+        "model extraction",
+        "model stealing",
+        "membership inference",
+        "model inversion",
+        "adversarial examples",
+        "evasion attack",
+        "data poisoning",
+        "backdoor model",
+        "pickle model rce",
+        "malicious model file",
+        "mitre atlas"
+      ],
+      "tags": [
+        "machine-learning",
+        "adversarial-ml",
+        "model-extraction",
+        "poisoning",
+        "supply-chain",
+        "ai-red-team"
+      ],
+      "mitre": [
+        "T1195.002",
+        "T1059"
+      ],
+      "cwe": [
+        "CWE-502",
+        "CWE-1427",
+        "CWE-200"
+      ],
+      "owasp": [],
+      "tools": [
+        "adversarial-robustness-toolbox",
+        "counterfit",
+        "fickling",
+        "modelscan",
+        "pytorch"
+      ]
+    },
+    {
+      "name": "godmode-fast-checking",
+      "category": "utility",
+      "surface": "Cross-surface rapid triage",
+      "severity": "info",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/utility/godmode-fast-checking/SKILL.md",
+      "description": "Rapid triage and quick-win checklist for time-boxed authorized assessments: the fastest high-signal checks across web, API, network, Active Directory, and cloud to find low-hanging fruit early, decide where to go deep, and avoid burning the clock. Each check names the deep godmode skill to load when it hits. Load at the start of an engagement, during a short bug-bounty session, or any time you need a prioritized what-to-check-first pass rather than a full methodology.",
+      "triggers": [
+        "quick check",
+        "fast triage",
+        "where do I start",
+        "quick wins",
+        "low hanging fruit",
+        "time boxed assessment",
+        "first pass recon",
+        "what to check first"
+      ],
+      "tags": [
+        "triage",
+        "checklist",
+        "quick-wins",
+        "methodology",
+        "recon"
+      ],
+      "mitre": [],
+      "cwe": [],
+      "owasp": [
+        "WSTG-INFO"
+      ],
+      "tools": [
+        "nmap",
+        "nuclei",
+        "ffuf",
+        "burp-suite",
+        "netexec"
+      ]
+    },
+    {
+      "name": "godmode-reporting",
+      "category": "utility",
+      "surface": "Findings, reports, and disclosure",
+      "severity": "info",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-25",
+      "path": "skills/utility/godmode-reporting/SKILL.md",
+      "description": "Professional pentest, red-team, and bug-bounty reporting: scoring findings with CVSS 4.0 (and 3.1 where required), writing clear reproduction steps and evidence with good hygiene, structuring an executive summary and technical findings, narrating the attack chain, and delivering actionable remediation plus retest and coordinated disclosure. Load when writing up a finding or a full report, choosing a severity score, building a finding template, or preparing a bug-bounty submission or disclosure.",
+      "triggers": [
+        "write a report",
+        "pentest report",
+        "bug bounty report",
+        "cvss score",
+        "cvss 4.0",
+        "severity rating",
+        "finding template",
+        "remediation writeup",
+        "coordinated disclosure"
+      ],
+      "tags": [
+        "reporting",
+        "cvss",
+        "disclosure",
+        "remediation",
+        "methodology"
+      ],
+      "mitre": [],
+      "cwe": [],
+      "owasp": [
+        "WSTG-INFO"
+      ],
+      "tools": [
+        "cvss-calculator",
+        "markdown"
       ]
     }
   ]
