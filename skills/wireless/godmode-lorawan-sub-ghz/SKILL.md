@@ -1,7 +1,7 @@
 ---
 name: godmode-lorawan-sub-ghz
-description: "LoRaWAN and generic sub-GHz (433/868/915 MHz ISM) RF offensive testing: LoRaWAN key/join attacks (ABP frame-counter replay, OTAA DevNonce/join-request replay and join-flood DoS, MIC brute-force and default/weak AppKey recovery, bit-flipping), analysis with the LoRaWAN Auditing Framework (LAF), ChirpOTLE, LoRaPWN, and gr-lora; plus fixed-code and rolling-code remote attacks — simple replay of fixed-code (OOK/ASK) remotes, RollJam and RollBack against rolling-code (KeeLoq/Hitag) keyfobs/garages, and TPMS sniffing/spoofing — with rtl_433, Universal Radio Hacker (URH), rfcat/YARD Stick One, HackRF and Flipper Zero. Load when assessing a LoRaWAN sensor/gateway, or any sub-GHz remote, sensor, keyfob, garage, or TPMS, or decoding/replaying an unknown sub-GHz signal."
-version: "1.0.0"
+description: "LoRaWAN and generic sub-GHz (433/868/915 MHz ISM) RF offensive testing: LoRaWAN key/join attacks (ABP frame-counter replay, OTAA DevNonce/join-request replay, DevNonce-saturation and join-flood DoS, MIC brute-force and default/weak AppKey recovery, bit-flipping), analysis with the LoRaWAN Auditing Framework (LAF: PacketParser/BruteForcer/PacketCrafter/UdpSender), ChirpOTLE, LoRaPWN, Loracrack, and gr-lora; plus fixed-code and rolling-code remote attacks — simple replay of fixed-code (OOK/ASK) remotes, RollJam and RollBack against rolling-code (KeeLoq/Hitag) keyfobs/garages, and TPMS sniffing/spoofing — with rtl_433, Universal Radio Hacker (urh_cli), rfcat/YARD Stick One, HackRF/LimeSDR and Flipper Zero. Load when assessing a LoRaWAN sensor/gateway, or any sub-GHz remote, sensor, keyfob, garage, or TPMS, or decoding/replaying an unknown sub-GHz signal."
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "LoRaWAN IoT + generic sub-GHz ISM RF (433/868/915 MHz)"
@@ -75,6 +75,20 @@ sources:
   - title: "rfcat / YARD Stick One (sub-GHz TX/RX)"
     url: "https://github.com/atlas0fd00m/rfcat"
     kind: tool
+  - title: "LoRa Alliance — LoRaWAN 1.0.x join synch issues & remedies (DevNonce replay guidance)"
+    url: "https://lora-alliance.org/wp-content/uploads/2020/11/lorawan-1.0.x-join-synch-issues-remedies-v1.0.0.pdf"
+    date: "2020-11"
+    kind: standard
+  - title: "LoRaWAN attack in military use case — join-request & uplink replay experiments (arXiv)"
+    url: "https://arxiv.org/abs/2412.18447"
+    date: "2024-12"
+    kind: research
+  - title: "Loracrack — LoRaWAN session-key cracker via MIC (Applied Risk)"
+    url: "https://github.com/applied-risk/Loracrack"
+    kind: tool
+  - title: "Implementation flaws make LoRaWAN networks vulnerable to attack (CSO Online, on IOActive LAF)"
+    url: "https://www.csoonline.com/article/568867/implementation-flaws-make-lorawan-networks-vulnerable-to-attack.html"
+    kind: blog
 ---
 
 # LoRaWAN & Sub-GHz RF — Offensive Testing
@@ -204,18 +218,88 @@ rtl_433 -f 433.92M -R <device-protocol-number>    # focus one decoder
 
 ---
 
+## Command Arsenal
+
+Curated, copy-paste commands per path. The **exhaustive set** — full LAF tool reference (PacketParser / BruteForcer / PacketCrafter / MicGenerator / UdpSender / UdpProxy / TcpProxy), every `rtl_433`/`urh_cli`/`rfcat` capture-replay invocation, Flipper Sub-GHz workflow, and hardware notes per SDR — is in [`arsenal.md`](arsenal.md). Load it when you need the long tail for a specific radio or stack.
+
+### Hardware quick-reference
+
+| Task | Minimum radio | Notes |
+|---|---|---|
+| Decode 433/868/915 sensors/remotes (RX only) | RTL-SDR (R820T2/V3/V4) | cheapest; **cannot transmit** |
+| Capture + **replay/transmit** sub-GHz | HackRF One, YARD Stick One (`rfcat`), LimeSDR | HackRF 1 MHz–6 GHz half-duplex; YS1 is a cc1111 TX/RX dongle |
+| LoRa chirp capture | HackRF/LimeSDR + gr-lora / `rtl_433 -R 189` (some), or a LoRa gateway/concentrator | LAF needs a **gateway/packet-forwarder feed**, not raw IQ |
+| Field capture + replay (no laptop) | Flipper Zero (Sub-GHz: Read/Save/Send, Read RAW) | ≤~1 MHz bands; FSK TPMS often needs URH/SDR |
+
+### LoRaWAN — audit with LAF (gateway feed required)
+
+```bash
+# Stand up LAF (tools + PostgreSQL + PgAdmin) and drop into the tools shell
+git clone https://github.com/IOActive/laf.git && cd laf && docker-compose up --build
+docker exec -ti laf_tools_1 /bin/bash                       # work from inside
+
+# Parse a captured Base64 PHYPayload (join or data frame)
+python3 tools/lorawan/PacketParser.py -d AE0jb3GsOdJVAwD1HInrJ7i3yXAFxKU=
+python3 tools/lorawan/PacketParser.py -d <PHYPayload_b64> -k <AppKey_hex>   # decrypt if key known
+
+# Brute-force the AppKey from a captured JoinRequest + JoinAccept pair
+python3 tools/lorawan/BruteForcer.py -a <JoinAccept_b64> -r <JoinRequest_b64> -k ./candidates.txt
+#   candidates.txt: default/zero AppKeys, vendor defaults, DevEUI-derived guesses
+
+# Recalculate / verify a MIC under a candidate key (confirm a key is right)
+python3 tools/lorawan/MicGenerator.py -d <PHYPayload_b64> -k 00112233445566778899AABBCCDDEEFF
+
+# Forge an uplink/join and push it to a network server via the UDP packet-forwarder path
+python3 tools/lorawan/PacketCrafter.py -j '{"mhdr":{"mType":"JoinRequest","major":"LoRaWANR1"},...}'
+python3 tools/UdpSender.py --dst-ip <NS_ip> --dst-port 1700 --key <NwkSKey_hex> --data <b64>
+
+# Loracrack (alternative session-key cracker via MIC)
+./loracrack -k <AppKey_hex> -p <raw_packet_hex>
+```
+
+### Unknown sub-GHz remote/sensor — `rtl_433` + `urh_cli`
+
+```bash
+# Auto-decode known ISM devices (TPMS, weather, meters, remotes)
+rtl_433 -f 433.92M                        # 433 MHz   |  -f 868M  |  -F json -f 915M
+rtl_433 -A -f 433.92M                      # pulse/modulation analyzer (unknown signals)
+rtl_433 -R 60 -f 433.92M                   # focus one decoder (e.g. Schrader TPMS)
+
+# Capture to IQ, inspect, then replay with urh_cli (short flags matter: -file not --file)
+urh_cli -d HackRF -f 433.92e6 -s 2e6 -rx -file capture.complex -rt 10        # record 10 s
+urh_cli -d HackRF -f 433.92e6 -s 2e6 -g 40 -tx -r -file capture.complex       # raw replay (-r)
+#   fixed-code remote: raw replay opens it; rolling-code: raw replay FAILS (need RollJam/RollBack)
+```
+
 ## Current Techniques & Recent CVEs
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
+| 2024-12 | **OTAA join-request & uplink replay deauth** — replaying a captured JoinRequest (reused DevNonce) or uplink (reused FCnt) deauthenticated devices on LNS platforms other than TTN; TTN rejected reused DevNonces | LoRaWAN 1.0.x on servers with weak DevNonce/FCnt tracking | arXiv 2412.18447 (military use case); confirms per-LNS variance |
+| 2024 | **DevNonce-saturation DoS** — exhaust the OTAA DevNonce space / force join-sync loss; research also flagged a ChirpStack v3.12.0-specific issue | OTAA devices + network servers that reject "replayed" DevNonces | describe as research; verify ChirpStack fix status before citing a CVE |
 | 2022-08 | **RollBack** time-agnostic replay | rolling-code keyfobs (KeeLoq/Hitag-class) | capture consecutive codes → resync receiver → reuse; no jamming (Black Hat 2022) |
-| 2021-02 | **LoRaWAN default/weak AppKey + MIC brute / ABP replay** | LoRaWAN 1.0.x deployments | LAF/LoRaPWN; default/zero AppKeys common; ABP counter reset → replay/DoS |
+| 2021-02 | **LoRaWAN default/weak AppKey + MIC brute / ABP replay** | LoRaWAN 1.0.x deployments | LAF/LoRaPWN/Loracrack; default/zero AppKeys common; ABP counter reset → replay/DoS |
 | 2015 | **RollJam** jam-and-replay | rolling-code remotes/cars/garages | jam press, capture, replay withheld code (Samy Kamkar) |
-| ongoing | **Fixed-code remote replay** | legacy garages/gates/alarm sensors | capture once, replay (URH/Flipper) |
-| ongoing | **TPMS / unauthenticated sensor spoofing & tracking** | vehicles, meters, industrial telemetry | rtl_433 decode → forge frames |
+| ongoing | **Fixed-code remote replay** | legacy garages/gates/alarm sensors | capture once, replay (urh_cli -r / Flipper Send) |
+| ongoing | **TPMS / unauthenticated sensor spoofing & tracking** | vehicles, meters, industrial telemetry | rtl_433 decode → forge frames (URH + HackRF) |
 | LoRaWAN 1.0.4 | **ABP counter-persistence fix** | updated devices | mandates lifetime frame-counter persistence (mitigates ABP replay) |
 
-Confirm any vendor/CVE specifics (keyfob chipset, meter model, LoRaWAN stack) against the advisory before asserting exploitability — do not invent CVE numbers.
+The LoRa Alliance's own join-synch remedies note that keeping *all* historical DevNonces is "not practical," so most 1.0.x servers keep a window — the gap replay/saturation research targets. Confirm any vendor/CVE specifics (keyfob chipset, meter model, LoRaWAN stack/LNS version) against the advisory before asserting exploitability — do not invent CVE numbers.
+
+## Bypass Playbook & RF OPSEC
+
+How each defense is defeated and what it leaves behind. The **full playbook** — jam-and-capture geometry, counter-window math, LoRaWAN rate-limit evasion, and signature-reduction tradecraft — is in [`bypasses.md`](bypasses.md).
+
+| Defense | Bypass | Observable it leaves |
+|---|---|---|
+| Rolling code (counter advances past replays) | **RollJam** (jam RX, capture held code) / **RollBack** (replay consecutive codes to resync counter) | narrowband jamming burst (RollJam); large counter jump / resync in RX logs |
+| ABP frame-counter check | replay only after a **counter reset/overflow**; target devices that reset on power-cycle | duplicate FCnt / counter-rollback event on the LNS |
+| OTAA DevNonce replay tracking | exploit **windowed** (not full-history) DevNonce storage; or **saturate** the nonce space to force a reset | burst of JoinRequests; MIC/DevNonce anomalies |
+| LoRaWAN MAC-layer AES | **default/zero/DevEUI-derived AppKey** → recover session keys offline (LAF/Loracrack) | nothing on the air until a forged frame appears |
+| Jam-tolerant receiver | **frequency-offset capture** (RX slightly off the TX center while jamming the RX passband) | two signals near one center; desync in RX |
+| Network-server rate limiting | spread forged joins across time/DevEUIs; use `UdpProxy` MITM instead of raw flood | join-rate spike or gateway throttle |
+
+Downgrade note: unlike Z-Wave/Matter, LoRaWAN has no in-band "security level" to downgrade — the leverage is **weak provisioning (ABP, default keys)** and **version lag** (pre-1.0.4 counter/DevNonce handling). Push targets toward 1.0.4/1.1 in remediation.
 
 ## Proving Impact (Safe PoC)
 
@@ -262,6 +346,8 @@ urh
 ## Key References
 
 - CWE-294 (capture-replay), CWE-321 (hard-coded key), CWE-330 (insufficient randomness); ATT&CK T1557 (AiTM), T1040 (Network Sniffing), T1200 (Hardware Additions).
-- LoRaWAN Auditing Framework — https://github.com/IOActive/laf ; LoRaPWN — https://www.trendmicro.com/en_us/research/21/b/gauging-lorawan-communication-security-with-lorapwn.html ; ChirpOTLE — https://github.com/seemoo-lab/chirpotle
-- rtl_433 — https://github.com/merbanan/rtl_433 ; URH — https://github.com/jopohl/urh ; rfcat/YARD Stick One — https://github.com/atlas0fd00m/rfcat
+- LoRaWAN Auditing Framework (PacketParser/BruteForcer/PacketCrafter/MicGenerator/UdpSender) — https://github.com/IOActive/laf ; LoRaPWN — https://www.trendmicro.com/en_us/research/21/b/gauging-lorawan-communication-security-with-lorapwn.html ; ChirpOTLE — https://github.com/seemoo-lab/chirpotle ; Loracrack — https://github.com/applied-risk/Loracrack
+- rtl_433 — https://github.com/merbanan/rtl_433 ; URH/urh_cli — https://github.com/jopohl/urh ; rfcat/YARD Stick One — https://github.com/atlas0fd00m/rfcat
 - RollBack (Black Hat 2022) — https://i.blackhat.com/USA-22/Thursday/US-22-Csikor-RollBack-A-New-Time-Agnostic-Replay-Attack.pdf ; KeeLoq — https://en.wikipedia.org/wiki/KeeLoq
+- LoRa Alliance — LoRaWAN 1.0.x join synch issues & remedies — https://lora-alliance.org/wp-content/uploads/2020/11/lorawan-1.0.x-join-synch-issues-remedies-v1.0.0.pdf ; LoRaWAN military replay experiments (arXiv 2412.18447, 2024) — https://arxiv.org/abs/2412.18447
+- Companion files: [`arsenal.md`](arsenal.md) (full command set), [`bypasses.md`](bypasses.md) (jam/counter/downgrade playbook).

@@ -1,7 +1,7 @@
 ---
 name: godmode-edr-evasion
 description: "How modern EDR/AV works and the red-team evasion concepts tested against it, at a methodology + detection level for authorized engagements. Covers EDR sensor architecture (userland API hooks, kernel callbacks ObRegisterCallbacks/PsSetCreateProcessNotifyRoutine, ETW and ETW-Ti, AMSI, minifilters), and evasion CONCEPTS: userland unhooking, direct vs indirect syscalls (Hell's Gate/Halo's Gate/SysWhispers lineage), call-stack spoofing, PPID spoofing, and the Bring-Your-Own-Vulnerable-Driver (BYOVD) concept — each paired with the telemetry and hunts defenders use to catch it. Load when reasoning about why a payload is caught, planning evasion testing against a known EDR, or building EDR-tamper detections. No turnkey loaders or weaponized code."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: infrastructure
 surface: "Windows endpoint — EDR/AV sensor"
@@ -85,6 +85,26 @@ sources:
     url: "https://cct.lsu.edu/~golden/Papers/defeating-edr-defcon2024.pdf"
     date: "2024"
     kind: talk
+  - title: "Sophos — EDRKillShifter: RansomHub BYOVD EDR killer loader"
+    url: "https://news.sophos.com/en-us/2024/08/14/edr-kill-shifter/"
+    date: "2024-08"
+    kind: research
+  - title: "Trend Micro — How RansomHub Ransomware Uses EDRKillShifter to Disable EDR"
+    url: "https://www.trendmicro.com/en_us/research/24/i/how-ransomhub-ransomware-uses-edrkillshifter-to-disable-edr-and-.html"
+    date: "2024-09"
+    kind: research
+  - title: "Trend Micro — EDRSilencer: disrupting endpoint security via Windows Filtering Platform"
+    url: "https://www.trendmicro.com/en_us/research/24/j/edrsilencer-disrupting-endpoint-security-solutions.html"
+    date: "2024-10"
+    kind: research
+  - title: "Praetorian — ETW Threat Intelligence and Hardware Breakpoints (patchless AMSI/ETW detection)"
+    url: "https://www.praetorian.com/blog/etw-threat-intelligence-and-hardware-breakpoints/"
+    date: "2025-01"
+    kind: research
+  - title: "Singapore CSA — Advisory AD-2025-018: EDR killer tool used by multiple ransomware groups"
+    url: "https://www.csa.gov.sg/alerts-and-advisories/advisories/ad-2025-018/"
+    date: "2025-08"
+    kind: advisory
 ---
 
 # EDR Evasion — Concepts & Defender View
@@ -147,6 +167,53 @@ Create a process with a **forged parent** (via `PROC_THREAD_ATTRIBUTE_PARENT_PRO
 ### BYOVD — Bring Your Own Vulnerable Driver (T1068 → T1562.001)
 To reach the kernel (Layers 2 & 5) from user mode, load a **legitimately signed but vulnerable** driver and abuse its flaw to run kernel-level primitives — typically to unregister the EDR's kernel callbacks, strip its `ObRegisterCallbacks` protections, or terminate its protected processes. This is the dominant modern "EDR killer" pattern (Talos; Sophos "Terminator"/variants; Qilin "Killer Ultra" via Zemana driver CVE-2024-1853). **Concept and detection only here** — no driver-exploit code. The defensive artifacts (vulnerable driver hashes) are catalogued at LOLDrivers.
 
+### Telemetry blinding — the "EDR killer" family (T1562.001 / T1562.006)
+
+Rather than evade the sensor, this class **silences** it. Three sub-patterns dominate modern intrusions and are all catalogued, with their observables, in [`arsenal.md`](arsenal.md):
+
+- **BYOVD process kill (EDRKillShifter / AuKill / Terminator-class):** a user-mode loader installs a signed-but-vulnerable driver as a service, then uses the driver's kernel R/W to terminate or suspend EDR processes and threads. EDRKillShifter (Sophos, RansomHub, May 2024) carries different drivers per incident (e.g. `RentDrv2`, `ThreatFireMonitor`). By August 2025 a Singapore CSA advisory tied an EDRKillShifter-derived killer to ≥8 ransomware crews (Qilin, Medusa, INC).
+- **Callback removal (EDRSandblast-class):** same BYOVD entry, but instead of killing the process it enumerates the kernel `PsSet*NotifyRoutine` / `ObRegisterCallbacks` arrays and unregisters the EDR's callbacks, leaving the process alive but blind.
+- **Comms blocking (EDRSilencer-class):** no driver — abuses the **Windows Filtering Platform (WFP)** to add persistent filters that drop the EDR agent's outbound telemetry to its cloud, so the console sees a silent host (Trend Micro, 2024). Also observed: DNS/host-file sinkholing of the EDR's management domains.
+
+The unifying detection: **a managed host going quiet is itself the incident.** Alert on sensor-service stop, driver loads matching LOLDrivers, WFP filter additions naming security vendors, and event-volume cliffs — not on the specific tool.
+
+---
+
+## Technique Catalog & Detection
+
+Consolidated view — each concept above, mapped to the sensor layer it targets, its primary defender observable, and the hardening that closes it. The exhaustive catalog (every named variant, API/telemetry footprint, and the exact Sysmon/ETW/Elastic rule family) is in [`arsenal.md`](arsenal.md); load it when you need the full matrix for a specific EDR.
+
+| Technique | ATT&CK | Targets layer | Primary observable | Detection | Hardening |
+|---|---|---|---|---|---|
+| Userland unhooking | T1562.001 | L1 hooks | `ntdll` `.text` written/restored; hooks missing vs baseline | In-memory `.text` vs disk diff (pe-sieve/Moneta); `NtProtectVirtualMemory` RW→RX on `ntdll` | Kernel-grounded EDR; hook-integrity self-check |
+| Direct syscalls (Hell's/Halo's Gate) | T1106 / T1562.001 | L1 hooks | `syscall` return address outside `ntdll` | Return-address check; ETW-Ti sees real caller (Palo Alto) | ETW-Ti + kernel callbacks, not hooks alone |
+| Indirect syscalls (HellsHall) | T1106 | L1 hooks + naive RA check | `syscall` runs in `ntdll` but stack is implausible | Call-stack validation at syscall time (Elastic ETW callstacks) | Full stack validation, not first-frame only |
+| Call-stack spoofing | T1055 / T1562 | stack detection | unbacked/gadget frames; repeated return gadget | ETW-Ti call-stack frame-backing analysis | Stack-frame integrity; combine with memory scan |
+| Hardware-breakpoint patchless AMSI/ETW | T1562.001 | L1/L4 (no bytes patched) | `NtSetThreadContext` setting Dr0–Dr3 on self/thread | Kernel-Audit-API-Calls / ETW-Ti `NtSetThreadContext` telemetry (Praetorian, CrowdStrike) | ETW-Ti consuming EDR; alert on debug-register writes |
+| PPID spoofing | T1134.004 | L2 heuristics | reported parent ≠ real creator | Sysmon EID 1 parent attribute vs actual caller | Correlate true creator; don't trust PPID alone |
+| BYOVD process kill (EDRKillShifter) | T1068 → T1562.001 | L2/L5 kernel | vulnerable driver service create + load; EDR proc death | Sysmon EID 6 driver-load hash vs LOLDrivers; sensor-stop alert | HVCI + MS blocklist + LOLDrivers hashes; PPL |
+| Callback removal (EDRSandblast) | T1562.001 | L2 callbacks | driver load then callbacks unregister; sensor blind-not-dead | Kernel callback-array integrity; telemetry-gap hunt | HVCI; kernel-callback tamper detection |
+| WFP comms blocking (EDRSilencer) | T1562.006 | telemetry egress | persistent WFP filters naming EDR binaries | Enumerate/alert on WFP filter adds (registry); agent heartbeat loss | Agent tamper-protection; cloud-side heartbeat alerting |
+
+---
+
+## Bypass Playbook
+
+Defense-mapping only — technique → the control it defeats → how defenders still catch it. No implementations; the conceptual catalog is in [`arsenal.md`](arsenal.md).
+
+| Technique | Defeats | Caught by |
+|---|---|---|
+| Unhooking / fresh-`ntdll` remap | Userland API hooks (L1) | `ntdll` `.text` integrity diff; the missing-hook anomaly itself |
+| Direct syscalls | Userland hooks + import-based detection | Non-`ntdll` syscall return address; kernel/ETW-Ti caller view |
+| Indirect syscalls | Hooks + naive return-address check | Call-stack frame-backing validation (ETW-Ti) |
+| Call-stack spoofing | Stack-walk detection | Repeated gadget / unbacked frame heuristics |
+| Patchless HWBP AMSI/ETW | Byte-patch AMSI/ETW signatures | `NtSetThreadContext` + debug-register telemetry |
+| PPID spoofing | Parent-child heuristics | Real-creator correlation; the spoofing call is logged |
+| BYOVD (kill/callback) | Kernel callbacks + sensor self-protection (L2/L5) | Driver-load hash hunting; sensor-silence = incident |
+| WFP filter blocking | Telemetry exfil to cloud | WFP filter enumeration; agent heartbeat loss |
+
+The recurring lesson: **every modern bypass trades a quiet execution for a louder meta-signal** (missing hooks, a vulnerable driver on disk, a silent agent). Report which of those the client's stack would have caught.
+
 ---
 
 ## Current Techniques & Recent CVEs
@@ -155,13 +222,17 @@ Verify every CVE against the vendor advisory before relying on it.
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
-| 2023→ | **Terminator-class EDR killers** via BYOVD (Zemana `zamguard`/`zam64`) | Kernel-capable EDR | Sophos; sold on illicit markets since 2023 |
+| 2024-05 | **EDRKillShifter** — RansomHub BYOVD loader; per-incident drivers (`RentDrv2`, `ThreatFireMonitor`) terminate EDR processes | Kernel-capable EDR | Sophos (found May 2024); Trend Micro (Water Bakunawa) |
+| 2025-08 | **EDRKillShifter-derived killers adopted by ≥8 ransomware crews** (Qilin, Medusa, INC) | EDR process termination | Singapore CSA AD-2025-018 |
+| 2024-10 | **EDRSilencer** — abuses Windows Filtering Platform to drop EDR agent telemetry (persistent filters) | Agent→cloud telemetry | Trend Micro — seen in-the-wild integration attempts |
+| 2025-01 | **Patchless AMSI/ETW via hardware breakpoints** — Dr0–Dr3 + vectored-exception handler, no bytes patched | AMSI/ETW signature checks | Praetorian; detection via `NtSetThreadContext` ETW-Ti |
 | 2024 | **CVE-2024-1853** — Zemana anti-keylogger driver arbitrary process termination (Qilin "Killer Ultra") | EDR process termination | Verify vs. advisory before citing |
+| 2023→ | **Terminator-class / AuKill EDR killers** via BYOVD (Zemana `zamguard`/`zam64`, `procexp`) | Kernel-capable EDR | Sophos; Sophos AuKill; sold on illicit markets |
 | 2021 | **CVE-2021-21551** — Dell `dbutil_2_3.sys` kernel R/W (classic BYOVD primitive) | Kernel privilege / callback removal | Long-standing LOLDriver example |
-| 2024→ | **Indirect syscalls + call-stack spoofing** to beat return-address checks | Userland-hook + stack detection | klezvirus; Palo Alto |
+| 2024→ | **Indirect syscalls + call-stack spoofing** to beat return-address checks | Userland-hook + first-frame stack detection | klezvirus; Palo Alto; DEF CON 32 / Volexity |
 | ongoing | **ETW-Ti resilience** — user-mode ETW patching does not blind kernel-side Threat-Intel provider | Modern Defender/EDR | CrowdStrike; Elastic |
 
-Do not invent driver CVEs or hashes — source them from LOLDrivers / vendor advisories.
+Do not invent driver CVEs or hashes — source them from LOLDrivers / vendor advisories. BYOVD kills need admin and a vulnerable driver on disk: both are high-signal.
 
 ---
 
@@ -196,8 +267,14 @@ The strongest section. How each concept is caught — build and report these.
 - **Microsoft vulnerable-driver blocklist / HVCI (Memory Integrity):** blocks known-bad drivers at load — but the blocklist lags active exploitation, so pair it with hash-hunting.
 - **Behavioral:** EDR kernel callbacks suddenly unregistered, protected processes terminated, or the sensor going silent — treat sensor "going dark" as an incident, not a glitch (Talos; Sophos).
 
+### Detecting telemetry blinding / EDR killers (EDRKillShifter, EDRSandblast, EDRSilencer)
+- **BYOVD kill/callback:** Sysmon **EID 6 (DriverLoad)** + `Microsoft-Windows-Kernel-PnP` — match driver hashes to LOLDrivers, flag a service created for a driver in a user-writable path immediately before an EDR process dies or stops reporting. Correlate with the sensor's own health/heartbeat telemetry.
+- **WFP comms blocking (EDRSilencer):** enumerate WFP filters (`netsh wfp show filters`, or the filter registry) and alert on persistent filters whose app-ID names a security vendor binary; watch for an agent that stops checking in to its cloud console while the host is clearly still up (Trend Micro).
+- **Patchless AMSI/ETW (hardware breakpoints):** `Microsoft-Windows-Kernel-Audit-API-Calls` / ETW-Ti `NtSetThreadContext` events that set debug registers (Dr0–Dr3) on a thread — CrowdStrike and Praetorian key detections on exactly this, since the AMSI/ETW bytes are never touched.
+- **The meta-signal:** treat *any* managed host that abruptly stops reporting, or whose sensor service stops/reconfigures, as an incident (T1562.001/.006) — the "going dark" is more reliable than the specific tool.
+
 ### Cross-cutting
-- **ATT&CK data sources:** Process, Module Load, Driver, Windows Registry, Command Execution, Sensor Health. Alert on **EDR/AV service stop, config change, or telemetry gap** (T1562.001) — a dip in a host's event volume is itself a signal.
+- **ATT&CK data sources:** Process, Module Load, Driver, Windows Registry, Command Execution, Sensor Health, Firewall. Alert on **EDR/AV service stop, config change, WFP filter add, or telemetry gap** (T1562.001/.006) — a dip in a host's event volume is itself a signal.
 - **Hunt:** any process writing to `ntdll` `.text`; syscall events with non-`ntdll` return addresses; driver loads matching LOLDrivers; a managed host that abruptly stops reporting.
 
 ---

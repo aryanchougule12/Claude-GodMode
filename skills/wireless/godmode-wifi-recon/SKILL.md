@@ -1,7 +1,7 @@
 ---
 name: godmode-wifi-recon
 description: "Wireless reconnaissance for authorized 802.11 assessments: choose the right USB adapter/chipset for monitor mode and packet injection, enable monitor mode with airmon-ng (and kill interfering processes), scan 2.4/5/6 GHz with airodump-ng and kismet, war-drive with GPS, map APs to their clients, read RSN/security capabilities (PMF/MFP, WPS, cipher/auth), and plan channel hopping vs. locking. Load this before any Wi-Fi attack to enumerate targets, pick BSSIDs/channels, and decide which godmode-wifi-* attack applies. Covers hidden SSID discovery, client probe-request harvesting, and signal/location mapping."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "802.11 wireless networks"
@@ -68,6 +68,18 @@ sources:
   - title: "HackTricks — Pentesting Wifi"
     url: "https://book.hacktricks.xyz/generic-methodologies-and-resources/pentesting-wifi"
     kind: research
+  - title: "WiGLE — Wireless Network Mapping (wardriving database)"
+    url: "https://wigle.net/"
+    kind: tool
+  - title: "bettercap — Wi-Fi module documentation"
+    url: "https://www.bettercap.org/modules/wifi/"
+    kind: tool
+  - title: "Kismet — GPS & wardriving / Kismet DB"
+    url: "https://www.kismetwireless.net/docs/readme/gps/gps/"
+    kind: docs
+  - title: "Aircrack-ng — airodump-ng (hidden SSID / MFP columns)"
+    url: "https://www.aircrack-ng.org/doku.php?id=airodump-ng"
+    kind: docs
 ---
 
 # Wi-Fi Reconnaissance — Adapters, Monitor Mode, Scanning & Mapping

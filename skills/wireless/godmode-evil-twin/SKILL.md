@@ -1,7 +1,7 @@
 ---
 name: godmode-evil-twin
 description: "Rogue-AP and evil-twin attacks for authorized wireless assessments: stand up a look-alike AP (hostapd/hostapd-mana/eaphammer/wifiphisher), run KARMA and MANA to answer clients' probe requests, use the Known Beacons attack to broadcast a dictionary of likely SSIDs, drive deauth-assisted client migration from the real AP to yours, and harvest credentials via captive portals or upstream MITM. Covers open/OWE network cloning, PSK-handshake and WPA3 transition downgrade capture, PMF constraints, and karma/mana selective probe responses. Load for rogue AP, evil twin, captive-portal phishing, KARMA/MANA, or forcing clients onto your AP."
-version: "1.0.0"
+version: "1.1.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "Wi-Fi clients / rogue access point"
