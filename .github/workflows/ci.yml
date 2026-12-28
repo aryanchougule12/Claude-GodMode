@@ -27,3 +27,5 @@ jobs:
         run: python3 tools/build_index.py --check
       - name: Check skill freshness (fail on expired)
         run: python3 tools/freshness.py --ci
+      - name: Verify cited CVEs against MITRE (fail on fabricated)
+        run: python3 tools/cve_verify.py --ci

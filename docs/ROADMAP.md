@@ -1,6 +1,6 @@
 # claude-godmode — Skill Roadmap / Inventory
 
-> **Status: v0.1.0 complete — all 107 skills across 24 categories are built.** The ⬜ markers below reflect the original plan; every listed skill now exists. Future work tracked in CHANGELOG.
+> **Status: v0.2.0 complete — all 107 skills across 24 categories are built _and deepened_.** 103 technique skills now carry exhaustive `Payload/Command Arsenal` + `Bypass Playbook` sections across 166 companion files, and all 223 cited CVEs are verified against MITRE ([manifest](CVE-VERIFICATION.md)). The ⬜ markers below reflect the original plan; every listed skill now exists. Future work tracked in CHANGELOG.
 
 Target: match **and surpass** Claude-Red's 23-category / 79-skill coverage, with one-surface-one-skill granularity, current techniques, and the full GodMode quality bar. Monolithic skills in prior art are split into focused skills here.
 
