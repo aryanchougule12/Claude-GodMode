@@ -2,6 +2,29 @@
 
 All notable changes to `claude-godmode`. Versions follow [SemVer](https://semver.org/); breaking = skill renames, removals, or category restructures.
 
+## [0.2.0] — 2026-12-28
+
+### Added — depth tier + CVE provenance
+
+Best-in-class **depth pass**: every technique skill now ships an exhaustive, current
+arsenal rather than a summary. No skills added or renamed (still 107 / 24), so this is
+a minor bump.
+
+- **103 of 107 skills deepened to `v1.1.0`** — each gained a `## Payload Arsenal` /
+  `## Command Arsenal` and a `## Bypass Playbook` section, with the exhaustive sets moved
+  to companion files to keep `SKILL.md` readable (≤900 lines). The remaining 4
+  methodology/utility docs stay at `v1.0.0` (process docs, not technique arsenals).
+- **166 companion files** (`arsenal.md` / `bypasses.md` / `channels.md` / `references.md`)
+  carrying detection probes, per-target extraction, WAF/EDR/network bypass matrices, and
+  dated real-world sources — no size cap, explicitly linked from each `SKILL.md`.
+- **`tools/freshness.py`** — classifies every skill by `last_verified` staleness
+  (fresh/aging/stale/expired), writes `docs/FRESHNESS.md`, and gates CI (`--ci`).
+- **`tools/cve_verify.py` + `docs/CVE-VERIFICATION.md`** — verifies **every** cited CVE
+  against the authoritative MITRE `cvelistV5` records. All **223** distinct CVEs confirmed
+  real (222 active + 1 CNA-rejected, re-worded to cite the behavior not the number);
+  **zero fabricated**. Wired into CI (`--ci` fails on any missing/fabricated CVE).
+- **`docs/QUALITY-BAR.md`** — documented the v0.2 depth tier and the companion-file convention.
+
 ## [0.1.0] — 2026-12-25
 
 ### Added — initial library: 107 skills across 24 categories

@@ -5,6 +5,10 @@
 **Red-team & offensive-security skills for Claude — schema-validated, source-cited, continuously-refreshed `SKILL.md` files that turn Claude into a current, context-aware offensive operator.**
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+![Version](https://img.shields.io/badge/version-0.2.0-brightgreen.svg)
+![Skills](https://img.shields.io/badge/skills-107%20%2F%2024%20categories-informational.svg)
+![Depth](https://img.shields.io/badge/arsenals-166%20companion%20files-orange.svg)
+![CVEs](https://img.shields.io/badge/CVEs-223%20verified%20vs%20MITRE-success.svg)
 
 [Overview](#overview) • [Quickstart](#quickstart) • [What makes it different](#what-makes-it-different) • [Skill Index](#skill-index) • [Authoring](#authoring) • [Contributing](#contributing)
 
@@ -63,6 +67,8 @@ Paste a `SKILL.md` into a Project's system prompt.
 | Index/README | Hand-maintained, drifts | **Generated** from frontmatter; CI fails on drift |
 | Validation | None | JSON-schema + section + size + cross-ref checks in CI, no external token |
 | Sourcing | Inconsistent | Every technique traces to a real, cited source |
+| Depth | Summary bullets | **Exhaustive arsenals** — `Payload/Command Arsenal` + `Bypass Playbook` per skill, 166 companion files (`arsenal.md` / `bypasses.md` / `channels.md`) |
+| CVE accuracy | Cited from memory | **All 223 cited CVEs verified vs MITRE** `cvelistV5`; CI fails on any fabricated CVE ([manifest](docs/CVE-VERIFICATION.md)) |
 
 ---
 

@@ -79,7 +79,7 @@ def build_manifest(skills):
         cats.setdefault(c, sorted(by_cat[c]))
     return json.dumps({
         "name": "claude-godmode",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "license": "MIT",
         "homepage": "https://github.com/aryanchougule12/claude-godmode",
         "skill_count": len(skills),
