@@ -191,7 +191,7 @@ Run the operation as a chain; each stage maps to an ATT&CK tactic and (where bui
 | Initial access | TA0001 | `godmode-initial-access` |
 | Execution | TA0002 | loader/user-exec → `godmode-payload-development` |
 | Persistence | TA0003 | (per-platform skill) — prefer reversible, documented |
-| Privilege escalation | TA0004 | `godmode-privesc` (per OS) |
+| Privilege escalation | TA0004 | `godmode-linux-privesc`, `godmode-windows-privesc` |
 | Defense evasion | TA0005 | `godmode-edr-evasion`, `godmode-windows-defense-evasion` |
 | Credential access | TA0006 | credential-dumping skill (gate carefully) |
 | Discovery | TA0007 | low-noise host/domain/AD enumeration |

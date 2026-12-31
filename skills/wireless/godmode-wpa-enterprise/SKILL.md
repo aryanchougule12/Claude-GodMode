@@ -320,7 +320,7 @@ asleap -C <challenge> -R <response> -W wordlist.txt
 - **You are capturing real credentials** — handle, store, and destroy them per ROE; redact in reports; never reuse beyond proof-of-impact.
 - **Deauth-to-migrate is noisy and affects bystanders** — minimize, respect PMF, and only if permitted.
 - **Look-alike certs** (matching CN/org) raise success on lax clients but increase detectability and legal sensitivity — stay in scope.
-- Captured MSCHAPv2 → NT hash enables **pass-the-hash** into AD; coordinate with `godmode-active-directory` workflows and keep it in authorized scope.
+- Captured MSCHAPv2 → NT hash enables **pass-the-hash** into AD; coordinate with `godmode-ad-recon` and `godmode-lateral-movement` workflows and keep it in authorized scope.
 
 ## Key References
 

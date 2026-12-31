@@ -43,7 +43,7 @@ The AP drives EAP method negotiation, so a rogue AP steers clients to the weakes
 
 ## 5. MSCHAPv2 → NT hash → pass-the-hash
 
-MSCHAPv2 reduces to recovering the NT hash via three DES operations; the third DES key has only ~2^21 keyspace, so `crack.sh` recovers the NT hash near-deterministically even when the *password* is strong. The NT hash alone enables **pass-the-hash** into Active Directory — coordinate with `godmode-active-directory`. A single captured domain credential usually unlocks far more than the Wi-Fi.
+MSCHAPv2 reduces to recovering the NT hash via three DES operations; the third DES key has only ~2^21 keyspace, so `crack.sh` recovers the NT hash near-deterministically even when the *password* is strong. The NT hash alone enables **pass-the-hash** into Active Directory — coordinate with `godmode-ad-recon` and `godmode-lateral-movement`. A single captured domain credential usually unlocks far more than the Wi-Fi.
 
 ## 6. WPA3-Enterprise / 192-bit (CNSA)
 

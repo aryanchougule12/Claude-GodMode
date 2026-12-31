@@ -103,7 +103,7 @@ asleap -C <challenge> -R <response> -W rockyou.txt
 # NT-hash recovery (structural): MSCHAPv2 reduces to recovering the NT hash via 3x DES;
 #   the third DES key has ~2^21 keyspace -> crack.sh recovers the NT hash near-deterministically.
 #   Reformat the MSCHAPv2 capture to the crack.sh NETNTLM / "$99$" token per their site.
-# The NT hash alone enables pass-the-hash into AD (coordinate with godmode-active-directory).
+# The NT hash alone enables pass-the-hash into AD (coordinate with godmode-ad-recon and godmode-lateral-movement).
 ```
 
 ## 7. Online password spray (no evil-twin) — air-hammer / crEAP

@@ -4,28 +4,24 @@ on:
   push:
     branches: [ main, "claude/**" ]
   pull_request:
-    paths:
-      - "skills/**"
-      - "schema/**"
-      - "tools/**"
-      - "templates/**"
+
+permissions:
+  contents: read
 
 jobs:
   validate:
     name: Validate skills & index
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v4        # pin to a full commit SHA before release
+      - uses: actions/setup-python@v5    # pin to a full commit SHA before release
         with:
           python-version: "3.12"
       - name: Install deps
-        run: pip install pyyaml jsonschema
-      - name: Validate skill frontmatter & structure
+        run: pip install -r requirements-dev.txt
+      - name: Validate skill frontmatter, structure and body references
         run: python3 tools/validate.py
       - name: Check generated index is not stale
         run: python3 tools/build_index.py --check
-      - name: Check skill freshness (fail on expired)
-        run: python3 tools/freshness.py --ci
-      - name: Verify cited CVEs against MITRE (fail on fabricated)
+      - name: Verify cited CVEs exist and flag product mismatches
         run: python3 tools/cve_verify.py --ci

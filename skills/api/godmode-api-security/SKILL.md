@@ -324,7 +324,7 @@ Old versions and non-prod hosts often skip the security the current version adde
 for v in v1 v2 v3 beta internal; do
   curl -sk -o /dev/null -w "$v: %{http_code}\n" "https://api.target.tld/$v/users/me" -H "Authorization: Bearer $TOKEN"
 done
-# Enumerate hosts: api-staging, api-dev, api2, legacy — subdomain/CT-log recon (godmode-recon)
+# Enumerate hosts: api-staging, api-dev, api2, legacy — subdomain/CT-log recon (godmode-asset-discovery)
 ```
 
 ### API10:2023 — Unsafe Consumption of APIs

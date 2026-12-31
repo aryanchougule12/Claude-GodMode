@@ -100,6 +100,29 @@ def check_cross_references(all_names: set):
     return errs, warns
 
 
+BODY_REF_RE = re.compile(r"\bgodmode-[a-z0-9]+(?:-[a-z0-9]+)*\b")
+LINK_RE = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
+CODE_RE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
+REF_ALLOW = {"godmode-skills"}  # non-skill identifiers that use the prefix
+
+
+def check_body_references(all_names: set):
+    """Every godmode-* name and relative link in any skill .md file must resolve."""
+    errs = []
+    for md in sorted(SKILLS.rglob("*.md")):
+        text = md.read_text(encoding="utf-8", errors="replace")
+        prose = CODE_RE.sub("", text)
+        for ref in sorted(set(BODY_REF_RE.findall(text))):
+            if ref not in all_names and ref not in REF_ALLOW and not ref.endswith("-poc"):
+                errs.append(f"{rel(md)}: body references unknown skill '{ref}'")
+        for target in LINK_RE.findall(prose):
+            if target.startswith(("http://", "https://", "mailto:")) or not any(c in target for c in "./"):
+                continue
+            if not (md.parent / target).resolve().exists():
+                errs.append(f"{rel(md)}: broken relative link '{target}'")
+    return errs
+
+
 def main():
     seen = {}
     all_errs = []
@@ -108,6 +131,7 @@ def main():
         all_errs.extend(check_skill(path, seen))
     xref_errs, xref_warns = check_cross_references(set(seen.keys()))
     all_errs.extend(xref_errs)
+    all_errs.extend(check_body_references(set(seen.keys())))
 
     print(f"validated {len(files)} skill(s), {len(seen)} unique name(s)")
     if xref_warns:
