@@ -106,17 +106,31 @@ Vulnerable construction: `tag = H(secret || message)` with MD5/SHA-1/SHA-256/SHA
 ## 4. Weak / predictable PRNG
 
 ```python
-# MT19937 clone from 624 consecutive 32-bit outputs (Python random / PHP mt_rand / Ruby)
-def untemper(y):
-    y ^= y >> 18
-    y ^= (y << 15) & 0xEFC60000
-    for _ in range(5): y ^= (y << 7) & 0x9D2C5680
-    for _ in range(3): y ^= y >> 11
-    return y & 0xFFFFFFFF
+# MT19937 clone from 624 consecutive untruncated 32-bit outputs (Python random.getrandbits(32))
+def _undo_rshift(y, s):            # inverts y ^= y >> s
+    x = y
+    for _ in range(32 // s + 1):
+        x = y ^ (x >> s)
+    return x & 0xFFFFFFFF
+def _undo_lshift(y, s, mask):      # inverts y ^= (y << s) & mask
+    x = y
+    for _ in range(32 // s + 1):
+        x = y ^ ((x << s) & mask)
+    return x & 0xFFFFFFFF
+def untemper(y):                   # undo MT19937 tempering, last step first
+    y = _undo_rshift(y, 18)
+    y = _undo_lshift(y, 15, 0xEFC60000)
+    y = _undo_lshift(y, 7, 0x9D2C5680)
+    return _undo_rshift(y, 11)
 import random
+# observed_624 = 624 consecutive, untruncated 32-bit outputs (Python getrandbits(32))
 state = tuple(untemper(o) for o in observed_624) + (624,)
 r = random.Random(); r.setstate((3, state, None))
-# r now reproduces all future AND past getrandbits(32) outputs
+# r now reproduces all FUTURE getrandbits(32) outputs (earlier ones need an untwist step)
+# Self-test before use:
+#   v = random.getrandbits(32); assert untemper(temper(v)) == v  (temper = the 4 forward MT steps)
+# PHP mt_rand() returns s >> 1 (31 bits), so its outputs are truncated: use php_mt_seed for
+#   seed recovery or a z3 model of tempering + truncation
 
 # Time-seeded brute (token = f(seed=time())): search a window around the observed timestamp
 import time

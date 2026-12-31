@@ -60,9 +60,19 @@ Decision point: does the sink prepend `--` (end-of-options)? Confirm with `--ver
 
 A layer between the request and the binary **transcodes** characters. Windows Best-Fit folds `0xAD` (soft hyphen) → `-`, so `%AD` in a PHP-CGI query string injects `-d`/`--`-style flags that passed the earlier filter as "not a hyphen." Generalize: look for any charset conversion (Best-Fit, Unicode normalization, homoglyph folding, iconv) between the WAF/validator and the command parser; a character that is harmless pre-conversion becomes a delimiter post-conversion.
 
+DEVCORE's WorstFit (2025-01-09) generalises this beyond PHP: on code pages 125x/874 the fullwidth quote U+FF02 becomes `"`, which undoes `escapeshellarg` and `subprocess` quoting and splits one argument into several; environment-variable Best-Fit folding was also shown to slip past a WAF in front of a Perl CGI. Preconditions: Windows, ANSI-API target binary. Table and payloads: `arsenal.md` §5b. Also check the CVE-2024-4577 fix bypass CVE-2024-8926 (fixed 8.1.30 / 8.2.24 / 8.3.12).
+
 ```http
 GET /x.php?%ADd+allow_url_include%3d1+%ADd+auto_prepend_file%3dphp://input HTTP/1.1
 ```
+
+## 5b. Batch-file re-parsing (BatBadBut) — defeats runtime argument escaping
+
+On Windows, `CreateProcess` runs `.bat`/`.cmd` through `cmd.exe`, so an array-exec call that the runtime escaped for normal programs is parsed again with cmd rules (`"`, `&`, `%VAR%` expansion). `"&calc.exe` as an argument to a batch file breaks out; extensionless commands that resolve through `PATHEXT` to a batch file are affected too. Java won't fix; Python, Ruby, Go and Erlang only documented it (Flatt Security, 2024-04-09). Observable: `cmd.exe /c` child of the app process.
+
+## 5c. Java `Runtime.exec(String)` tokenising
+
+`Runtime.exec(String)` splits on whitespace and ignores quotes, so a payload with spaces arrives as several arguments. Using `${IFS}` instead of spaces keeps it one Java token that `sh -c` later expands (shown in ZDI's CVE-2025-20281 Cisco ISE analysis, 2025-07).
 
 ## 6. Node `shell:true` allowlist bypass — defeats command-name allowlists
 
@@ -102,6 +112,7 @@ If the app returns the HTTP response **before** the spawned command finishes (as
 ```bash
 commix -r req.txt --tamper=space2ifs,space2plus,backslashes,uninitializedvariable
 commix -r req.txt --tamper=caret,doublequotes          # Windows
+commix -r req.txt --tamper=rev                         # reverse the command (rev.py); printf2echo for printf-blocking targets
 commix --list-tampers
 ```
 

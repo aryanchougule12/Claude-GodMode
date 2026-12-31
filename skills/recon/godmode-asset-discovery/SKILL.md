@@ -1,7 +1,7 @@
 ---
 name: godmode-asset-discovery
-description: "Attack-surface mapping for authorized bug bounty and pentest: expand a scope into the full set of reachable assets. Covers ASN/CIDR enumeration (amass intel, asnmap, mapcidr), passive+active subdomain enumeration (subfinder, amass, assetfinder, dnsx, massdns, puredns, shuffledns), DNS permutation/alterations, subdomain-takeover detection (dnsx CNAME, subzy, nuclei takeovers, can-i-take-over-xyz), live-host probing and tech fingerprinting (httpx, wappalyzer), port/service scanning (naabu, nmap), content/endpoint discovery (ffuf, feroxbuster, katana, hakrawler, gau, waymore, gospider), and JavaScript endpoint/secret mining. Load when turning a root domain, ASN, or org into a deduplicated, prioritised list of live hosts, endpoints and services to test."
-version: "1.1.0"
+description: "Attack-surface mapping for authorized bug bounty and pentest: expand a scope into the full set of reachable assets. Covers ASN/CIDR enumeration (amass intel, asnmap, mapcidr), passive+active subdomain enumeration (subfinder, amass, assetfinder, dnsx, massdns, puredns, shuffledns), DNS permutation/alterations, flagging dangling CNAME/NS/MX records for takeover triage, live-host probing and tech fingerprinting (httpx, wappalyzer), port/service scanning (naabu, nmap), content/endpoint discovery (ffuf, feroxbuster, katana, hakrawler, gau, waymore, gospider), and JavaScript endpoint/secret mining. Load when turning a root domain, ASN, or org into a deduplicated, prioritised list of live hosts, endpoints and services to test. Do not use for verifying and proving a subdomain takeover (godmode-subdomain-takeover)."
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: recon
 surface: "External attack surface / web & network assets"
@@ -10,7 +10,6 @@ difficulty: intermediate
 triggers:
   - "attack surface mapping"
   - "subdomain enumeration"
-  - "subdomain takeover"
   - "asset discovery"
   - "content discovery"
   - "port scanning"
@@ -66,6 +65,7 @@ prerequisites:
 related:
   - godmode-osint
   - godmode-osint-methodology
+  - godmode-subdomain-takeover
 authorization: required
 sources:
   - title: "ProjectDiscovery — Open Source tooling (subfinder, dnsx, naabu, httpx, katana, nuclei)"
@@ -77,8 +77,8 @@ sources:
   - title: "OWASP Amass — attack surface mapping & asset discovery"
     url: "https://github.com/owasp-amass/amass"
     kind: tool
-  - title: "OWASP WSTG — Test for Subdomain Takeover (WSTG-CONF-10)"
-    url: "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/10-Test_for_Subdomain_Takeover"
+  - title: "OWASP WSTG — Test for Subdomain Takeover (WSTG-CONF-10 in v4.2)"
+    url: "https://owasp.org/www-project-web-security-testing-guide/stable/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/10-Test_for_Subdomain_Takeover"
     kind: standard
   - title: "EdOverflow — can-i-take-over-xyz (subdomain takeover fingerprints)"
     url: "https://github.com/EdOverflow/can-i-take-over-xyz"
@@ -102,12 +102,14 @@ sources:
     url: "https://github.com/projectdiscovery/nuclei/releases"
     date: "2024-10"
     kind: tool
-  - title: "Help Net Security — SubSnipe: open-source tool for finding subdomains vulnerable to takeover"
-    url: "https://www.helpnetsecurity.com/2024/07/17/subsnipe-open-source-tool-find-subdomains-vulnerable-takeover/"
-    date: "2024-07"
+  - title: "ProjectDiscovery — naabu README (nmap integration, -nmap-cli)"
+    url: "https://github.com/projectdiscovery/naabu"
     kind: tool
-  - title: "Stratus Security — Subdominator (subdomain-takeover detection)"
-    url: "https://github.com/Stratus-Security/Subdominator"
+  - title: "ProjectDiscovery — httpx README (output flags)"
+    url: "https://github.com/projectdiscovery/httpx"
+    kind: tool
+  - title: "ProjectDiscovery — dnsx README (-rcode filtering)"
+    url: "https://github.com/projectdiscovery/dnsx"
     kind: tool
   - title: "SANS ISC — Automating the favicon.ico method of host recon (mmh3 hash pivot)"
     url: "https://isc.sans.edu/diary/33110"
@@ -128,7 +130,7 @@ The goal is a single, deduplicated, prioritised list of **live hosts, services, 
 3. **Vertical** — passive + active subdomain enum → resolve → dedupe.
 4. **Permute** — generate & resolve alterations to catch unlisted hosts.
 5. **Probe** — httpx for live hosts, tech, status, titles, CDN/WAF.
-6. **Takeover** — flag dangling CNAMEs; verify fingerprints.
+6. **Takeover** — flag dangling CNAME/NS/MX records; verify and prove in `godmode-subdomain-takeover`.
 7. **Ports/services** — naabu sweep → nmap -sCV on open ports.
 8. **Content/endpoints** — ffuf/feroxbuster dirs, katana/gau/waymore URLs, JS mining.
 9. **Prioritise** — rank by novelty, tech, auth surface; hand to the right bug-class skill.
@@ -206,8 +208,10 @@ cat subs_passive.txt resolved.txt brute.txt permuted.txt | sort -u > subs_all.tx
 ```bash
 httpx -l subs_all.txt -silent \
   -sc -title -td -server -ip -cname -cdn \
-  -web-server -location -favicon -jarm \
-  -o httpx.txt -json -o httpx.json
+  -location -favicon -jarm \
+  -j -o httpx.jsonl
+#  httpx takes a single -o; -j/-json makes that file JSON lines (jq it for a text view)
+#  -server and -web-server are the same flag; pass one
 #  -sc status  -title page title  -td tech-detect (wappalyzer-style)
 #  -cdn flags CDN/WAF (don't port-scan these as if origin)  -favicon mmh3 hash (pivot)
 #  -jarm TLS fingerprint (cluster similar stacks)
@@ -217,32 +221,30 @@ Read the output as a decision tree: `401/403` → auth surface worth probing; `2
 
 ---
 
-## Subdomain Takeover Detection
+## Subdomain Takeover Triage (summary)
 
-A dangling CNAME pointing to an unclaimed third-party service = you register it and own the subdomain. Three phases (OWASP WSTG-CONF-10): enumerate → fingerprint-detect → **manually verify**.
+Keep CNAME, NS and MX data from resolution so dangling records surface during recon, then hand leads to `godmode-subdomain-takeover`, which covers per-service status from can-i-take-over-xyz, NXDOMAIN and lame-delegation checks, NS and MX cases, and the benign-file proof and release procedure (WSTG-CONF-10).
 
 ```bash
-# 1. keep CNAME chains during resolution
-dnsx -l subs_all.txt -cname -resp -silent -o cnames.txt
-# 2. fingerprint-based detection (run both; neither covers every service)
-subzy run --targets subs_all.txt
-nuclei -l subs_all.txt -t http/takeovers/ -o takeover_hits.txt
-# 3. VERIFY by hand against can-i-take-over-xyz before claiming it
+dnsx -l subs_all.txt -cname -resp -silent -o cnames.txt       # keep CNAME chains
+dnsx -l subs_all.txt -rcode nxdomain,servfail,refused -silent -o dns_anomalies.txt
+nuclei -l subs_all.txt -tags takeover -o takeover_leads.txt   # leads only; verify in godmode-subdomain-takeover
 ```
-
-The authority on which services are vulnerable and their fingerprints is **can-i-take-over-xyz** — check it before reporting; the list and each service's claimability change over time. Proving a takeover means registering the dangling resource and serving a **benign** marker (a unique harmless file), screenshotting it, then tearing it down — never host real content.
 
 ---
 
 ## Port & Service Scanning
 
 ```bash
-# Fast port sweep with naabu (SYN where possible), then hand open ports to nmap
+# Fast port sweep with naabu (SYN where possible); output lines are host:port
 naabu -l live_ips.txt -top-ports 1000 -rate 1000 -silent -o ports.txt
 naabu -l live_ips.txt -p - -rate 1000 -silent -o ports_full.txt   # all 65535 (slower/louder)
-# Deep service/version + default scripts on just the open ports
-nmap -sVC -Pn -iL live_ips.txt -p $(cut -d: -f2 ports.txt | paste -sd,) \
-     --open -oA nmap_services
+# Option A: let naabu run nmap on what it found
+naabu -l live_ips.txt -top-ports 1000 -rate 1000 -silent -nmap-cli 'nmap -sV -sC -Pn --open -oA nmap_services'
+# Option B: nmap cannot read host:port lines from -iL; scan per host with that host's ports
+cut -d: -f1 ports.txt | sort -u | while read h; do
+  nmap -sV -sC -Pn --open -p "$(grep "^$h:" ports.txt | cut -d: -f2 | sort -un | paste -sd,)" -oA "nmap_$h" "$h"
+done
 ```
 
 Scan **origin IPs**, not CDN edges — hitting Cloudflare/Akamai IPs scans the provider, wastes time, and can violate their terms. Resolve CDN with the `-cdn` flag first and find the real origin (historical DNS, SPF/MX, misconfigured direct-connect hosts) before scanning. Keep `-rate` proportionate to the RoE.
@@ -304,11 +306,10 @@ Any secret found in JS is reportable exposure — report with minimal proof, don
 | Date | Tooling / source change | Why it matters | Source |
 |---|---|---|---|
 | 2024-10 | **Nuclei v3.3.x** — global matchers/extractors for HTTP templates, stop-at-first-match for network templates, MongoDB result export, `-no-clobber` | Cleaner single-pass scans and reporting; fewer redundant requests across templates | ProjectDiscovery release notes |
-| 2024–25 | **Dedicated takeover tools: SubSnipe (2024), Subdominator** alongside subzy/nuclei | Purpose-built fingerprint matching cuts false positives; cloud (esp. Azure) fingerprints drift, so run ≥2 and verify by hand | Help Net Security / Stratus Security |
 | 2023–present | **ProjectDiscovery one-shot chains** (`subfinder\|dnsx\|naabu\|httpx\|katana\|nuclei`) | Unix-pipe recon: each tool consumes the last; reproducible end-to-end surface map | ProjectDiscovery one-shot recon |
 | 2023–present | **puredns / shuffledns + massdns** with vetted resolver lists & wildcard filtering | Fast mass DNS brute without false positives; resolver hygiene is the quality lever | YesWeHack / community |
 | 2023–present | **katana JS-crawl (`-jc -kf all`)** renders + parses bundles for API endpoints | SPA attack surface lives in JS; static crawlers miss it. Pipe through `anew` to diff runs | ProjectDiscovery docs |
-| ongoing | **nuclei `http/takeovers/` + subzy/SubSnipe** all run, verified vs can-i-take-over-xyz (repo last refreshed 2025) | No single tool covers all ~76+ services; fingerprints drift | HackerOne / can-i-take-over-xyz |
+| ongoing | **Takeover triage moved** to `godmode-subdomain-takeover` (nuclei `-tags takeover` spans HTTP and DNS templates; statuses from can-i-take-over-xyz) | Recon only collects CNAME/NS/MX and DNS anomalies; proof needs its own procedure | can-i-take-over-xyz / nuclei-templates |
 | ongoing | **waymore + gau + uro** for archive URL coverage then dedupe | Archives expose dead/forgotten endpoints; uro cuts param noise to a usable set | Intigriti recon tools |
 | ongoing | **httpx `-favicon` (mmh3) / `-jarm` pivots** to cluster stacks & find related/origin hosts | Favicon mmh3 + JARM link assets across IPs/CDNs; base64-newline matters when computing the hash by hand | ProjectDiscovery docs / SANS ISC |
 
@@ -316,7 +317,7 @@ Always check each tool's current `-h`/README — flags and default sources chang
 
 ## Command Arsenal
 
-The commands above cover the common path. The **full command arsenal** — the complete passive+active pipeline (ASN/CIDR, every subdomain source, resolver hygiene, permutation, httpx probing, naabu/nmap, katana/gau/waymore, ffuf/feroxbuster, JS mining), the one-shot ProjectDiscovery chain, and a **subdomain-takeover fingerprint reference table** (service → CNAME pattern → tell-tale response) — is in [`arsenal.md`](arsenal.md) in this skill folder.
+The commands above cover the common path. The **full command arsenal** — the complete passive+active pipeline (ASN/CIDR, every subdomain source, resolver hygiene, permutation, httpx probing, naabu/nmap, katana/gau/waymore, ffuf/feroxbuster, JS mining) and the one-shot ProjectDiscovery chain — is in [`arsenal.md`](arsenal.md) in this skill folder. Takeover fingerprints and proof steps live in `godmode-subdomain-takeover`.
 
 High-signal inline picks:
 
@@ -324,9 +325,9 @@ High-signal inline picks:
 # one-shot surface map (each tool consumes the last)
 subfinder -d example.com -all -silent | dnsx -silent | naabu -silent -top-ports 1000 \
   | httpx -silent -sc -title -td -cname -cdn -favicon -jarm -o live.txt
-# takeover sweep (run ≥2 tools, verify vs can-i-take-over-xyz)
+# takeover leads (verify and prove in godmode-subdomain-takeover)
 dnsx -l subs.txt -cname -resp -silent -o cnames.txt
-subzy run --targets subs.txt ; nuclei -l subs.txt -t http/takeovers/ -o takeover.txt
+nuclei -l subs.txt -tags takeover -o takeover_leads.txt
 # favicon pivot: same mmh3 hash = same org's other sites
 curl -s https://app.example.com/favicon.ico | base64 | <mmh3> ; # Shodan http.favicon.hash:<hash>
 ```
@@ -339,13 +340,14 @@ curl -s https://app.example.com/favicon.ico | base64 | <mmh3> ; # Shodan http.fa
 
 ## Detection / Defender View
 
-Active asset discovery is noisy and very detectable:
+Active asset discovery is noisy. Where defenders see it, and what to query:
 
-- **DNS:** bursts of NXDOMAIN from brute-forcing, floods to the org's authoritative NS, and queries from a single resolver set — classic subdomain-brute signature.
-- **HTTP:** high-rate requests to many hostnames/paths with `404`/`403` sprays (content discovery), odd User-Agents (default tool UAs: `ffuf`, `Nuclei`, `httpx`), and favicon/`/.git`/`/.env` probing.
-- **Network:** port-scan patterns (naabu/nmap) show as many SYNs across ports/hosts; IDS/NetFlow flags fan-out.
-- **CT / brand monitoring:** catches new look-alike infra the recon implies, and a defender can watch their own CT stream for your pivots.
-- **Hunt:** spikes in 404 rate, scans from cloud/VPS ASNs, and enumeration of non-production hostnames are the tells.
+- **Authoritative DNS query logs** (Route 53 query logging to CloudWatch Logs, Azure DNS / Cloud DNS logging, BIND `querylog`, Windows DNS analytical log): bursts of NXDOMAIN answers for random-looking labels under your zones from a small set of resolvers or ASNs is the brute-force signature; permutation runs show many near-identical labels (`dev1`, `dev-2`, `uat-api`).
+- **Web server / CDN / WAF logs** (nginx/Apache access logs, Cloudflare/Akamai/AWS WAF logs, ALB access logs): high request rates across many hostnames and paths with mostly 404/403 responses, default tool User-Agents (`ffuf`, `Nuclei`, `httpx`, `katana`, `Go-http-client`), probes for `/.git/`, `/.env`, `/actuator`, `/swagger.json`, `/favicon.ico` fetched across many vhosts.
+- **Network and firewall telemetry** (VPC Flow Logs, Azure NSG flow logs, NetFlow/IPFIX, IDS such as Suricata/Zeek `conn.log`): SYNs from one source to many ports or hosts with few completed handshakes (naabu/nmap sweeps); Zeek `notice.log` scan detections.
+- **Certificate Transparency and brand monitoring:** the org's own CT watch shows look-alike or new certificates; recon pivots on CT names are invisible, so defenders should assume CT-listed hosts are public.
+- **EASM inventory diffing:** compare the org's asset inventory with what external recon finds; unknown hosts are the finding for the blue team too.
+- **Hunt queries:** 404-rate spikes per source IP, distinct-host-count per source over 5 minutes, and requests from cloud or VPS ASNs to non-production hostnames.
 
 ## Remediation
 
@@ -366,10 +368,10 @@ curl -s "https://crt.sh/?q=%25.example.com&output=json" | jq -r '.[].name_value'
 puredns bruteforce wordlist.txt example.com -r resolvers.txt >> subs.txt; sort -u subs.txt -o subs.txt
 # 3. resolve + probe
 dnsx -l subs.txt -r resolvers.txt -silent | httpx -silent -sc -title -td -cname -cdn -o live.txt
-# 4. takeover
-dnsx -l subs.txt -cname -resp -silent | subzy run --targets - ; nuclei -l subs.txt -t http/takeovers/
-# 5. ports
-naabu -l live_ips.txt -top-ports 1000 -silent | nmap -sVC -Pn -iL - --open -oA scan
+# 4. takeover leads -> godmode-subdomain-takeover
+dnsx -l subs.txt -cname -resp -silent -o cnames.txt; nuclei -l subs.txt -tags takeover -o takeover_leads.txt
+# 5. ports (naabu prints host:port, which nmap -iL cannot parse; let naabu drive nmap)
+naabu -l live_ips.txt -top-ports 1000 -silent -nmap-cli 'nmap -sV -sC -Pn --open -oA scan'
 # 6. content/endpoints
 gau --subs example.com | uro > urls.txt; katana -list live.txt -jc -silent >> urls.txt
 ffuf -u https://app.example.com/FUZZ -w raft-medium.txt -mc all -fc 404 -ac
@@ -385,14 +387,15 @@ ffuf -u https://app.example.com/FUZZ -w raft-medium.txt -mc all -fc 404 -ac
 - **Default tool UAs** (`ffuf`, `Nuclei`, `httpx`) are trivially fingerprinted — expect blocking, and identify yourself if the program wants de-confliction.
 - **False-positive dirs:** soft-404s return `200` for everything — use `-ac`/size/word filters and a random-path baseline.
 - **Noise & load:** brute-force + full-port + recursive content discovery is loud and can degrade small targets — tune rate to the RoE, and prefer passive sources first.
-- **Takeover proof:** serve only a benign marker and tear it down; never park real content on a claimed subdomain.
+- **Takeover proof:** follow `godmode-subdomain-takeover` (benign file at an unguessable path, then release); never park real content on a claimed subdomain.
 
 ## Key References
 
 - MITRE ATT&CK — TA0043; T1595 (active scanning: .001 IP blocks, .002 vuln scanning, .003 wordlist), T1590 (victim network info), T1596/.001/.003 (open technical DBs / DNS / certs) — https://attack.mitre.org/techniques/T1595/
 - CWE-200 (information exposure); CAPEC-169 (footprinting), CAPEC-292 (host discovery), CAPEC-300 (port scanning)
-- OWASP WSTG — Subdomain Takeover (WSTG-CONF-10) — https://owasp.org/www-project-web-security-testing-guide/ ; Subdomain Takeover Prevention Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/Subdomain_Takeover_Prevention_Cheat_Sheet.html
+- OWASP WSTG — Subdomain Takeover (WSTG-CONF-10 in v4.2) — https://owasp.org/www-project-web-security-testing-guide/stable/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/10-Test_for_Subdomain_Takeover ; Subdomain Takeover Prevention Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/Subdomain_Takeover_Prevention_Cheat_Sheet.html
 - ProjectDiscovery — Open Source tooling & One-Shot Recon — https://docs.projectdiscovery.io/opensource · https://projectdiscovery.io/blog/building-one-shot-recon
 - OWASP Amass — https://github.com/owasp-amass/amass ; ffuf — https://github.com/ffuf/ffuf
 - can-i-take-over-xyz — https://github.com/EdOverflow/can-i-take-over-xyz ; HackerOne Subdomain Takeovers 2.0 — https://www.hackerone.com/blog/guide-subdomain-takeovers-20
+- ProjectDiscovery READMEs — naabu (`-nmap-cli`) https://github.com/projectdiscovery/naabu ; httpx https://github.com/projectdiscovery/httpx ; dnsx https://github.com/projectdiscovery/dnsx ; subdomain takeover follow-up: `godmode-subdomain-takeover`
 - Intigriti recon tools — https://www.intigriti.com/researchers/blog/hacking-tools/recon-for-bug-bounty-8-essential-tools-for-performing-effective-reconnaissance ; YesWeHack recon series — https://www.yeswehack.com/learn-bug-bounty/recon-series-recap-reconnaissance-footprinting

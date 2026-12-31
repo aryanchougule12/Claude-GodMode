@@ -1,7 +1,7 @@
 ---
 name: godmode-ios
 description: "iOS app penetration testing for authorized engagements: IPA acquisition and decryption (frida-ios-dump), static analysis with class-dump/otool/Hopper/Ghidra and Info.plist review, Frida & Objection dynamic instrumentation, SSL/TLS pinning bypass (NSURLSession, TrustKit, AFNetworking, Flutter/BoringSSL), keychain dumping and Data Protection class review, URL scheme and Universal Link abuse, jailbreak-detection bypass, pasteboard/clipboard leakage, insecure local storage (NSUserDefaults, plists, Core Data, Realm), and binary protections (PIE/stack-canary/ARC). Maps to OWASP MASVS/MASTG. Load when testing an IPA, a jailbroken/simulator device, iOS app API traffic, or triaging an iOS finding."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: mobile
 surface: "iOS application"
@@ -98,6 +98,17 @@ sources:
   - title: "palera1n — checkm8-based jailbreak for modern iOS"
     url: "https://github.com/palera1n/palera1n"
     kind: tool
+  - title: "Frida 17.0.0 release notes (API removals, bridges split out)"
+    url: "https://frida.re/news/2025/05/17/frida-17-0-0-released/"
+    date: "2025-05-17"
+    kind: docs
+  - title: "objection CLI source (1.12: -n/start replace -g/explore)"
+    url: "https://github.com/sensepost/objection/blob/master/objection/console/cli.py"
+    date: "2025-11"
+    kind: tool
+  - title: "uikittools-ng (uiopen, uicache)"
+    url: "https://github.com/ProcursusTeam/uikittools-ng"
+    kind: tool
 ---
 
 # iOS Application Penetration Testing
@@ -176,7 +187,7 @@ plutil -p ipa_out/Payload/Target.app/Info.plist | egrep -i \
 ```bash
 # Jailbroken device: install frida via Sileo/Cydia (repo: https://build.frida.re), then over USB:
 frida-ps -Uai
-objection -g com.target.app explore
+objection -n com.target.app start
 # Non-jailbroken: Frida 17.4+ can talk to the iOS Simulator via CoreSimulator.framework
 # or sideload an IPA repackaged with the Frida gadget (requires a signing identity)
 objection patchipa --source target.ipa --codesign-signature <ID>
@@ -191,8 +202,8 @@ Pin `frida` (host) and `frida-server`/gadget (device) to the same version. On re
 ### Jailbreak-detection bypass
 
 ```bash
-objection -g com.target.app explore -s "ios jailbreak disable"
-frida -U -f com.target.app -l jb_bypass.js --no-pause
+objection -n com.target.app start -s "ios jailbreak disable"
+frida -U -f com.target.app -l jb_bypass.js
 ```
 
 Common checks to hook (Appknox): `fileExistsAtPath:` for `/Applications/Cydia.app`, `/bin/bash`, `/etc/apt`; `canOpenURL:` for `cydia://`; `fork()`/`sandbox` escape tests; `stat`/`access` on jailbreak paths; libraries like `IOSSecuritySuite`, `DTTJailbreakDetection`. Note: Frida-based bypasses only hold while instrumentation is attached — for persistence use a tweak (Liberty Lite / A-Bypass) on device.
@@ -200,8 +211,8 @@ Common checks to hook (Appknox): `fileExistsAtPath:` for `/Applications/Cydia.ap
 ### SSL/TLS pinning bypass
 
 ```bash
-objection -g com.target.app explore -s "ios sslpinning disable"
-frida -U -f com.target.app -l frida-ios-pinning-bypass.js --no-pause
+objection -n com.target.app start -s "ios sslpinning disable"
+frida -U -f com.target.app -l frida-ios-pinning-bypass.js
 ```
 
 Layers: `NSURLSession`/`URLSessionDelegate` `didReceiveChallenge:` custom validation, **TrustKit**, **AFNetworking** `AFSecurityPolicy`, and native `SecTrustEvaluate*`. **Flutter** apps pin in BoringSSL and ignore the system proxy — hook `ssl_verify_peer_cert` / use reFlutter and force a proxy (CyberCX). Confirm success by seeing traffic in Burp/mitmproxy with your CA installed and trusted on-device (Settings → General → About → Certificate Trust Settings).
@@ -212,9 +223,9 @@ The quick set covers common stacks; the **full bypass playbook** — ordered jai
 
 ```bash
 # Jailbreak detection, then pinning (do in this order)
-objection -g com.target.app explore -s "ios jailbreak disable"
-objection -g com.target.app explore -s "ios sslpinning disable"
-frida -U -f com.target.app -l frida-ios-pinning-bypass.js --no-pause
+objection -n com.target.app start -s "ios jailbreak disable"
+objection -n com.target.app start -s "ios sslpinning disable"
+frida -U -f com.target.app -l frida-ios-pinning-bypass.js
 # Flutter (BoringSSL + ignores system proxy):
 reflutter target.ipa      # patch verify fn; then transparent proxy / mitmproxy on-device
 # Persistence (Frida bypass dies on detach) — on-device tweaks:
@@ -232,7 +243,8 @@ A Frida bypass only holds while attached, so reproduce findings and use an on-de
 ```bash
 # Invoke a scheme from Safari or another app; test for unauth actions / injection
 # e.g. open  target://transfer?to=attacker&amount=1  or  target://webview?url=//evil
-objection -g com.target.app explore -s "ios url open target://reset?token=x&next=//evil"
+xcrun simctl openurl booted 'target://reset?token=x&next=//evil'   # Simulator build
+uiopen 'target://reset?token=x&next=//evil'                         # jailbroken device (uikittools-ng)
 ```
 
 URL schemes are **not** namespaced — any app can register and receive them, so schemes must not carry trust. Hunt `application:openURL:options:` / `application:handleOpenURL:` and the SwiftUI `onOpenURL` sink for parameters flowing into privileged actions, WebViews, or deep state changes without validation.
@@ -257,7 +269,7 @@ Hunt `WKScriptMessageHandler` bridges exposing native functionality to loaded co
 ### Keychain & Data Protection class
 
 ```bash
-objection -g com.target.app explore -s "ios keychain dump"
+objection -n com.target.app start -s "ios keychain dump"
 # or on a jailbroken device: keychain-dumper
 ```
 
@@ -271,7 +283,7 @@ For each item note the accessibility class (`kSecAttrAccessible...`) — this is
 
 ```bash
 # On jailbroken device, the app's data container:
-objection -g com.target.app explore -s "env"     # prints container paths
+objection -n com.target.app start -s "env"     # prints container paths
 # Inspect:
 #   Library/Preferences/*.plist   (NSUserDefaults — tokens often land here, wrongly)
 #   Documents/, Library/Caches/   (Core Data .sqlite, Realm, cached API responses)
@@ -305,13 +317,13 @@ strings -a "$B" | egrep -i 'pinn|TrustKit|jailbreak|Cydia|/bin/sh|AIza|secret'
 plutil -p ipa_out/Payload/Target.app/Info.plist | egrep -i 'URLSchemes|ArbitraryLoads|FileSharing|associated'
 
 # --- Dynamic ---
-frida-ps -Uai ; objection -g com.target.app explore
+frida-ps -Uai ; objection -n com.target.app start
 frida-trace -U -f com.target.app -m '-[* *Pinning*]' -m '-[* *jailbreak*]'
 
 # --- Platform + storage ---
-objection -g com.target.app explore -s "ios url open target://reset?token=x&next=//evil"
-objection -g com.target.app explore -s "ios keychain dump"      # + accessibility class per item
-objection -g com.target.app explore -s "env"                    # container paths -> plists/sqlite/Realm
+xcrun simctl openurl booted 'target://reset?token=x&next=//evil'   # or uiopen on a jailbroken device
+objection -n com.target.app start -s "ios keychain dump"      # + accessibility class per item
+objection -n com.target.app start -s "env"                    # container paths -> plists/sqlite/Realm
 ```
 
 Pull API keys and pinning/jailbreak logic from the static pass, then target those exact functions dynamically.
@@ -356,15 +368,15 @@ Verify any CVE number and affected versions against the vendor advisory / NVD be
 python3 dump.py com.app ; class-dump -H Payload/App.app/App -o h/
 otool -l App | grep LC_ENCRYPTION_INFO ; plutil -p Payload/App.app/Info.plist
 # 2. dynamic lab
-frida-ps -Uai ; objection -g com.app explore
+frida-ps -Uai ; objection -n com.app start
 # 3. beat resilience
-objection -g com.app explore -s "ios jailbreak disable"
-objection -g com.app explore -s "ios sslpinning disable"
+objection -n com.app start -s "ios jailbreak disable"
+objection -n com.app start -s "ios sslpinning disable"
 # 4. intercept + attack backend in Burp (web/API methodology)
 # 5. platform + storage
-objection -g com.app explore -s "ios url open app://x"
-objection -g com.app explore -s "ios keychain dump"
-objection -g com.app explore -s "env"   # container paths -> inspect plists/sqlite
+uiopen 'app://x'      # or: xcrun simctl openurl booted 'app://x'
+objection -n com.app start -s "ios keychain dump"
+objection -n com.app start -s "env"   # container paths -> inspect plists/sqlite
 # 6. map to MASVS, prove safely, report
 ```
 
@@ -374,6 +386,8 @@ objection -g com.app explore -s "env"   # container paths -> inspect plists/sqli
 - Frida jailbreak/pinning bypass lasts only while attached — findings must be reproduced, and persistence needs a tweak.
 - Version skew between `frida` and `frida-server`/gadget silently breaks everything — match them.
 - Your Burp CA must be installed **and trusted** in iOS Certificate Trust Settings, or interception fails even after a pinning bypass.
+- Frida 17 removed the static `Module.findExportByName()`/`getExportByName()` helpers and `Memory.read*()`; port old scripts to `Process.getModuleByName('Security').findExportByName(...)`, `Module.findGlobalExportByName(...)` and `ptr.readU32()`. The `frida` CLI already resumes spawned apps (no `--no-pause`).
+- objection 1.12 renamed the entry point: `objection -n <bundle-id> start` (old `-g ... explore` is a deprecated alias). Its REPL has no URL-opening command: use `uiopen` on a jailbroken device or `xcrun simctl openurl` on the Simulator.
 - Objection's built-in bypasses cover common stacks; Flutter/native/custom pinning and jailbreak checks need targeted hooks.
 - Simulator builds (x86_64/arm64) differ from device IPAs (FairPlay, entitlements) — validate findings on real devices where it matters.
 - Keep backend tampering within scope/rate; writes to shared infra affect others.
@@ -391,3 +405,6 @@ objection -g com.app explore -s "env"   # container paths -> inspect plists/sqli
 - Guardsquare — Remove constraints of iOS App Attest (2025) — https://www.guardsquare.com/blog/remove-constraints-of-ios-app-attest
 - Companion files in this folder: [`arsenal.md`](arsenal.md) (full command set), [`bypasses.md`](bypasses.md) (full resilience-bypass playbook)
 - frida-ios-dump — https://github.com/AloneMonkey/frida-ios-dump ; Objection — https://github.com/sensepost/objection ; Frida — https://frida.re/news/ ; palera1n — https://github.com/palera1n/palera1n
+- Frida 17.0.0 release notes (API removals, bridges split out) — https://frida.re/news/2025/05/17/frida-17-0-0-released/
+- objection CLI source (1.12: -n/start replace -g/explore) — https://github.com/sensepost/objection/blob/master/objection/console/cli.py
+- uikittools-ng (uiopen, uicache) — https://github.com/ProcursusTeam/uikittools-ng

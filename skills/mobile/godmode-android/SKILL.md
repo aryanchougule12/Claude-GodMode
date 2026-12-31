@@ -1,7 +1,7 @@
 ---
 name: godmode-android
 description: "Android app penetration testing for authorized engagements: APK acquisition and recon (jadx, apktool, aapt), static analysis of manifest/exported components/secrets, Frida & Objection dynamic instrumentation, SSL/TLS pinning bypass (OkHttp/TrustManager/Conscrypt/Flutter/React Native), Network Security Config and user-CA trust, insecure storage (SharedPrefs, SQLite, keystore, external files), deep links / intent redirection / exported component abuse, WebView flaws (JS bridges, intent:// parsing, file access), root-detection bypass, Firebase/backend misconfig, and Dirty Stream content-provider path traversal. Maps to OWASP MASVS/MASTG. Load when testing an APK, a rooted/emulated device, mobile API traffic, or triaging a mobile finding."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: mobile
 surface: "Android application"
@@ -105,6 +105,10 @@ sources:
   - title: "httptoolkit/frida-interception-and-unpinning — maintained universal unpinning scripts"
     url: "https://github.com/httptoolkit/frida-interception-and-unpinning"
     kind: tool
+  - title: "objection CLI source (1.12: -n/start replace -g/explore)"
+    url: "https://github.com/sensepost/objection/blob/master/objection/console/cli.py"
+    date: "2025-11"
+    kind: tool
 ---
 
 # Android Application Penetration Testing
@@ -192,7 +196,7 @@ frida --version
 adb push frida-server-<ver>-android-arm64 /data/local/tmp/fs
 adb shell "su -c 'chmod 755 /data/local/tmp/fs && /data/local/tmp/fs &'"
 frida-ps -Uai                                # list installed + running apps over USB
-objection -g com.target.app explore          # patched app or frida-server attach
+objection -n com.target.app start          # patched app or frida-server attach
 ```
 
 On a non-rooted device, repackage with the Frida **gadget**: `objection patchapk -s base.apk` injects the gadget and re-signs, so you can instrument without root (at the cost of a modified, re-signed build). Frida 17 split the ObjC/Java/Swift bridges out of the core — `frida-tools` bundles them, but pin versions across host and device.
@@ -204,9 +208,9 @@ On a non-rooted device, repackage with the Frida **gadget**: `objection patchapk
 ### Root-detection bypass
 
 ```bash
-objection -g com.target.app explore -s "android root disable"
+objection -n com.target.app start -s "android root disable"
 # or a targeted Frida hook on RootBeer / custom checks:
-frida -U -f com.target.app -l root_bypass.js --no-pause
+frida -U -f com.target.app -l root_bypass.js
 ```
 
 Common checks to hook: `RootBeer`, `File.exists("/system/bin/su")`, `Runtime.exec("which su")`, package checks for Magisk/Superuser, `getprop ro.debuggable`. Prefer **Magisk + Zygisk + DenyList/Shamiko** to hide root from the app rather than patching each check.
@@ -220,9 +224,9 @@ There are three independent layers — know which one is biting you (NetSPI):
 
 ```bash
 # Objection's built-in (fast first try)
-objection -g com.target.app explore -s "android sslpinning disable"
+objection -n com.target.app start -s "android sslpinning disable"
 # Frida universal unpinning (patches OkHttp/TrustManager/WebView at once)
-frida -U -f com.target.app -l frida-multiple-unpinning.js --no-pause
+frida -U -f com.target.app -l frida-multiple-unpinning.js
 ```
 
 3. **Cross-platform / native pinning** that generic scripts miss:
@@ -237,8 +241,8 @@ The quick set covers common stacks; the **full bypass playbook** — ordered roo
 
 ```bash
 # Highest-success first try (covers RootBeer + OkHttp/TrustManager/Conscrypt at once)
-frida -U -f com.target.app -l frida-multiple-unpinning.js --no-pause           # @httptoolkit / @WithSecure
-objection -g com.target.app explore -s "android root disable; android sslpinning disable"
+frida -U -f com.target.app -l frida-multiple-unpinning.js           # @httptoolkit / @WithSecure
+objection -n com.target.app start -s "android root disable; android sslpinning disable"
 # Flutter (ignores system proxy + user CA, pins in BoringSSL) — Frida alone often cannot locate the fn:
 reflutter base.apk          # patches ssl_x509_session_verify_cert_chain -> true; install patched build + proxy via iptables/ProxyDroid
 # Native/custom pinning that scripts miss — hook the BoringSSL verify entrypoint directly:
@@ -350,8 +354,8 @@ apkid base.apk                                            # packer/obfuscator/an
 
 # --- Dynamic instrumentation ---
 frida-ps -Uai                                             # list apps over USB
-objection -g com.target.app explore                       # interactive runtime REPL
-frida -U -f com.target.app -l script.js --no-pause        # spawn + hook at launch
+objection -n com.target.app start                       # interactive runtime REPL
+frida -U -f com.target.app -l script.js        # spawn + hook at launch
 
 # --- Exported-component / deep-link / provider abuse ---
 adb shell am start -n com.target.app/.ExportedActivity    # launch gated screen directly
@@ -360,7 +364,7 @@ adb shell content query --uri content://com.target.app.provider/users   # provid
 
 # --- Storage / keystore ---
 adb exec-out run-as com.target.app cat databases/app.db > app.db ; sqlite3 app.db .tables
-objection -g com.target.app explore -s "android keystore list"          # keystore aliases/entries
+objection -n com.target.app start -s "android keystore list"          # keystore aliases/entries
 ```
 
 Pair recon findings (the `system()`/exec sinks, exported components, backend URLs) with the dynamic set — you already know the targets before you instrument.
@@ -374,7 +378,7 @@ Pair recon findings (the `system()`/exec sinks, exported components, backend URL
 | 2024-05 | **Dirty Stream** — content-provider/FileProvider path traversal via trusted sender filename | Any app copying an incoming stream using the sender's filename | Microsoft; fix = ignore sender filename, use random names |
 | 2026-04 | **Intent redirection via 3rd-party SDK** (EngageSDK) — exported activity forwards attacker intent under host identity | Apps bundling vulnerable ad/engagement SDKs | Microsoft research |
 | 2025 | **Flutter pinning/proxy bypass** — Flutter ignores system proxy + user CA; pins in BoringSSL | Flutter apps | reFlutter + native `ssl_verify_peer_cert` hook (CyberCX) |
-| 2025-05 | **Frida 17** — ObjC/Java/Swift bridges split out of core; pin host/device versions | Instrumentation tooling | frida.re release notes |
+| 2025-05 | **Frida 17** — ObjC/Java/Swift bridges split out of core; static `Module.findExportByName()`/`getExportByName()`/`findBaseAddress()` removed (use `Process.getModuleByName('libx.so').getExportByName()` or `Module.getGlobalExportByName()`); old scripts fail with `TypeError`. (Separately, since frida-tools 12 in Sept 2022 the `frida` CLI resumes a spawned app by default; `--no-pause` is gone and `--pause` keeps it suspended) | Instrumentation tooling | frida.re release notes |
 | 2025 | **Flutter "full hardcore" Frida interception** — when the BoringSSL verify fn can't be hooked by offset, patch `libflutter.so`/`reFlutter` and force a system proxy; SensePost walks the reliable path | Flutter apps on current engine builds | SensePost 2025; offsets shift per engine version |
 | 2025-05 | **Attestation is not a tamper control** — Play Integrity/SafetyNet verify environment, not in-app RE/hooking; many bypass tools published, and weak server-side verdict handling makes client bypass sufficient | Apps trusting Integrity verdict client-side or loosely server-side | Guardsquare; enforce verdict strictly server-side |
 | ongoing | **Firebase authorization (write-side) exposure** — scripts that test only read miss open write/delete | Firebase RTDB/Firestore/Storage | Intigriti; test full CRUD |
@@ -409,8 +413,8 @@ grep -rInE 'exported="true"|usesCleartext|AIza|firebaseio|BEGIN ' out smali
 # 2. dynamic lab
 adb shell "su -c '/data/local/tmp/fs &'" ; frida-ps -Uai
 # 3. beat resilience
-objection -g com.app explore -s "android root disable"
-frida -U -f com.app -l frida-multiple-unpinning.js --no-pause
+objection -n com.app start -s "android root disable"
+frida -U -f com.app -l frida-multiple-unpinning.js
 # 4. intercept + attack backend in Burp (treat as web/API)
 # 5. platform surfaces
 adb shell am start -n com.app/.ExportedActivity
@@ -423,6 +427,8 @@ adb exec-out run-as com.app cat databases/app.db > app.db ; sqlite3 app.db .tabl
 ## Pitfalls & OPSEC
 
 - **Version skew** between pip `frida` and `frida-server` silently breaks instrumentation — always match.
+- **Frida 17 API break:** CodeShare and blog scripts that call `Module.findExportByName(lib, sym)` or `Memory.readU32(p)` throw on Frida 17+; port them to `Process.getModuleByName(lib).findExportByName(sym)` and `p.readU32()`. Drop `--no-pause` from old command lines; current frida-tools rejects it because spawn resumes by default.
+- **objection 1.12 (Nov 2025) CLI change:** `objection -g <app> explore` became `objection -n <app> start` (the old forms are deprecated aliases), and the REPL's `hooking search`/`hooking watch` take a pattern directly (`android hooking watch com.app.Login.doLogin --dump-args`).
 - A "failed" pinning bypass usually means the wrong TLS layer (Flutter/NSC/native), not a failed hook.
 - Objection's one-liner pinning disable covers common stacks only; custom/native pinning needs a targeted hook.
 - `run-as` only works on your own debuggable build or a rooted device — don't assume on production APKs.
@@ -444,3 +450,5 @@ adb exec-out run-as com.app cat databases/app.db > app.db ; sqlite3 app.db .tabl
 - httptoolkit — frida-interception-and-unpinning — https://github.com/httptoolkit/frida-interception-and-unpinning
 - Companion files in this folder: [`arsenal.md`](arsenal.md) (full command set), [`bypasses.md`](bypasses.md) (full resilience-bypass playbook)
 - Frida release notes — https://frida.re/news/ ; Objection — https://github.com/sensepost/objection
+- Frida 17.0.0 release notes (API removals, bridges split out) — https://frida.re/news/2025/05/17/frida-17-0-0-released/
+- objection CLI source (1.12: -n/start replace -g/explore) — https://github.com/sensepost/objection/blob/master/objection/console/cli.py

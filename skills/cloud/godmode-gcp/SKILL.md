@@ -1,7 +1,7 @@
 ---
 name: godmode-gcp
 description: "Google Cloud Platform offensive testing for authorized cloud red-team and pentest engagements: service-account enumeration and impersonation (iam.serviceAccounts.getAccessToken / signJwt / signBlob, implicit delegation), the actAs (iam.serviceAccounts.actAs) PassRole-equivalent, metadata-server abuse via SSRF (compute instance OAuth tokens, required Metadata-Flavor header, scope limits), IAM privilege-escalation paths (Rhino/Praetorian catalogue), Cloud Storage and resource misconfig, and project-to-folder-to-organization pivots. Covers token minting, custom-role abuse, and GuardDuty/SCC-aware safe PoC. Load when a GCP project, service account key, gcloud session, or GCE SSRF is in scope and you need to enumerate, escalate, impersonate, or pivot."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: cloud
 surface: "Google Cloud Platform (GCP) project / IAM"
@@ -105,7 +105,7 @@ GCP's IAM model centers on **service accounts** (SAs): non-human identities that
 ## Quick Workflow
 
 1. **Identify the active identity:** `gcloud auth list`, `gcloud config list` — user vs. SA, which project.
-2. **Enumerate reachable permissions and SAs:** testable permissions, SA list, who can impersonate what, custom roles.
+2. **Enumerate reachable permissions and SAs:** check what you actually hold with `testIamPermissions` (not `list-testable-permissions`, which only lists applicable permissions), SA list, who can impersonate what, custom roles.
 3. **Map escalation edges:** token minting (`getAccessToken`/`signJwt`/`signBlob`/implicit delegation), `actAs` + resource create, `setIamPolicy`, custom-role edits.
 4. **Impersonate / escalate** along the shortest edge to a higher-privileged SA.
 5. **Pivot up the hierarchy:** project → folder → organization (org-level roles are the crown).
@@ -123,8 +123,11 @@ gcloud projects list                               # projects I can see
 # What can THIS identity actually do on a resource? (the key question)
 gcloud projects get-iam-policy <project>
 gcloud iam service-accounts list --project <project>
-# Test specific permissions without needing getIamPolicy:
+# list-testable-permissions lists the permissions that CAN apply to a resource (all applicable),
+# NOT the ones you hold. To learn what YOU can actually do, feed those into testIamPermissions.
 gcloud iam list-testable-permissions //cloudresourcemanager.googleapis.com/projects/<project>
+# What you actually hold (the real "can I?" oracle):
+gcloud projects test-iam-permissions <project> --permissions=iam.serviceAccounts.actAs,resourcemanager.projects.setIamPolicy
 # SA keys, custom roles, org structure
 gcloud iam service-accounts keys list --iam-account <sa_email>
 gcloud iam roles list --project <project>          # custom roles (often over-broad)
@@ -236,7 +239,7 @@ GCP IAM is hierarchical: roles granted at the **org** or **folder** level are in
 
 ## Command Arsenal
 
-The commands above cover the common path. The **full, copy-paste arsenal** — identity/permission enumeration (incl. programmatic `testIamPermissions`), the complete metadata dance (token/scopes/identity/attributes), the full impersonation set (`getAccessToken`/`signJwt`/`signBlob`/`implicitDelegation`/`generateIdToken` via gcloud *and* the IAM Credentials REST API), the `actAs`+service matrix (GCE/Functions/Run/Dataproc/Composer/Cloud Build/Deployment Manager) with the named **ConfusedFunction/ConfusedComposer/ImageRunner/Eventarc** service-to-service paths, IAM/custom-role abuse, storage/secret looting, org pivots, persistence, and Workload Identity Federation — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set.
+The commands above cover the common path. The **full, copy-paste arsenal** — identity/permission enumeration (incl. programmatic `testIamPermissions`), the complete metadata dance (token/scopes/identity/attributes), the full impersonation set (`getAccessToken`/`signJwt`/`signBlob`/`implicitDelegation`/`generateIdToken` via gcloud *and* the IAM Credentials REST API), the `actAs`+service matrix (GCE/Functions/Run/Dataproc/Composer/Cloud Build/Deployment Manager) with the named **ConfusedFunction/ConfusedComposer/ImageRunner/Eventarc** service-to-service paths, IAM/custom-role abuse, storage/secret looting, org pivots, persistence, and Workload Identity Federation — is in [`arsenal.md`](arsenal.md). Load it when you need the full set.
 
 Permission-selection guide:
 - **Can I impersonate?** Check `getAccessToken` → else `signJwt` → `signBlob` → `implicitDelegation`. Don't stop at the first denial.
@@ -309,7 +312,7 @@ Verify any CVE against the vendor advisory; the named Confused*/ImageRunner issu
 # 1. identity + project
 gcloud auth list ; gcloud config list ; gcloud projects list
 # 2. enumerate SAs + testable perms + custom roles
-gcloud iam service-accounts list ; gcloud iam list-testable-permissions //cloudresourcemanager.googleapis.com/projects/<p>
+gcloud iam service-accounts list ; gcloud projects test-iam-permissions <p> --permissions=<perm1>,<perm2>   # what you actually hold
 # 3. impersonate a higher SA
 gcloud auth print-access-token --impersonate-service-account=<target_sa>
 # 4. actAs escalation (create resource running as privileged SA) -> grab token -> delete resource

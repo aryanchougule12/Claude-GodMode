@@ -37,8 +37,8 @@ for b in 115200 57600 38400 19200 9600; do echo "== $b"; timeout 3 screen /dev/t
 
 # U-Boot: interrupt the countdown (press a key), then:
 printenv                                        # bootargs, bootcmd, security vars
-setenv bootargs "${bootargs} init=/bin/sh"      # boot straight to root shell (bypass login)
-saveenv ; boot
+setenv bootargs "${bootargs} init=/bin/sh"      # RAM-only, this boot only: root shell (bypass login)
+boot                                            # avoid saveenv: it writes the env to flash persistently
 # Dump flash-mapped memory from U-Boot over console/tftp:
 md.b 0x9f000000 0x100                           # memory display
 tftpboot 0x80000000 ... ; or sf probe; sf read ...   # SPI flash read via U-Boot

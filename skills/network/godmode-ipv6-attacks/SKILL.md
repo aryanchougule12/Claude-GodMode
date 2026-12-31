@@ -1,7 +1,7 @@
 ---
 name: godmode-ipv6-attacks
 description: "IPv6 attacks against dual-stack Windows/Active Directory networks for authorized red-team engagements: mitm6 rogue DHCPv6 + rogue DNS to become clients' primary DNS server, Router Advertisement (RA) spoofing and SLAAC-based address injection, WPAD delivery over IPv6, and relaying captured IPv6/NTLM authentication to LDAP/LDAPS for RBCD, Shadow Credentials, or directory dump. Covers why IPv6 is the frequent blind spot (DHCP snooping/DAI/RA Guard rarely deployed), dual-stack pivoting, and the mitm6+ntlmrelayx chain to domain compromise. Load when a Windows LAN is dual-stack or IPv6-enabled-by-default and IPv4 L2 defenses are hardened, or when LLMNR poisoning is too quiet/ineffective."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: network
 surface: "Dual-stack IPv6 Windows/AD network"

@@ -250,7 +250,7 @@ The strongest section — shellcode is highly visible to memory-aware defenders.
 ## Remediation
 
 Defensive hardening (report these):
-- **Exploit mitigations:** DEP/NX, ASLR, CFG/XFG, CET shadow stacks, and stack canaries make reliable shellcode execution far harder — ensure all are enabled and that binaries opt in (`/DYNAMICBASE /HIGHENTROPYVA /guard:cf /CETCOMPAT`).
+- **Exploit mitigations:** DEP/NX, ASLR, CFG (XFG, its type-hashed successor, was previewed but is not broadly shipped or enforced, so do not count on it), CET shadow stacks, and stack canaries make reliable shellcode execution far harder — ensure all are enabled and that binaries opt in (`/DYNAMICBASE /HIGHENTROPYVA /guard:cf /CETCOMPAT`).
 - **Memory protection:** EDR with in-memory scanning for unbacked executable regions and reflective loads; WDAC/code-integrity to limit what can run; HVCI.
 - **Script surface:** keep AMSI enabled, PowerShell ConstrainedLanguage mode and ScriptBlock logging on, to catch script-delivered shellcode (`godmode-windows-defense-evasion`).
 - **Fix the root bug:** shellcode only runs because of a memory-safety or injection flaw — remediate CWE-787/CWE-120/CWE-94 with safe APIs, bounds checks, and memory-safe languages; validate inputs at the sink.

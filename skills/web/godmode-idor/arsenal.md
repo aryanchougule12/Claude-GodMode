@@ -35,7 +35,9 @@ python3 -c "import hashids;print(hashids.Hashids().decode('gY'))"
 # Mongo ObjectId: 24 hex = 4-byte ts | 5-byte random | 3-byte counter -> predictable window
 python3 -c "import time;print(hex(int(time.time()))[2:])"   # craft the timestamp prefix
 # UUID classification
-#   v1: time-low/mid/hi + node(MAC) -> partially predictable; harvest a few, interpolate
+#   v1: time-low/mid/hi + node + clock_seq -> sandwich: your value, victim's, your value again;
+#       brute the 100-ns timestamps between them with the known node/clock_seq (AppSec Labs 2024-12-18)
+#   v7: 48-bit unix-ms prefix leaks creation time; 74 random bits -> leak, don't brute (RFC 9562)
 #   v4: random -> DO NOT brute; LEAK it from list/export/search/graphql/webhook/error
 # Snowflake / ULID: time-ordered -> adjacent ids are near in value, enumerable by time
 ```

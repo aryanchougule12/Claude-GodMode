@@ -1,7 +1,7 @@
 ---
 name: godmode-edr-evasion
 description: "How modern EDR/AV works and the red-team evasion concepts tested against it, at a methodology + detection level for authorized engagements. Covers EDR sensor architecture (userland API hooks, kernel callbacks ObRegisterCallbacks/PsSetCreateProcessNotifyRoutine, ETW and ETW-Ti, AMSI, minifilters), and evasion CONCEPTS: userland unhooking, direct vs indirect syscalls (Hell's Gate/Halo's Gate/SysWhispers lineage), call-stack spoofing, PPID spoofing, and the Bring-Your-Own-Vulnerable-Driver (BYOVD) concept — each paired with the telemetry and hunts defenders use to catch it. Load when reasoning about why a payload is caught, planning evasion testing against a known EDR, or building EDR-tamper detections. No turnkey loaders or weaponized code."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: infrastructure
 surface: "Windows endpoint — EDR/AV sensor"
@@ -28,9 +28,8 @@ tags:
   - purple-team
 mitre:
   - TA0005
-  - T1562
-  - T1562.001
-  - T1562.006
+  - TA0112
+  - T1685
   - T1106
   - T1055
   - T1620
@@ -56,9 +55,14 @@ related:
   - godmode-redteam-ops
 authorization: required
 sources:
-  - title: "MITRE ATT&CK — Impair Defenses: Disable or Modify Tools (T1562.001)"
-    url: "https://attack.mitre.org/techniques/T1562/001/"
+  - title: "MITRE ATT&CK — Disable or Modify Tools (T1685; replaces revoked T1562, T1562.001, T1562.006 in v20)"
+    url: "https://attack.mitre.org/techniques/T1685/"
+    date: "2026-09"
     kind: standard
+  - title: "Ceri Coburn (CCob) — In-Process Patchless AMSI Bypass (gist)"
+    url: "https://gist.github.com/CCob/fe3b63d80890fafeca982f76c8a3efdf"
+    date: "2022-04-17"
+    kind: research
   - title: "Elastic Security Labs — Doubling down: ETW callstacks"
     url: "https://www.elastic.co/security-labs/doubling-down-etw-callstacks"
     kind: research
@@ -135,7 +139,7 @@ The sensor injects a DLL into each process and **hooks** hot functions in `ntdll
 The sensor's driver registers kernel notification routines: `PsSetCreateProcessNotifyRoutine(Ex)`, `PsSetCreateThreadNotifyRoutine`, `PsSetLoadImageNotifyRoutine`, and `ObRegisterCallbacks` (to strip/limit handle access to protected processes). These fire in the kernel, **below** user-mode tampering, so they see process/thread/image creation regardless of userland tricks. This is why kernel-capable EDRs are far harder to evade from user mode — and why attackers move to BYOVD to reach the kernel.
 
 ### Layer 3 — ETW and ETW-Ti
-Event Tracing for Windows feeds the sensor rich events. **ETW-Ti (Microsoft-Windows-Threat-Intelligence)** is a protected provider that reports sensitive operations (memory allocation/protection changes, `NtSetThreadContext`, injection primitives) from the kernel side of the syscall transition — so user-mode "ETW patching" generally **cannot** suppress ETW-Ti (CrowdStrike; Elastic). Ordinary user-mode ETW (e.g. the .NET CLR provider) *can* be tampered with, which is what AMSI/ETW-patch techniques target.
+Event Tracing for Windows feeds the sensor rich events. **ETW-Ti (Microsoft-Windows-Threat-Intelligence)** is a protected provider that reports sensitive operations (memory allocation/protection changes, `NtSetContextThread`, injection primitives) from the kernel side of the syscall transition — so user-mode "ETW patching" generally **cannot** suppress ETW-Ti (CrowdStrike; Elastic). Ordinary user-mode ETW (e.g. the .NET CLR provider) *can* be tampered with, which is what AMSI/ETW-patch techniques target.
 
 ### Layer 4 — AMSI
 The Antimalware Scan Interface lets script hosts (PowerShell, VBScript, JScript, WSH, .NET, Office VBA) submit content to the registered AV for scanning before execution — the main defense against fileless script payloads. Lives in user mode (`amsi.dll`), hence a frequent evasion target (covered in depth in `godmode-windows-defense-evasion`).
@@ -164,12 +168,12 @@ Because return-address/call-stack inspection is how many products catch syscall 
 ### PPID spoofing (T1134.004)
 Create a process with a **forged parent** (via `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`) so, e.g., a payload appears to be a child of `explorer.exe` instead of a suspicious parent — defeating naive parent-child heuristics. Conceptually simple, widely known, and now well-detected (the spoofing call itself is telemetry).
 
-### BYOVD — Bring Your Own Vulnerable Driver (T1068 → T1562.001)
+### BYOVD — Bring Your Own Vulnerable Driver (T1068 → T1685)
 To reach the kernel (Layers 2 & 5) from user mode, load a **legitimately signed but vulnerable** driver and abuse its flaw to run kernel-level primitives — typically to unregister the EDR's kernel callbacks, strip its `ObRegisterCallbacks` protections, or terminate its protected processes. This is the dominant modern "EDR killer" pattern (Talos; Sophos "Terminator"/variants; Qilin "Killer Ultra" via Zemana driver CVE-2024-1853). **Concept and detection only here** — no driver-exploit code. The defensive artifacts (vulnerable driver hashes) are catalogued at LOLDrivers.
 
-### Telemetry blinding — the "EDR killer" family (T1562.001 / T1562.006)
+### Telemetry blinding — the "EDR killer" family (T1685)
 
-Rather than evade the sensor, this class **silences** it. Three sub-patterns dominate modern intrusions and are all catalogued, with their observables, in [`arsenal.md`](arsenal.md):
+Rather than evade the sensor, this class **silences** it. Three sub-patterns dominate modern intrusions; their observables are in the Technique Catalog table below, and the BYOVD/callback-removal class is also in section 1 of [`arsenal.md`](arsenal.md):
 
 - **BYOVD process kill (EDRKillShifter / AuKill / Terminator-class):** a user-mode loader installs a signed-but-vulnerable driver as a service, then uses the driver's kernel R/W to terminate or suspend EDR processes and threads. EDRKillShifter (Sophos, RansomHub, May 2024) carries different drivers per incident (e.g. `RentDrv2`, `ThreatFireMonitor`). By August 2025 a Singapore CSA advisory tied an EDRKillShifter-derived killer to ≥8 ransomware crews (Qilin, Medusa, INC).
 - **Callback removal (EDRSandblast-class):** same BYOVD entry, but instead of killing the process it enumerates the kernel `PsSet*NotifyRoutine` / `ObRegisterCallbacks` arrays and unregisters the EDR's callbacks, leaving the process alive but blind.
@@ -181,25 +185,25 @@ The unifying detection: **a managed host going quiet is itself the incident.** A
 
 ## Technique Catalog & Detection
 
-Consolidated view — each concept above, mapped to the sensor layer it targets, its primary defender observable, and the hardening that closes it. The exhaustive catalog (every named variant, API/telemetry footprint, and the exact Sysmon/ETW/Elastic rule family) is in [`arsenal.md`](arsenal.md); load it when you need the full matrix for a specific EDR.
+Consolidated view — each concept above, mapped to the sensor layer it targets, its primary defender observable, and the hardening that closes it. [`arsenal.md`](arsenal.md) groups the same classes, plus injection, footprint-reduction and network concealment, by detection and hardening; this table is the reference for the EDR-specific rows.
 
 | Technique | ATT&CK | Targets layer | Primary observable | Detection | Hardening |
 |---|---|---|---|---|---|
-| Userland unhooking | T1562.001 | L1 hooks | `ntdll` `.text` written/restored; hooks missing vs baseline | In-memory `.text` vs disk diff (pe-sieve/Moneta); `NtProtectVirtualMemory` RW→RX on `ntdll` | Kernel-grounded EDR; hook-integrity self-check |
-| Direct syscalls (Hell's/Halo's Gate) | T1106 / T1562.001 | L1 hooks | `syscall` return address outside `ntdll` | Return-address check; ETW-Ti sees real caller (Palo Alto) | ETW-Ti + kernel callbacks, not hooks alone |
+| Userland unhooking | T1685 | L1 hooks | `ntdll` `.text` written/restored; hooks missing vs baseline | In-memory `.text` vs disk diff (pe-sieve/Moneta); `NtProtectVirtualMemory` RW→RX on `ntdll` | Kernel-grounded EDR; hook-integrity self-check |
+| Direct syscalls (Hell's/Halo's Gate) | T1106 / T1685 | L1 hooks | `syscall` return address outside `ntdll` | Return-address check; ETW-Ti sees real caller (Palo Alto) | ETW-Ti + kernel callbacks, not hooks alone |
 | Indirect syscalls (HellsHall) | T1106 | L1 hooks + naive RA check | `syscall` runs in `ntdll` but stack is implausible | Call-stack validation at syscall time (Elastic ETW callstacks) | Full stack validation, not first-frame only |
-| Call-stack spoofing | T1055 / T1562 | stack detection | unbacked/gadget frames; repeated return gadget | ETW-Ti call-stack frame-backing analysis | Stack-frame integrity; combine with memory scan |
-| Hardware-breakpoint patchless AMSI/ETW | T1562.001 | L1/L4 (no bytes patched) | `NtSetThreadContext` setting Dr0–Dr3 on self/thread | Kernel-Audit-API-Calls / ETW-Ti `NtSetThreadContext` telemetry (Praetorian, CrowdStrike) | ETW-Ti consuming EDR; alert on debug-register writes |
+| Call-stack spoofing | T1055 / T1685 | stack detection | unbacked/gadget frames; repeated return gadget | ETW-Ti call-stack frame-backing analysis | Stack-frame integrity; combine with memory scan |
+| Hardware-breakpoint patchless AMSI/ETW | T1685 | L1/L4 (no bytes patched) | `NtSetContextThread` setting Dr0–Dr3 on self/thread | Kernel-Audit-API-Calls / ETW-Ti `NtSetContextThread` telemetry (Praetorian, CrowdStrike) | ETW-Ti consuming EDR; alert on debug-register writes |
 | PPID spoofing | T1134.004 | L2 heuristics | reported parent ≠ real creator | Sysmon EID 1 parent attribute vs actual caller | Correlate true creator; don't trust PPID alone |
-| BYOVD process kill (EDRKillShifter) | T1068 → T1562.001 | L2/L5 kernel | vulnerable driver service create + load; EDR proc death | Sysmon EID 6 driver-load hash vs LOLDrivers; sensor-stop alert | HVCI + MS blocklist + LOLDrivers hashes; PPL |
-| Callback removal (EDRSandblast) | T1562.001 | L2 callbacks | driver load then callbacks unregister; sensor blind-not-dead | Kernel callback-array integrity; telemetry-gap hunt | HVCI; kernel-callback tamper detection |
-| WFP comms blocking (EDRSilencer) | T1562.006 | telemetry egress | persistent WFP filters naming EDR binaries | Enumerate/alert on WFP filter adds (registry); agent heartbeat loss | Agent tamper-protection; cloud-side heartbeat alerting |
+| BYOVD process kill (EDRKillShifter) | T1068 → T1685 | L2/L5 kernel | vulnerable driver service create + load; EDR proc death | Sysmon EID 6 driver-load hash vs LOLDrivers; sensor-stop alert | HVCI + MS blocklist + LOLDrivers hashes; PPL |
+| Callback removal (EDRSandblast) | T1685 | L2 callbacks | driver load then callbacks unregister; sensor blind-not-dead | Kernel callback-array integrity; telemetry-gap hunt | HVCI; kernel-callback tamper detection |
+| WFP comms blocking (EDRSilencer) | T1685 | telemetry egress | persistent WFP filters naming EDR binaries | Enumerate/alert on WFP filter adds (registry); agent heartbeat loss | Agent tamper-protection; cloud-side heartbeat alerting |
 
 ---
 
 ## Bypass Playbook
 
-Defense-mapping only — technique → the control it defeats → how defenders still catch it. No implementations; the conceptual catalog is in [`arsenal.md`](arsenal.md).
+Defense-mapping only — technique → the control it defeats → how defenders still catch it. No implementations.
 
 | Technique | Defeats | Caught by |
 |---|---|---|
@@ -207,7 +211,7 @@ Defense-mapping only — technique → the control it defeats → how defenders 
 | Direct syscalls | Userland hooks + import-based detection | Non-`ntdll` syscall return address; kernel/ETW-Ti caller view |
 | Indirect syscalls | Hooks + naive return-address check | Call-stack frame-backing validation (ETW-Ti) |
 | Call-stack spoofing | Stack-walk detection | Repeated gadget / unbacked frame heuristics |
-| Patchless HWBP AMSI/ETW | Byte-patch AMSI/ETW signatures | `NtSetThreadContext` + debug-register telemetry |
+| Patchless HWBP AMSI/ETW | Byte-patch AMSI/ETW signatures | `NtSetContextThread` + debug-register telemetry |
 | PPID spoofing | Parent-child heuristics | Real-creator correlation; the spoofing call is logged |
 | BYOVD (kill/callback) | Kernel callbacks + sensor self-protection (L2/L5) | Driver-load hash hunting; sensor-silence = incident |
 | WFP filter blocking | Telemetry exfil to cloud | WFP filter enumeration; agent heartbeat loss |
@@ -225,7 +229,7 @@ Verify every CVE against the vendor advisory before relying on it.
 | 2024-05 | **EDRKillShifter** — RansomHub BYOVD loader; per-incident drivers (`RentDrv2`, `ThreatFireMonitor`) terminate EDR processes | Kernel-capable EDR | Sophos (found May 2024); Trend Micro (Water Bakunawa) |
 | 2025-08 | **EDRKillShifter-derived killers adopted by ≥8 ransomware crews** (Qilin, Medusa, INC) | EDR process termination | Singapore CSA AD-2025-018 |
 | 2024-10 | **EDRSilencer** — abuses Windows Filtering Platform to drop EDR agent telemetry (persistent filters) | Agent→cloud telemetry | Trend Micro — seen in-the-wild integration attempts |
-| 2025-01 | **Patchless AMSI/ETW via hardware breakpoints** — Dr0–Dr3 + vectored-exception handler, no bytes patched | AMSI/ETW signature checks | Praetorian; detection via `NtSetThreadContext` ETW-Ti |
+| 2022-04 → | **Patchless AMSI/ETW via hardware breakpoints** — Dr0–Dr3 + vectored-exception handler, no bytes patched; public since about 2022 (CCob in-process gist, 2022-04-17) | AMSI/ETW signature checks | Praetorian, CrowdStrike; detection via `NtSetContextThread` ETW-Ti |
 | 2024 | **CVE-2024-1853** — Zemana anti-keylogger driver arbitrary process termination (Qilin "Killer Ultra") | EDR process termination | Verify vs. advisory before citing |
 | 2023→ | **Terminator-class / AuKill EDR killers** via BYOVD (Zemana `zamguard`/`zam64`, `procexp`) | Kernel-capable EDR | Sophos; Sophos AuKill; sold on illicit markets |
 | 2021 | **CVE-2021-21551** — Dell `dbutil_2_3.sys` kernel R/W (classic BYOVD primitive) | Kernel privilege / callback removal | Long-standing LOLDriver example |
@@ -270,11 +274,11 @@ The strongest section. How each concept is caught — build and report these.
 ### Detecting telemetry blinding / EDR killers (EDRKillShifter, EDRSandblast, EDRSilencer)
 - **BYOVD kill/callback:** Sysmon **EID 6 (DriverLoad)** + `Microsoft-Windows-Kernel-PnP` — match driver hashes to LOLDrivers, flag a service created for a driver in a user-writable path immediately before an EDR process dies or stops reporting. Correlate with the sensor's own health/heartbeat telemetry.
 - **WFP comms blocking (EDRSilencer):** enumerate WFP filters (`netsh wfp show filters`, or the filter registry) and alert on persistent filters whose app-ID names a security vendor binary; watch for an agent that stops checking in to its cloud console while the host is clearly still up (Trend Micro).
-- **Patchless AMSI/ETW (hardware breakpoints):** `Microsoft-Windows-Kernel-Audit-API-Calls` / ETW-Ti `NtSetThreadContext` events that set debug registers (Dr0–Dr3) on a thread — CrowdStrike and Praetorian key detections on exactly this, since the AMSI/ETW bytes are never touched.
-- **The meta-signal:** treat *any* managed host that abruptly stops reporting, or whose sensor service stops/reconfigures, as an incident (T1562.001/.006) — the "going dark" is more reliable than the specific tool.
+- **Patchless AMSI/ETW (hardware breakpoints):** `Microsoft-Windows-Kernel-Audit-API-Calls` / ETW-Ti `NtSetContextThread` events that set debug registers (Dr0–Dr3) on a thread — CrowdStrike and Praetorian key detections on exactly this, since the AMSI/ETW bytes are never touched.
+- **The meta-signal:** treat *any* managed host that abruptly stops reporting, or whose sensor service stops/reconfigures, as an incident (T1685) — the "going dark" is more reliable than the specific tool.
 
 ### Cross-cutting
-- **ATT&CK data sources:** Process, Module Load, Driver, Windows Registry, Command Execution, Sensor Health, Firewall. Alert on **EDR/AV service stop, config change, WFP filter add, or telemetry gap** (T1562.001/.006) — a dip in a host's event volume is itself a signal.
+- **ATT&CK data sources:** Process, Module Load, Driver, Windows Registry, Command Execution, Sensor Health, Firewall. Alert on **EDR/AV service stop, config change, WFP filter add, or telemetry gap** (T1685) — a dip in a host's event volume is itself a signal.
 - **Hunt:** any process writing to `ntdll` `.text`; syscall events with non-`ntdll` return addresses; driver loads matching LOLDrivers; a managed host that abruptly stops reporting.
 
 ---
@@ -316,11 +320,12 @@ Defensive hardening to resist and detect evasion (report these):
 
 ## Key References
 
-- ATT&CK: TA0005; T1562 (+.001/.006), T1106, T1055, T1620, T1068, T1014, T1134.004, T1574, T1027. CWE-693.
-- MITRE ATT&CK — Impair Defenses: Disable or Modify Tools — https://attack.mitre.org/techniques/T1562/001/
+- ATT&CK (v20): TA0005 Stealth, TA0112 Defense Impairment (v20 split of the old Defense Evasion tactic); T1685 (replaces revoked T1562, T1562.001, T1562.006), T1106, T1055, T1620, T1068, T1014, T1134.004, T1574, T1027. CWE-693.
+- MITRE ATT&CK — Disable or Modify Tools (T1685) — https://attack.mitre.org/techniques/T1685/
 - Elastic Security Labs — Doubling down: ETW callstacks — https://www.elastic.co/security-labs/doubling-down-etw-callstacks
 - Palo Alto Networks — Malicious Direct Syscall Detection — https://www.paloaltonetworks.com/blog/security-operations/a-deep-dive-into-malicious-direct-syscall-detection
 - CrowdStrike — Patchless AMSI bypass detection — https://www.crowdstrike.com/en-us/blog/crowdstrike-investigates-threat-of-patchless-amsi-bypass-attacks
+- CCob — In-Process Patchless AMSI Bypass (2022-04-17) — https://gist.github.com/CCob/fe3b63d80890fafeca982f76c8a3efdf
 - Cisco Talos — Exploring vulnerable Windows drivers — https://blog.talosintelligence.com/exploring-vulnerable-windows-drivers/
 - LOLDrivers — https://www.loldrivers.io/
 - Sophos — Terminator EDR-killer and variants — https://www.sophos.com/en-us/news/itll-be-back-attackers-still-abusing-terminator-tool-and-variants

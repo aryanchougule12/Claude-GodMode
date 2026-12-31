@@ -75,11 +75,14 @@ Fix side: add the header to Vary (or strip it at the edge).
 ## 8. Framework cache-control / props gaps (modern)
 
 ```text
-Next.js (CVE-2024-46982): malformed Cache-Control on a non-dynamic SSR route -> CDN caches poisoned
-  pageProps JSON (DoS; possibly script execution in site context). Fixed 13.5.7 / 14.2.10.
+Next.js (CVE-2024-46982): x-now-route-matches request header makes a non-dynamic Pages Router SSR route
+  pass the internal SSG check, so Next.js itself caches it (s-maxage=1, stale-while-revalidate); with
+  __nextDataReq the JSON pageProps is cached for the HTML route (DoS), and reflected getServerSideProps
+  values become stored XSS. Fixed 13.5.7 / 14.2.10. Defeats: CDN-side key hardening, because the cache
+  that is poisoned is the framework's own.
 RSC/flight payloads cached under a shared key.
-Nuxt (CVE-2025-27415): framework cache-key handling.
-Probe SSR data routes (/_next/data/...) and crafted Cache-Control; verify it caches cross-user.
+Nuxt (CVE-2025-27415): /?/_payload.json + a CDN that ignores the query string. Fixed 3.16.0.
+Probe on a cache-busted key; verify it caches cross-user.
 ```
 
 ## 9. Smuggling-assisted cache poisoning

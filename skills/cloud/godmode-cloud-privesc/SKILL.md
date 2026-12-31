@@ -1,7 +1,7 @@
 ---
 name: godmode-cloud-privesc
 description: "Cross-provider cloud privilege-escalation and pivoting methodology for authorized red-team and pentest engagements: the universal chain SSRF → instance/metadata service → role/SA credentials → IAM escalation → lateral pivot, across AWS, Azure/Entra, and GCP. Covers OIDC trust abuse (GitHub Actions / CI → cloud via missing sub/aud conditions), cross-account AssumeRole and cross-project/SA impersonation, confused-deputy and federation (SAML/OIDC) trust flaws, keyless-auth misconfig, multi-cloud and cloud-to-on-prem pivots, blast-radius mapping, and CSPM/GuardDuty/Defender/SCC evasion awareness. Load when escalating privileges or pivoting in any cloud, when an SSRF reaches a metadata endpoint, or when CI/OIDC federation trust is in scope."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: cloud
 surface: "Multi-cloud (AWS / Azure / GCP) IAM & federation"
@@ -186,18 +186,12 @@ Secrets found in one cloud often unlock another (a GCP key in an AWS Secrets Man
 
 ## Blast-Radius Mapping
 
-After each escalation, answer: *what can this identity touch, and does it cross my scope?*
+After each escalation, answer: *what can this identity touch, and does it cross my scope?* Map the blast radius with each provider's own tooling and skill rather than repeating their syntax here:
 
-```bash
-# AWS — map identities, resources, and attack paths
-cloudfox aws --profile cur all ; pacu -> run iam__enum_permissions
-# GCP — testable permissions + hierarchy
-gcloud iam list-testable-permissions //cloudresourcemanager.googleapis.com/projects/<p>
-# Azure — directory + RBAC graph
-roadrecon gather && roadrecon gui ; az role assignment list --all
-# Secrets everywhere (fuel for the next hop)
-trufflehog filesystem ./repo ; aws secretsmanager list-secrets ; gcloud secrets list ; az keyvault secret list
-```
+- **AWS** — `cloudfox aws ... all-checks`, PMapper, Pacu `iam__enum_permissions`. See `godmode-aws`.
+- **Azure/Entra** — `roadrecon gather`/gui, `az role assignment list --all`. See `godmode-azure-entra`.
+- **GCP** — `testIamPermissions` for what you actually hold (not `list-testable-permissions`), `gcloud projects get-ancestors`. See `godmode-gcp`.
+- **Secrets** everywhere (fuel for the next hop) — Secrets Manager/SSM, Key Vault, Secret Manager, CI secrets; cross-cloud keys are the real prize.
 
 Stop and document the moment a pivot would cross an account/tenant/project not in scope.
 
@@ -272,7 +266,7 @@ aws sts get-caller-identity ; az account show ; gcloud auth list
 # 2. harvest creds (highest yield)
 #    SSRF->metadata (see chain above) | OIDC token exchange | leaked secrets (trufflehog)
 # 3. find the edge
-pacu iam__privesc_scan | gcloud list-testable-permissions | roadrecon gui | read trust policies
+pacu iam__privesc_scan | gcloud projects test-iam-permissions | roadrecon gui | read trust policies
 # 4. pivot (re-inventory each hop): AssumeRole / impersonate / actAs / consent / federation
 # 5. map blast radius with cloudfox/scoutsuite; STOP at scope boundaries
 # 6. prove the edge with a benign call; delete created roles/keys/bindings; report trust fixes

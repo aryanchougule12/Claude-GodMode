@@ -1,7 +1,7 @@
 ---
 name: godmode-cicd-secrets
 description: "CI/CD secret and cloud-identity abuse for authorized assessments: extract secrets from pipeline environments, logs, and build artifacts (GitHub Actions ACTIONS_RUNTIME_TOKEN / ArtiPACKED artifact leaks), abuse OIDC federation to assume cloud roles (GitHub/GitLab → AWS STS, GCP Workload Identity, Azure) when trust policies miss a scoped sub condition, steal runner registration/GITHUB tokens, poison artifacts and caches to exfiltrate, exploit vault/secret-manager misconfiguration, and understand secret-dump-to-log compromises (tj-actions CVE-2025-30066) and worm-driven secret harvesting (Shai-Hulud + TruffleHog). Load when a pipeline exposes secrets, OIDC, or cloud credentials, after getting execution on a runner, or when reviewing CI secret handling and cloud trust policies."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: cicd
 surface: "CI/CD secrets, runner tokens, and cloud OIDC federation"
@@ -188,7 +188,7 @@ The finding is usually *the trust policy*, not the token: report the exact missi
 
 ### Runner registration token theft
 
-The runner registration/removal token (and the long-lived PAT behind self-hosted runner setup) lets an attacker register a rogue runner to intercept jobs, or persist. Found in runner config (`.runner`, `.credentials`), setup scripts, or minted via an over-permissioned `GITHUB_TOKEN` (`administration` scope). On GitLab, the runner registration token / authentication token plays the same role.
+The runner registration/removal token (and the long-lived PAT behind self-hosted runner setup) lets an attacker register a rogue runner to intercept jobs, or persist. Found in runner config (`.runner`, `.credentials`), setup scripts, or minted via a PAT/GitHub App token with repo `administration` (the workflow `GITHUB_TOKEN` has **no** `administration` permission and cannot manage runners). On GitLab, the runner registration token / authentication token plays the same role.
 
 ### Cache poisoning for secret exfiltration
 
@@ -200,7 +200,7 @@ CI often authenticates to HashiCorp Vault / cloud secret managers via a CI ident
 
 ### Secret-dump-to-log and worm harvesting (the 2025 class)
 
-A backdoored action can harvest the *whole* runner's secrets without you writing a payload. **tj-actions/changed-files (CVE-2025-30066)** base64-encoded a dump of the runner process memory into the **public build log**, exposing every secret and the `GITHUB_TOKEN` across 23k+ repos — anyone could read the logs after the fact. **Shai-Hulud** (npm worm) ran **TruffleHog** on the runner/host to find more secrets, exfiltrated them by committing to a public GitHub repo under the victim's account, and minted new workflows to persist. For an assessment, the lessons are concrete: (1) build **logs are a secret store** — scan historical logs; (2) any third-party action is a potential secret-exfil channel — a mutable-tag reference is a standing exposure; (3) **once a secret touches a runner that ran untrusted/compromised code, treat it as burned** and recommend rotation.
+A backdoored action can harvest the *whole* runner's secrets without you writing a payload (canonical tj-actions write-up: `godmode-cicd-pipeline`). **tj-actions/changed-files (CVE-2025-30066)** base64-encoded a dump of the runner process memory into the **public build log**, exposing every secret and the `GITHUB_TOKEN` across 23k+ repos — anyone could read the logs after the fact. **Shai-Hulud** (npm worm) ran **TruffleHog** on the runner/host to find more secrets, exfiltrated them by committing to a public GitHub repo under the victim's account, and minted new workflows to persist. For an assessment, the lessons are concrete: (1) build **logs are a secret store** — scan historical logs; (2) any third-party action is a potential secret-exfil channel — a mutable-tag reference is a standing exposure; (3) **once a secret touches a runner that ran untrusted/compromised code, treat it as burned** and recommend rotation.
 
 ```bash
 # Scan historical run logs for leaked/transformed secrets (authorized)
@@ -214,7 +214,7 @@ gh run list -R <org>/<repo> --limit 50 --json databaseId -q '.[].databaseId' | w
 
 ## Command Arsenal
 
-The blocks above cover the common path. The **full, copy-paste arsenal** — runner-env/inter-step harvesting, static scanning (trufflehog/gitleaks/gato) across history and logs, the complete ArtiPACKED artifact-pull + `ACTIONS_RUNTIME_TOKEN` flow, the full OIDC→cloud exchange for AWS/GCP/Azure with claim inspection, runner-registration-token theft, cache-poisoning-for-exfil, and Vault/secret-manager enumeration — is in [`arsenal.md`](arsenal.md). Load it for the exhaustive set for a specific secret source or cloud.
+The blocks above cover the common path. The **full, copy-paste arsenal** — runner-env/inter-step harvesting, static scanning (trufflehog/gitleaks/gato) across history and logs, the complete ArtiPACKED artifact-pull + `ACTIONS_RUNTIME_TOKEN` flow, the full OIDC→cloud exchange for AWS/GCP/Azure with claim inspection, runner-registration-token theft, cache-poisoning-for-exfil, and Vault/secret-manager enumeration — is in [`arsenal.md`](arsenal.md). Load it for the full set for a specific secret source or cloud.
 
 Minimum high-signal set:
 ```bash
@@ -233,7 +233,7 @@ Stealing a secret or an identity usually means stepping around a mask, a scope, 
 - **Log masking** is a literal match. *Bypass:* transform the secret (base64/split/`sha256`/JSON) or dump process memory (tj-actions) so the literal never prints. *Observable:* entropy/base64 blobs in logs; `$GITHUB_OUTPUT` leakage.
 - **OIDC over long-lived keys** is meant to shrink blast radius. *Bypass:* the token is only as safe as the **cloud trust policy** — a missing/loose `sub` (or GCP WIF attribute condition, or Azure federated `subject`) lets *any* matching (or PPE'd fork) workflow assume the role. The finding is the policy, not the token. *Observable:* `AssumeRoleWithWebIdentity` with a `sub` that doesn't match an expected repo/branch/environment.
 - **Token audience binding** limits reuse. *Bypass:* request the token with the right `audience` for the target cloud — a token minted for `sts.amazonaws.com` is useless against GCP; mint per-cloud. *Observable:* OIDC token requests for unexpected audiences.
-- **`GITHUB_TOKEN` least privilege** limits what execution buys you. *Bypass:* find workflows with `write-all`/`administration`; those enable runner-registration theft and repo writes. *Observable:* `administration`-scope token use; new runner registrations.
+- **`GITHUB_TOKEN` least privilege** limits what execution buys you. *Bypass:* find workflows with `write-all` (broad repo writes). Runner-registration theft needs a PAT/App token with repo `administration` — the GITHUB_TOKEN has no `administration` scope. *Observable:* admin-token runner-management calls; new runner registrations.
 
 ---
 
@@ -261,7 +261,7 @@ Verify advisory/version details against the source before asserting applicabilit
 ## Detection / Defender View
 
 - **Cloud side (highest signal):** CloudTrail `AssumeRoleWithWebIdentity` / GCP STS token exchanges / Azure federated-credential sign-ins from unexpected repos, branches, or at unusual times; alert when the `sub` of a web-identity assume doesn't match an expected repo/environment.
-- **GitHub:** OIDC token requests (`id-token`) from PR-triggered runs; artifact downloads of sensitive artifacts; new self-hosted runner registrations; `GITHUB_TOKEN` used for `administration` scope.
+- **GitHub:** OIDC token requests (`id-token`) from PR-triggered runs; artifact downloads of sensitive artifacts; new self-hosted runner registrations; runner-management REST calls made with an admin PAT/App token (not the GITHUB_TOKEN, which lacks `administration`).
 - **Logs:** base64/entropy strings in build logs (masking-bypass); secrets appearing in `$GITHUB_OUTPUT`.
 - **Runner:** outbound to OAST/unknown hosts right after secrets are set; processes reading `.credentials`/`.runner`.
 - **Hunt:** cloud roles whose trust policy federates a CI provider with no `sub` condition; Vault JWT roles with wildcard `bound_claims`; artifacts containing `.git` or `ACTIONS_RUNTIME_TOKEN`; **base64/memory-dump blobs in build logs** (tj-actions pattern) and historical logs that were public; TruffleHog execution on runners and attacker-created public repos holding dumped secrets (Shai-Hulud); any secret that touched a runner which ran a compromised/untrusted action — treat as burned and rotate.

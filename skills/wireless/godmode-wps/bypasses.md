@@ -19,7 +19,7 @@ WPS enabled (wash)?
 
 The visible defense: APs count WPS failures and **lock** the registrar.
 - **Pixie Dust bypasses it in practice** — a single normal-looking exchange, often succeeds even when `Locked=Yes`. Always try it first.
-- For online brute: pace with `-d`/`-l`/`-r x:y`, and `reaver --restore` to resume. Some APs auto-unlock after a timeout; others stay locked until **reboot** (don't expect to brute through a permanent lock).
+- For online brute: pace with `-d`/`-l`/`-r x:y`, and re-run reaver to resume (it offers to restore the saved `<BSSID>.wpc` session; `-s <file>` restores a specific one). Some APs auto-unlock after a timeout; others stay locked until **reboot** (don't expect to brute through a permanent lock).
 - Lockout does **not** stop Pixie, null-PIN, or prediction — don't let a "Locked" flag make you skip those.
 
 ## 3. Patched CSPRNG nonces

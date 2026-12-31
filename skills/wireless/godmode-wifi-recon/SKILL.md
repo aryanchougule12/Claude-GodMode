@@ -1,7 +1,7 @@
 ---
 name: godmode-wifi-recon
 description: "Wireless reconnaissance for authorized 802.11 assessments: choose the right USB adapter/chipset for monitor mode and packet injection, enable monitor mode with airmon-ng (and kill interfering processes), scan 2.4/5/6 GHz with airodump-ng and kismet, war-drive with GPS, map APs to their clients, read RSN/security capabilities (PMF/MFP, WPS, cipher/auth), and plan channel hopping vs. locking. Load this before any Wi-Fi attack to enumerate targets, pick BSSIDs/channels, and decide which godmode-wifi-* attack applies. Covers hidden SSID discovery, client probe-request harvesting, and signal/location mapping."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "802.11 wireless networks"
@@ -77,9 +77,15 @@ sources:
   - title: "Kismet — GPS & wardriving / Kismet DB"
     url: "https://www.kismetwireless.net/docs/readme/gps/gps/"
     kind: docs
-  - title: "Aircrack-ng — airodump-ng (hidden SSID / MFP columns)"
+  - title: "Aircrack-ng — airodump-ng (hidden SSID, ENC/CIPHER/AUTH columns)"
     url: "https://www.aircrack-ng.org/doku.php?id=airodump-ng"
     kind: docs
+  - title: "hcxdumptool example workflow (BPF scoping, rcascan, 7.x)"
+    url: "https://github.com/ZerBea/hcxdumptool/blob/master/docs/example.md"
+    kind: docs
+  - title: "airodump-ng source (AKM to AUTH column mapping; no PMF column)"
+    url: "https://github.com/aircrack-ng/aircrack-ng/blob/master/src/airodump-ng/airodump-ng.c"
+    kind: tool
 ---
 
 # Wi-Fi Reconnaissance — Adapters, Monitor Mode, Scanning & Mapping
@@ -188,7 +194,14 @@ Reading the output:
 | `ESSID` | network name (`<length: 0>` = hidden) | identify / KARMA fodder |
 | lower table `STATION` / `BSSID` | clients and what they're associated to / probing for | client targeting, KARMA |
 
-**MFP / PMF:** airodump-ng's `MFP` column (or inspect the RSN IE in the pcap with Wireshark: `wlan.rsn.capabilities.mfpc` / `mfpr`) tells you whether Protected Management Frames are optional vs required — decisive for deauth-based techniques.
+**MFP / PMF:** airodump-ng has no PMF column. Its AUTH column shows `SAE` (WPA3-Personal, PMF mandatory) or `CMAC` (a SHA-256/SHA-384 AKM, usually deployed with PMF), but the authoritative signal is the RSN capabilities in the beacon: MFPC = PMF capable (optional), MFPR = PMF required. Read them from the survey capture:
+
+```bash
+tshark -r survey-01.cap -Y 'wlan.fc.type_subtype == 8 && wlan.rsn.capabilities' \
+  -T fields -e wlan.bssid -e wlan.ssid -e wlan.rsn.capabilities.mfpc -e wlan.rsn.capabilities.mfpr | sort -u
+```
+
+PMF required defeats spoofed deauth/disassoc; PMF optional only protects clients that negotiated it.
 
 ---
 
@@ -254,8 +267,10 @@ sudo airodump-ng wlan0mon        # watch STATION rows' "Probe" field
 `hcxdumptool` can passively/actively collect PMKIDs and handshakes across channels while you survey — feeds `godmode-wpa2-psk`:
 
 ```bash
-# modern hcxdumptool: collect to pcapng; see godmode-wpa2-psk for the full flow & flags
-sudo hcxdumptool -i wlan0mon -w recon.pcapng
+# hcxdumptool 6.3+/7.x: plain interface (it sets monitor mode itself). Passive survey, no attack:
+sudo hcxdumptool -i wlan0 --rcascan=passive --rds=3 -F
+# opportunistic capture ONLY against in-scope BSSIDs (BPF from --bpfc; see godmode-wpa2-psk):
+sudo hcxdumptool -i wlan0 -c 6a --rds=1 --bpf=scope.bpf -w recon.pcapng
 ```
 
 ### WPS enumeration
@@ -329,3 +344,5 @@ sudo kismet -c wlan0
 - Kismet documentation — https://www.kismetwireless.net/docs/
 - ZerBea — hcxdumptool — https://github.com/ZerBea/hcxdumptool
 - HackTricks — Pentesting Wifi — https://book.hacktricks.xyz/generic-methodologies-and-resources/pentesting-wifi
+- hcxdumptool example workflow (BPF scoping, rcascan, 7.x) — https://github.com/ZerBea/hcxdumptool/blob/master/docs/example.md
+- airodump-ng source (AKM to AUTH column mapping; no PMF column) — https://github.com/aircrack-ng/aircrack-ng/blob/master/src/airodump-ng/airodump-ng.c

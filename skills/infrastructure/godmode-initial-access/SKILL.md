@@ -1,7 +1,7 @@
 ---
 name: godmode-initial-access
 description: "Initial-access tradecraft for authorized red-team engagements (ATT&CK TA0001): payload-delivery vectors and their tradeoffs — spearphishing attachments/links, HTML smuggling, container files (ISO/IMG/VHD/ZIP) carrying LNK/CHM/script droppers, ClickFix/FakeCaptcha clipboard-paste execution (T1204.004), Office macro and template-injection concepts, Mark-of-the-Web bypass, valid-account abuse, AiTM and OAuth device-code phishing, quishing, external-facing exploitation, drive-by compromise, trusted-relationship and removable-media vectors. For each vector: when to choose it, OPSEC footprint, user-execution dependency, and the defender telemetry that catches it. Load when planning or triaging how a foothold is established on an engagement, choosing a delivery vector, or building the detection story for a phishing/payload-delivery simulation."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: infrastructure
 surface: "Enterprise perimeter / email / endpoint (initial foothold)"
@@ -52,7 +52,7 @@ mitre:
   - T1027.012
   - T1553.005
   - T1221
-  - T1137
+  - T1059.005
 cwe:
   - CWE-1021
   - CWE-434
@@ -185,9 +185,9 @@ A common 2022-era chain nests the real payload inside a container (`.iso`, `.img
 
 **Current reality (important):** Microsoft closed much of this. Office now **blocks macros in files from the internet** by default, and newer Windows builds **propagate MotW to files extracted from ISO/archives** and warn on mounted-image contents. So container+MotW chains are **less reliable against patched 2024+ estates** — treat them as something to test for and report on, not assume. The detection value remains high either way.
 
-### Office macro / template injection concepts (T1137, T1221)
+### Office macro / template injection concepts (T1566.001, T1204.002, T1059.005, T1221)
 
-- **Macro (VBA):** default-blocked from the internet since 2022; viable mainly for internal/sideways phishing or where the client has re-enabled macros. Report the policy gap rather than relying on it.
+- **Macro (VBA):** a macro document is delivered as a spearphishing attachment (T1566.001), runs when the user opens it (T1204.002) and executes VBA (T1059.005); T1137 Office Application Startup is persistence, not delivery. Default-blocked from the internet since 2022; viable mainly for internal/sideways phishing or where the client has re-enabled macros. Report the policy gap rather than relying on it.
 - **Remote template injection (T1221):** a benign-looking document references a remote `.dotm`/template over HTTP; the malicious logic lives in the fetched template, so the mailed document is clean. Detection: the document reaching out to an external URL on open.
 - Non-macro Office vectors (XLL add-ins, OneNote `.one` embedded scripts, LNK/HTA) rose precisely because macros were locked down.
 
@@ -237,7 +237,7 @@ Consolidated view — each vector mapped to its ATT&CK ID, the primary defender 
 | Link → HTML smuggling | T1566.002 + T1027.006 | Browser builds file from `Blob`/base64 then it executes | File-create-from-HTML then execute (MITRE DET0313; Splunk) | Click-time URL rewrite; ASR "block JS/VBS launching downloaded content" |
 | Container + LNK (MotW bypass) | T1553.005 / T1027.012 | `.iso/.img/.vhd` mount + `.lnk` in temp → `rundll32`/`mshta` | Sysmon EID 11 for container+LNK in `%TEMP%`; volume-mount correlation | MotW propagation to mounted images; WDAC on LNK-launched loaders |
 | ClickFix / FakeCaptcha | T1204.004 | Run-dialog/terminal paste → hidden-window interpreter | `RunMRU` writes of `powershell`/`mshta`; `explorer.exe`→scripting host | Disable Win+R where feasible; command-line logging; user training |
-| Office macro | T1137 / T1059 | VBA macro, Office→child process | ASR macro rules; 4104 script-block; macro-from-internet block | Block internet macros (default); WDAC |
+| Office macro | T1566.001 / T1204.002 / T1059.005 | VBA macro, Office→child process | ASR macro rules; 4104 script-block; macro-from-internet block | Block internet macros (default); WDAC |
 | Remote template injection | T1221 | Document fetches remote `.dotm` on open | First-seen external URL contacted by Office on open | Block Office outbound; strip remote templates at SEG |
 | AiTM reverse-proxy phishing | T1566.002 | Post-MFA session cookie captured via proxy | Token-replay, new device/ASN, impossible travel (Entra ID Protection) | FIDO2/passkeys; token protection; CAE |
 | OAuth device-code phishing | T1528 | Device-code-protocol sign-in; Auth Broker from odd ASN | Rare device-code flow baselining; new-device-registration bursts | Conditional Access block of device-code flow |
@@ -378,7 +378,7 @@ whoami /all   (user, integrity)     tasklist  (EDR vendor present?)
 
 ## Key References
 
-- ATT&CK: TA0001; T1566 (+.001/.002/.004); T1078 (+.004); T1190; T1189; T1133; T1199; T1195; T1091; T1200; T1204 (+.001/.002/.004); T1528; T1621; T1027.006; T1027.012; T1553.005; T1221; T1137. CWE-434, CWE-1021; CAPEC-163, CAPEC-98.
+- ATT&CK: TA0001; T1566 (+.001/.002/.004); T1078 (+.004); T1190; T1189; T1133; T1199; T1195; T1091; T1200; T1204 (+.001/.002/.004); T1528; T1621; T1027.006; T1027.012; T1553.005; T1221; T1059.005. CWE-434, CWE-1021; CAPEC-163, CAPEC-98.
 - MITRE ATT&CK — Initial Access & Phishing — https://attack.mitre.org/tactics/TA0001/
 - MITRE ATT&CK — Malicious Copy and Paste / ClickFix (T1204.004) — https://attack.mitre.org/techniques/T1204/004/
 - Group-IB — ClickFix social-engineering technique — https://www.group-ib.com/blog/clickfix-the-social-engineering-technique-hackers-use-to-manipulate-victims/

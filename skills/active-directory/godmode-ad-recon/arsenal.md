@@ -55,12 +55,12 @@ Get-ADDomain; Get-ADForest                       # if RSAT present
 
 Current CE collection methods: `All, DCOnly, Default, Group, LocalGroup` (=LocalAdmin+RDP+DCOM+PSRemote), `Session, Trusts, ACL, Container, GPOLocalGroup, CertServices, WebClientService, NTLMRegistry, SMBInfo, LdapServices`.
 
-**bloodhound-python / RustHound (Linux / remote):**
+**bloodhound-ce-python / RustHound-CE (Linux / remote):**  (`pip install bloodhound-ce`; legacy `bloodhound-python` emits the 4.2/4.3 schema CE won't ingest)
 ```bash
 # Pure-LDAP collection, no Windows host needed
-bloodhound-python -u user -p 'pass' -d corp.local -dc dc01.corp.local -ns DC_IP -c All --zip
+bloodhound-ce-python -u user -p 'pass' -d corp.local -dc dc01.corp.local -ns DC_IP -c All --zip
 # Quiet DC-only + Kerberos + LDAPS (avoids signing issues)
-bloodhound-python -u user -k -d corp.local -dc dc01.corp.local -c DCOnly --use-ldaps --zip
+bloodhound-ce-python -u user -k -d corp.local -dc dc01.corp.local -c DCOnly --use-ldaps --zip
 # NetExec one-liner BloodHound collection
 nxc ldap DC_IP -u user -p 'pass' --bloodhound --collection All --dns-server DC_IP
 # RustHound-CE (faster on large domains, same CE schema)

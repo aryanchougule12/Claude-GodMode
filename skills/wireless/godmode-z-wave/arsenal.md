@@ -11,7 +11,7 @@ Legend: `<HomeID>` = 4-byte controller network ID, `<NodeID>` = device node, EU 
 | Tool | Radio | Captures | Decodes S2 | Injects |
 |---|---|---|---|---|
 | **Silicon Labs Zniffer** | UZB7 / 500-/700-series stick in **Zniffer firmware** | ✓ most reliable; shows security class per frame | **✓** (with network key + SPAN sync) | ✗ (capture only) |
-| **EZ-Wave** | TI CC1110-class / supported SDR | ✓ survey + enum | partial | **✓** (eztransmit) |
+| **EZ-Wave** | 2x HackRF One (default GRC config) + scapy-radio | ✓ survey, node interrogation, fingerprint | ✗ | ✗ (no transmit tool; active scan only) |
 | **scapy-radio** | HackRF / RTL-SDR / BladeRF + GNU Radio | ✓ (Z-Wave flowgraph) | manual | ✓ (scapy craft) |
 | **YARD Stick One** | CC1111 sub-GHz | ✓ raw FSK | manual | ✓ |
 | **Z-Wave JS** (zwave-js-ui) | 500/700/800 UZB controller | controller-level packet log + node dump | ✓ (holds keys as controller) | ✓ (as controller) |
@@ -29,20 +29,17 @@ Z-Wave uses FSK/GFSK at 9.6 / 40 / 100 kbps (and LR). **Zniffer v4.65+** support
 ## 2. Capture & survey
 
 ```bash
-# EZ-Wave: discover networks + enumerate nodes/command classes
-ezstumbler                               # discover Z-Wave Home IDs / networks in range
-ezrecon -d <HomeID>                      # enumerate nodes + supported command classes
-ezrecon -d <HomeID> --unsecure           # which command classes are accepted UNENCRYPTED (high value)
+# EZ-Wave (github.com/cureHsu/EZ-Wave): Python 2.7, GNU Radio 3.7, scapy-radio, 2x HackRF One
+ezstumbler.py --passive                      # passive discovery (default timeout 60 s)
+ezstumbler.py --active --homeid=0x1a2b3c4d   # active enumeration of one Home ID
+ezrecon.py -c 0x1a2b3c4d 20                  # node 20: vendor, versions, command classes, config params
+ezfingerprint.py 0x1a2b3c4d 20               # 3rd vs 5th gen module (preamble-length manipulation)
 
-# scapy-radio: run the Z-Wave GNU Radio flowgraph, then sniff in Scapy (Python2 tooling)
-python2 - <<'PY'
-from scapy.all import *
-load_module("gnuradio")
-# switch_radio_protocol("Zwave")
-pkts = sniff(radio="Zwave", count=100)
-pkts.summary()                            # Home ID, Node ID, command class per frame
-wrpcap("zwave.pcap", pkts)
-PY
+# scapy-radio (BastilleResearch/scapy-radio): stock Z-Wave flowgraph is EU 868 MHz
+scapy-radio
+#   >>> switch_radio_protocol("ZWave")
+#   >>> pkts = sniffradio(radio="ZWave", count=100)
+#   >>> pkts.summary(); wrpcap("zwave.pcap", pkts)     # Home ID, Node ID, command class per frame
 
 # Zniffer (most reliable): run the Silicon Labs Zniffer app with a UZB in Zniffer firmware.
 # It shows security class (none / S0 / S2) per frame — the definitive way to confirm S0 vs S2.
@@ -58,8 +55,8 @@ The network key is only sent at **inclusion (pairing)** — you must catch that 
 # 2. S0: the controller sends the real network key encrypted under a TEMPORARY key that is
 #    AES-ECB(all-zero-key, nonce material) -> derivable from a known constant -> decrypt key-set.
 # 3. recover the network key -> decrypt all S0 traffic + forge valid S0 commands.
-# EZ-Wave / community tooling implements the S0 temp-key derivation; Zniffer can decrypt once
-# you supply the recovered network key.
+# The S0 temp-key derivation is described in the Fouladi & Ghanoun Black Hat 2013 work; Zniffer can
+# decrypt once you supply the recovered network key.
 ```
 
 ## 4. Z-Shave — S2 → S0 downgrade (Pen Test Partners, 2018)
@@ -87,9 +84,10 @@ The network key is only sent at **inclusion (pairing)** — you must catch that 
 ## 6. Inject / replay unauthenticated command classes
 
 ```bash
-# EZ-Wave: send a command to a node (toggle a BENIGN lab switch — never a production lock)
-eztransmit -d <HomeID> -n <NodeID> --class BINARY_SWITCH --value on
-eztransmit -d <HomeID> -n <NodeID> --class BINARY_SWITCH --value off
+# EZ-Wave has no transmit tool. Send frames from scapy-radio (srradio / srradio1) on a BENIGN
+# lab switch only (never a production lock); scapy-radio's tools/zwave/Automaton_stop_alarm.py
+# is the upstream worked example (listens for a switch-on frame, answers with switch-off).
+# A Z-Wave JS / zwave-js-ui controller on a lab network is the simpler way to send known-good commands.
 
 # replay a captured command frame (S0 had weak per-frame replay protection in some impls)
 #   capture -> resend; S2 adds nonce/sequence so replay should FAIL (that's the test)
@@ -112,7 +110,7 @@ eztransmit -d <HomeID> -n <NodeID> --class BINARY_SWITCH --value off
 
 ## Tool index
 
-- EZ-Wave — https://github.com/AFITWiSec/EZ-Wave
+- EZ-Wave — https://github.com/cureHsu/EZ-Wave
 - scapy-radio — https://github.com/BastilleResearch/scapy-radio
 - Silicon Labs Zniffer / Z-Wave — https://www.silabs.com/wireless/z-wave ; "Decrypt Z-Wave RF frames using the Zniffer" — https://www.silabs.com/documents/public/training/wireless/decrypt-z-wave-rf-frames-using-the-zniffer.pdf
 - Z-Wave JS (node-zwave-js / zwave-js-ui) — https://github.com/zwave-js/node-zwave-js

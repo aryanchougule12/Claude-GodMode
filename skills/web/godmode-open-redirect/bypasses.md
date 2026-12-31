@@ -9,13 +9,15 @@ Every bypass class mapped to the validator logic it defeats and why the browser/
 | Validator check | Why it fails | Bypass input |
 |---|---|---|
 | `startsWith("/")` (relative only) | browser treats `//host` and `/\host` as absolute | `//evil.test`, `/\evil.test`, `/%2f%2fevil.test` |
-| `startsWith("https://target.example")` | userinfo/suffix | `https://target.example@evil.test`, `https://target.example.evil.test` |
-| `contains("target.example")` | your host can contain it | `https://target.example.evil.test`, `https://evil.test/target.example` |
-| `endsWith("target.example")` | usually unsatisfiable (can't own the apex) | pivot to userinfo / null / scheme |
+| `startsWith("https://target.example")` (prefix) | anything may follow the prefix | `https://target.example@evil.test`, `https://target.example.evil.test` |
+| `contains("target.example")` | your host can contain it | `https://target.example.evil.test`, `https://eviltarget.example`, `https://evil.test/target.example` |
+| `endsWith("target.example")` (suffix, no leading dot) | a registrable look-alike ends with it | `https://eviltarget.example` |
+| `endsWith(".target.example")` | only real subdomains match | subdomain takeover or a second redirect on a subdomain; else pivot to userinfo / scheme |
+| validates, stores, then rebuilds the URL later | the rebuilt string differs from what was checked | `/\evil.test`, `//evil.test` variants (nextjs-auth0 CVE-2026-107369 class) |
 | strips/normalizes `\` to `/` only on one side | parser differential | `https:/\evil.test`, `\/\/evil.test` |
 | blocks `http(s)://` literally | scheme without `//` | `https:evil.test`, `https:/evil.test` |
 | decodes once then checks | double-encode | `%252f%252fevil.test` |
-| trims CR/LF/tab differently than the router | next-intl class | `/%0a//evil.test`, `/%09//evil.test` |
+| trims CR/LF/tab differently than the router | next-intl class (CVE-2026-40299) | `/%0a//evil.test`, `/%09//evil.test` |
 | splits host on first `.`/`/`/`?`/`#` naively | host-confusion chars | `evil.test%00.target.example`, `evil.test#.target.example`, `evil.test?.target.example` |
 | ASCII-only dot check | IDN/ideographic dot | `evil.test%E3%80%82target.example` (U+3002), fullwidth `U+FF0E` |
 | exact host equality after robust parse | correct control | no bypass — pivot to an on-host open redirect / OAuth path matching |
@@ -54,6 +56,7 @@ Match style at the AS                 Bypass
 prefix / startsWith                   append path/params: https://target.example/cb/../../evil
                                                            https://target.example/cb?x=//evil.test
 substring / contains                  https://target.example.evil.test/cb
+suffix without leading dot            https://eviltarget.example/cb
 path-normalization mismatch           https://target.example/cb/%2e%2e/evil
 userinfo                              https://target.example@evil.test/cb
 trailing-slash / case                 register https://target.example/cb vs /CB vs /cb/

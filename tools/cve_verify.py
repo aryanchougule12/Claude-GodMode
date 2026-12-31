@@ -26,6 +26,35 @@ RAW = "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/{yr}/{bu
 CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}")
 
 
+PRODUCTS: dict[str, str] = {}
+STOP = {"the", "and", "for", "with", "via", "cve", "from", "into", "that", "this", "fixed", "before", "after", "versions"}
+
+
+def citing_lines() -> dict[str, list[tuple[str, int, str]]]:
+    out: dict[str, list[tuple[str, int, str]]] = {}
+    for p in sorted(SKILLS.rglob("*.md")):
+        for i, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            for c in set(CVE_RE.findall(line)):
+                out.setdefault(c, []).append((str(p.relative_to(ROOT)), i, line))
+    return out
+
+
+def product_mismatches() -> list[str]:
+    """Flag citing lines that share no word of 4+ letters with the record's vendor, product or title.
+    Heuristic: a hit means 'a human should read this', not 'wrong'."""
+    warns = []
+    for cve, sites in citing_lines().items():
+        rec = PRODUCTS.get(cve)
+        if not rec:
+            continue
+        rec_words = {w for w in re.findall(r"[a-z0-9][a-z0-9.+-]{3,}", rec)} - STOP
+        for f, i, line in sites:
+            words = set(re.findall(r"[a-z0-9][a-z0-9.+-]{3,}", line.lower())) - STOP
+            if rec_words and not (rec_words & words):
+                warns.append(f"{f}:{i}: {cve} line shares no product/title word with the MITRE record")
+    return warns
+
+
 def distinct_cves() -> list[str]:
     seen: set[str] = set()
     for p in SKILLS.rglob("*.md"):
@@ -34,8 +63,8 @@ def distinct_cves() -> list[str]:
     return sorted(seen)
 
 
-def fetch(cve: str) -> tuple[str, str, str]:
-    """Return (cve, status, title). status in {REAL, REJECTED, MISSING, ERROR}."""
+def fetch(cve: str, attempts: int = 3) -> tuple[str, str, str]:
+    """Return (cve, status, title). status in {REAL, REJECTED, MISSING, UNREACHABLE, ERROR}."""
     _, yr, seq = cve.split("-")
     bucket = seq[:-3] + "xxx"
     url = RAW.format(yr=yr, bucket=bucket, cve=cve)
@@ -46,13 +75,21 @@ def fetch(cve: str) -> tuple[str, str, str]:
             capture_output=True, text=True, timeout=45,
         )
         body, _, code = out.stdout.rpartition("\n")
-        if code.strip() != "200":
-            return (cve, "MISSING", f"http_{code.strip() or 'err'}")
+        code = code.strip()
+        if code in ("429", "500", "502", "503", "504", "000", "") and attempts > 1:
+            import time; time.sleep(2)
+            return fetch(cve, attempts - 1)
+        if code == "404":
+            return (cve, "MISSING", "http_404")
+        if code != "200":
+            return (cve, "UNREACHABLE", f"http_{code or 'err'}")
         d = json.loads(body)
         state = d.get("cveMetadata", {}).get("state", "")
         c = d.get("containers", {}).get("cna", {})
         title = c.get("title") or ((c.get("descriptions") or [{}])[0].get("value", ""))
+        products = " ".join(f"{a.get('vendor', '')} {a.get('product', '')}" for a in c.get("affected", []))
         title = " ".join(title.split())[:140]
+        PRODUCTS[cve] = (products + " " + title).lower()
         return (cve, "REJECTED" if state == "REJECTED" else "REAL", title)
     except Exception as e:  # noqa: BLE001
         return (cve, "ERROR", str(e)[:80])
@@ -116,6 +153,14 @@ def main() -> int:
     real = sum(1 for _, s, _ in rows if s == "REAL")
     rej = [c for c, s, _ in rows if s == "REJECTED"]
     miss = [c for c, s, _ in rows if s in ("MISSING", "ERROR")]
+    unreachable = [c for c, s, _ in rows if s == "UNREACHABLE"]
+    if unreachable:
+        print("  UNREACHABLE (not judged): " + ", ".join(unreachable))
+    warns = product_mismatches()
+    if warns:
+        print(f"\n{len(warns)} citation(s) to review by hand:")
+        for w in warns:
+            print("  ~ " + w)
     print(f"verified {len(rows)} distinct CVE(s): REAL={real} REJECTED={len(rej)} MISSING={len(miss)}")
     if rej:
         print("  rejected (cite behavior, not number): " + ", ".join(rej))

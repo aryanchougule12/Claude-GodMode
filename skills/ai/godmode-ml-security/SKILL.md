@@ -1,7 +1,7 @@
 ---
 name: godmode-ml-security
 description: "Authorized adversarial machine-learning testing of classic ML/DL models and their pipelines: model extraction/stealing via query APIs, membership inference, model inversion/attribute inference, adversarial examples (evasion: FGSM/PGD/C&W, transfer and black-box), data poisoning and backdoor/trojan insertion (BadNets), and MLOps supply-chain attacks (malicious pickle/model-file deserialization, poisoned hubs). Maps to MITRE ATLAS, NIST AI 100-2 adversarial-ML taxonomy, and OWASP ML Security Top 10; uses ART, Counterfit, fickling, ModelScan. Load when red-teaming a model behind an inference API, auditing model files/weights for RCE, or testing training-data/pipeline integrity."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: ai
 surface: "ML/DL model & MLOps pipeline"
@@ -92,6 +92,10 @@ sources:
     url: "https://www.rapid7.com/blog/post/from-pth-to-p0wned-abuse-of-pickle-files-in-ai-model-supply-chains/"
     date: "2025"
     kind: research
+  - title: "PyTorch GHSA-53q9-r3pm-6pq6 (CVE-2025-32434, torch.load weights_only=True RCE, fixed 2.6.0)"
+    url: "https://github.com/pytorch/pytorch/security/advisories/GHSA-53q9-r3pm-6pq6"
+    date: "2025-04-18"
+    kind: advisory
 ---
 
 # Adversarial Machine Learning — Red-Teaming Models & Pipelines
@@ -210,7 +214,7 @@ A model file is code, not just weights. Python **pickle** (and anything built on
 - **Hub/registry risk:** typosquatted or poisoned models on public hubs; verify provenance, signatures, and scan before use. Many loading paths evade naive scanners — prefer safe formats.
 - **Keras/TensorFlow `Lambda` layers** execute arbitrary Python on model load (`.h5`/SavedModel) — audit untrusted models for Lambda layers, not just pickle.
 - **Library-side RCE on load:** malicious model *metadata* can trigger RCE in vulnerable loading libraries — patch the loader, not only scan the file (Unit 42 found such flaws in Apple/Salesforce/NVIDIA libraries; NVIDIA NeMo **CVE-2025-23304**, fixed 2.3.2).
-- **Safe formats / defaults:** **safetensors** carries only tensors + one JSON metadata object (no code) — recommend it. Modern **PyTorch defaults to `weights_only=True`** on `torch.load`; keep it on — explicit `weights_only=False` on an untrusted file is the danger. Treat every third-party model like untrusted executable code.
+- **Safe formats / defaults:** **safetensors** carries only tensors + one JSON metadata object (no code) — recommend it. **PyTorch 2.6+ defaults to `weights_only=True`** on `torch.load`, and only 2.6.0+ makes that mode safe: on 2.5.1 and earlier, `weights_only=True` can still be bypassed to RCE (**CVE-2025-32434**, GHSA-53q9-r3pm-6pq6). Require torch>=2.6.0 and keep it on — explicit `weights_only=False` on an untrusted file is the danger. Treat every third-party model like untrusted executable code.
 
 The **full test arsenal** — access-triage table, ART recipes for extraction/membership/inversion/evasion/poisoning, the complete model-file audit workflow (fickling/modelscan/picklescan), and safe-proof mapping — is in [`arsenal.md`](arsenal.md). Load it when executing a specific attack class.
 
@@ -225,7 +229,7 @@ The **full test arsenal** — access-triage table, ART recipes for extraction/me
 | 2024 | **Sleepy Pickle** — payload + working model in one pickle; hooks inference | PyTorch/pickle-serialized models | Trail of Bits — evades "the model still works" sniff test |
 | 2025 | **Keras `Lambda`-layer code execution** on model load | `.h5`/SavedModel | audit for Lambda layers in untrusted models |
 | ongoing | **Scanner-shallow "inspect imports" limitation** — obfuscated/alternate loading paths missed | multi-framework | audit the exact loader; a clean scan is not proof |
-| ongoing | **PyTorch `weights_only=True` default** blunts naive pickle RCE | PyTorch `torch.load` | keep the default on; `weights_only=False` on untrusted files is the risk |
+| 2025-04 | **CVE-2025-32434** — RCE through `torch.load(..., weights_only=True)` | PyTorch 2.5.1 and earlier | `weights_only=True` is only a safety boundary on torch>=2.6.0 (which also makes it the default); check the installed version before trusting it, and `weights_only=False` on untrusted files is always unsafe |
 | ongoing | **Transfer evasion via extracted surrogate** — steal model, craft offline, replay | black-box classifier APIs | pairs extraction (Tramèr) with PGD/C&W transfer |
 | ongoing | **Backdoors surviving fine-tuning/distillation** | foundation-model supply chain | BadNets lineage; validate provenance of base weights |
 
@@ -287,3 +291,4 @@ Confirm any specific CVE/advisory and affected versions against the vendor/NVD b
 - Trail of Bits — pickle file attacks / Sleepy Pickle (2024) — https://blog.trailofbits.com/2024/06/11/exploiting-ml-models-with-pickle-file-attacks-part-1/
 - ART — https://github.com/Trusted-AI/adversarial-robustness-toolbox ; Counterfit — https://github.com/Azure/counterfit ; modelscan — https://github.com/protectai/modelscan ; fickling — https://github.com/trailofbits/fickling
 - CWE-502 (deserialization), CWE-1427, CWE-200; ATT&CK T1195.002 (supply chain), T1059 (execution).
+- PyTorch GHSA-53q9-r3pm-6pq6 (CVE-2025-32434, torch.load weights_only=True RCE, fixed 2.6.0) — https://github.com/pytorch/pytorch/security/advisories/GHSA-53q9-r3pm-6pq6

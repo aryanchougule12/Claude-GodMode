@@ -74,7 +74,7 @@ X-Forwarded-Proto: http
 ```http
 GET /?param=benign&cb=UNIQUE HTTP/1.1
 Host: target.example
-Content-Length: 40
+Content-Length: 45
 
 param=<script>alert(document.domain)</script>
 ```
@@ -125,10 +125,21 @@ Common cache rules that enable it: cache by extension (`*.css`, `*.js`, `*.png`)
 ## 10. Framework-specific (modern meta-frameworks)
 
 ```text
-Next.js (CVE-2024-46982 class): malformed Cache-Control on a non-dynamic SSR route -> CDN caches a
-  poisoned pageProps JSON. Probe /_next/data/... and SSR routes with crafted Cache-Control.
-RSC / React Server Components: poisoned RSC payloads / flight data cached under a shared key.
-Nuxt (CVE-2025-27415 class): framework cache-key handling gaps.
+Next.js CVE-2024-46982 (>= 13.5.1 < 13.5.7, >= 14.0.0 < 14.2.10; Pages Router, non-dynamic
+  getServerSideProps routes; not App Router, not Vercel-hosted). Request header x-now-route-matches makes
+  the SSR route pass the internal isSSG check -> Next.js caches it and answers
+  Cache-Control: s-maxage=1, stale-while-revalidate. Add the __nextDataReq query param -> JSON pageProps cached for the
+  HTML route (DoS); a getServerSideProps-reflected value (User-Agent, locale) is later served as text/html
+  (stored XSS). Probe on a cache-busted URL, then fetch the clean key and compare.
+  Sources: GHSA-gp8f-8m3g-qvj9 (2024-09-17); zhero "the stale elixir" (2025-01-21).
+RSC / React Server Components: poisoned RSC payloads / flight data cached under a shared key (godmode-nextjs-rsc).
+Nuxt CVE-2025-27415 (>= 3.0.0 < 3.16.0): GET /?/_payload.json renders the page payload as JSON; a CDN
+  that ignores the query string caches it for the page (DoS). Source: GHSA-jvhm-gjrh-3h93 (2025-03-19).
+Storage response overrides (S3 GetObject response-* / Wasabi response- headers) left out of a Varnish
+  cache key -> overridden response (e.g. inline text/html) cached for the asset URL.
+  Source: Fedotkin, "Pwned as intended", 2026-12-12; see godmode-edge-misconfiguration.
+Range lead: Range: bytes=0-0,1-1 answered 200 (not 206) on a cached asset -> check whether the clean key
+  serves that body. Source: Kettle, HTTP Terminator paper, 2026-08-05.
 Vary gaps: response varies on Accept/Accept-Language/custom header the CDN doesn't key.
 ```
 

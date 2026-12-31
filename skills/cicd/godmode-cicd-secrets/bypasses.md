@@ -34,8 +34,8 @@ OIDC is meant to replace long-lived keys — but a token is only as safe as the 
 ## 4. `GITHUB_TOKEN` least privilege
 
 - **Control:** `permissions:` scopes the token (default `contents: read`); `id-token: write` must be explicit.
-- **Bypass:** many workflows set `permissions: write-all` or omit it (broad legacy defaults); an `administration`-scoped token enables runner-registration-token minting and repo config writes; `id-token: write` on a PR-triggered job is the OIDC foothold. Check the effective scope before claiming write/registration abuse — execution ≠ a writable token.
-- **Observable:** `administration`-scope actions; new runner registrations; OIDC requests from PR-triggered runs.
+- **Bypass:** many workflows set `permissions: write-all` or omit it (broad legacy defaults). Note the GITHUB_TOKEN `permissions:` block has **no `administration` key** — runner-registration-token minting and repo-config/admin writes need a **PAT or GitHub App token** with repo `administration`, not the GITHUB_TOKEN. `id-token: write` on a PR-triggered job is the OIDC foothold. Check the effective scope before claiming write/registration abuse — execution ≠ a writable token.
+- **Observable:** runner-management API calls using an admin PAT/App token; new runner registrations; OIDC requests from PR-triggered runs.
 
 ## 5. Vault JWT `bound_claims`
 
@@ -58,6 +58,6 @@ OIDC is meant to replace long-lived keys — but a token is only as safe as the 
 | log masking | transform/memory-dump; fingerprint to prove | incomplete masking |
 | OIDC (no long-lived keys) | loose `sub`/WIF/subject → assume role | the trust policy |
 | audience binding | mint per-cloud token with right `audience` | n/a (expected) |
-| scoped `GITHUB_TOKEN` | find `write-all`/`administration` workflows | over-broad token |
+| scoped `GITHUB_TOKEN` | find `write-all` workflows / admin PAT or App tokens (GITHUB_TOKEN has no `administration` scope) | over-broad token |
 | Vault auth | wildcard `bound_claims` / committed `secret_id` | the auth-role config |
 | "secrets stay on runner" | public artifacts/logs (ArtiPACKED/tj-actions) | secrets in artifacts/logs |

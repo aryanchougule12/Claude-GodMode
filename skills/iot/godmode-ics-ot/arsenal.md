@@ -41,15 +41,16 @@ Shodan:  port:502 product:Modbus        port:102              port:44818 (EtherN
 ## 3. Read-only identity enumeration (authorized + throttled + windowed ONLY)
 
 ```bash
-# ICS-aware port sweep: SYN, ICS ports only, very low rate, slowest timing (rate-limit = safety control)
-sudo nmap -sS -Pn --max-rate 10 -T1 \
-  -p 102,502,4840,20000,44818,47808,2222,1911,9600,789,9100 <target>
+# ICS-aware port sweep: TCP SYN + UDP, ICS ports only, very low rate, slowest timing (rate-limit = safety control)
+#   BACnet/IP 47808 and EtherNet/IP implicit I/O 2222 are UDP -> -sU with U: port specs
+sudo nmap -sS -sU -Pn --max-rate 10 -T1 \
+  -p T:102,502,789,1911,4840,9600,20000,44818,U:2222,44818,47808 <target>
 
 # Read-only identity via NSE (Nmap core + Digital Bond / Redpoint scripts)
 nmap -sV -p 502   --script modbus-discover <target>   # Modbus FC 43 Read Device ID — READ-ONLY
 nmap -sV -p 102   --script s7-info         <target>   # S7 module/firmware — READ-ONLY
-nmap -sV -p 44818 --script enip-info       <target>   # EtherNet/IP Identity object — READ-ONLY
-nmap -sV -p 47808 --script bacnet-info     <target>   # BACnet device name/vendor/model — READ-ONLY
+sudo nmap -sU -p 44818 --script enip-info <target>     # EtherNet/IP Identity object — READ-ONLY (UDP per script usage)
+sudo nmap -sU -p 47808 --script bacnet-info <target>   # BACnet device name/vendor/model — READ-ONLY (UDP)
 nmap -sV -p 20000 --script dnp3-info       <target>   # DNP3 — prefer passive; reads only
 
 # OPC-UA: endpoints, security policies, and whether anonymous/None is allowed (read-only browse)
@@ -62,7 +63,7 @@ plcscan.py <target>
 Protocol read-only vs. control notes:
 - **Modbus/TCP (502):** FC 43 (Read Device ID) and FC 1–4 reads are read-only; **FC 5/6/15/16 WRITE coils/registers = control (LAB-ONLY).**
 - **S7comm (102):** read CPU/firmware is safe; **STOP/START CPU = control (LAB-ONLY).**
-- **EtherNet/IP + CIP (44818/2222):** Identity object read is safe; **forward-open to I/O affects the process (LAB-ONLY).**
+- **EtherNet/IP + CIP (44818 TCP/UDP explicit, 2222/UDP implicit I/O):** Identity object read is safe; **forward-open to I/O affects the process (LAB-ONLY).**
 - **DNP3 (20000):** reads safe; **operate / direct-operate ACTUATE (LAB-ONLY).**
 - **BACnet (47808/UDP):** Who-Is/I-Am and reads safe; **present-value writes affect building systems (LAB-ONLY).**
 - **OPC-UA (4840):** address-space browse read-only; many allow `SecurityPolicy#None`/anonymous — a read-only browse is a strong, low-risk finding.
@@ -98,4 +99,4 @@ c.write_register(0, 1234)                        # FC6
 # Fuzzing (LAB): Scapy-crafted malformed frames / vendor test suites to find crashers.
 ```
 
-Map lab PoCs to ATT&CK for ICS (T0855 Unauthorized Command Message, T0831 Manipulation of Control, T0814 Denial of Service, T0843 Program Download) for the report. Frame most findings as **architecture/segmentation risk** — unauthenticated-by-design protocols mean a lab "attack" often just proves the protocol's design.
+Map lab PoCs to ATT&CK for ICS (T1692.001 Command Message (replaces revoked T0855 Unauthorized Command Message), T0831 Manipulation of Control, T0814 Denial of Service, T0843 Program Download) for the report. Frame most findings as **architecture/segmentation risk** — unauthenticated-by-design protocols mean a lab "attack" often just proves the protocol's design.

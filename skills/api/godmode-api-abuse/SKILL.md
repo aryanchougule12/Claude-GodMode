@@ -1,7 +1,7 @@
 ---
 name: godmode-api-abuse
 description: "API business-logic and automation abuse for authorized engagements: endpoint chaining and state-machine skipping, mass assignment / parameter pollution, request batching and alias/array abuse on REST (GraphQL-style brute from one request), rate-limit bypass (IP rotation, race windows, batching, casing/path tricks), webhook hijacking and SSRF via callback URLs, promo/coupon and currency/quantity logic flaws, replay and idempotency-key abuse, and versioned/shadow/zombie-endpoint discovery. Load when testing API business logic, bypassing rate limits or anti-automation, abusing a multi-step flow (checkout, signup, transfer, OTP), or chaining endpoints for impact beyond a single bug."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: api
 surface: "REST / JSON API business logic"
@@ -15,6 +15,8 @@ triggers:
   - "request batching abuse"
   - "parameter pollution api"
   - "otp brute force bypass"
+  - "rate limit bypass ladder"
+  - "brute force protection bypass"
   - "coupon logic flaw"
   - "replay attack api"
   - "shadow zombie endpoint"
@@ -39,6 +41,8 @@ owasp:
   - "API3:2023"
   - "API4:2023"
   - "API10:2023"
+  - "A06:2025"
+  - "A07:2025"
 capec:
   - CAPEC-212
   - CAPEC-510
@@ -93,8 +97,17 @@ sources:
     kind: standard
   - title: "PortSwigger — Single-packet attack (HTTP/2 race condition technique)"
     url: "https://portswigger.net/research/smashing-the-state-machine"
-    date: "2023-08"
+    date: "2023-08-09"
     kind: research
+  - title: "PortSwigger Web Security Academy — Password-based authentication: flawed brute-force protection"
+    url: "https://portswigger.net/web-security/authentication/password-based"
+    kind: docs
+  - title: "PayloadsAllTheThings — Brute Force & Rate Limit (IPv6 /64 rotation, JA3, proxy rotation)"
+    url: "https://github.com/swisskyrepo/PayloadsAllTheThings/tree/master/Brute%20Force%20Rate%20Limit"
+    kind: research
+  - title: "Turbo Intruder — race-single-packet-attack.py (Engine.BURP2, gate / openGate)"
+    url: "https://github.com/PortSwigger/turbo-intruder/blob/master/resources/examples/race-single-packet-attack.py"
+    kind: tool
 ---
 
 # API Abuse — Business-Logic & Automation Tradecraft
@@ -186,7 +199,7 @@ Decision tree: if a per-IP/per-request limiter exists but the endpoint accepts b
 
 ### Rate-limit & anti-automation bypass
 
-Try these in order of noise:
+This skill holds the **canonical rate-limit bypass ladder** ([`bypasses.md`](bypasses.md) §0); `godmode-auth-bypass` and `godmode-mfa-bypass` link here for login/OTP limiters. Fast path, in order of noise:
 
 ```http
 # 1. Header-based IP spoof (if the limiter trusts client headers)
@@ -261,7 +274,8 @@ Keep dated and sourced; verify CVE numbers against the vendor advisory before re
 |---|---|---|---|
 | ongoing | **Batching/alias brute** bypasses per-request rate limits (full 6-digit OTP sweep in a few requests) | GraphQL + array/JSON-RPC REST | Checkmarx GraphQL batching research; mitigate with per-operation limits |
 | 2024 | **GraphQL alias/batch DoS at scale** — a scan of 160 public GraphQL APIs found ~69% susceptible to DoS via unrestricted resource consumption (alias overloading, deep nesting, batched arrays). Confirms the vector is the norm, not the exception | public GraphQL endpoints | Escape.tech 2024 research (verify figure at source) |
-| 2023-08 | **Single-packet attack** — send the last bytes of 20–30 HTTP/2 requests in one TCP packet to erase network jitter and win check-then-act races (coupon/balance/limit overrun) | HTTP/2 check-then-act flows | PortSwigger "Smashing the state machine"; Turbo Intruder `sendAll()` |
+| 2023-08 | **Single-packet attack** — complete 20–30 HTTP/2 requests in one TCP packet to erase network jitter and win check-then-act races (coupon/balance/limit overrun) | HTTP/2 check-then-act flows | PortSwigger "Smashing the state machine" (2023-08-09); Turbo Intruder `engine=Engine.BURP2` + `engine.queue(req, gate='race1')` + `engine.openGate('race1')` |
+| 2025-06 | **IPv6 /64 rotation** — per-IP limiters that key on a single IPv6 address are defeated by rotating through a provider-assigned /64; used to brute-force a Google account-recovery flow | IP-keyed limiters with IPv6 enabled | brutecat (2025-06-09), via PayloadsAllTheThings "Brute Force & Rate Limit" |
 | 2023 | **API6:2023 sensitive business flows** formalized — anti-automation (CAPTCHA/device/caps) is in-scope as a control, its absence a finding | signup/purchase/vote/invite flows | OWASP API6:2023 |
 | ongoing | **Idempotency-key confusion** — reuse key with altered body to replay or cache-poison a financial op | payment/transfer APIs | OWASP business-logic testing |
 | ongoing | **Inbound webhook forgery** where provider signatures (HMAC/`Stripe-Signature`) are unverified or verified without constant-time/raw-body comparison | payment/integration callbacks | mark-as-paid / entitlement grants |
@@ -302,6 +316,7 @@ The curated order-of-noise above (header IP spoof → path/case → query pad �
 - **Batching/aliases** sidestep per-request counters entirely (count operations, not requests).
 - **Shadow/zombie/old-version endpoints** frequently lack the limiter — run the brute there.
 - Always validate end-to-end: did attempt N+1 truly *process* (state changed), not just return 200? See also `godmode-waf-bypass`.
+- The ordered ladder (fingerprint → identifier variants → header → path → reset → batch → race → shadow endpoint → network) lives in [`bypasses.md`](bypasses.md) §0 and is the version other skills link to.
 
 ---
 
@@ -351,10 +366,12 @@ The curated order-of-noise above (header IP spoof → path/case → query pad �
 
 ## Key References
 
-- CWE-840 (business logic errors), CWE-841 (improper enforcement of behavioral workflow), CWE-799 (improper control of interaction frequency), CWE-770 (resource allocation w/o limits), CWE-915 (mass assignment), CWE-918 (SSRF); OWASP API3/API4/API6/API10:2023; CAPEC-212 (functionality misuse), CAPEC-510; ATT&CK T1190, T1499.
+- CWE-840 (business logic errors), CWE-841 (improper enforcement of behavioral workflow), CWE-799 (improper control of interaction frequency), CWE-770 (resource allocation w/o limits), CWE-915 (mass assignment), CWE-918 (SSRF); OWASP API3/API4/API6/API10:2023, A06:2025, A07:2025; CAPEC-212 (functionality misuse), CAPEC-510; ATT&CK T1190, T1499.
 - OWASP API6:2023 / API4:2023 — https://owasp.org/API-Security/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/
 - OWASP WSTG — Business Logic Testing — https://owasp.org/www-project-web-security-testing-guide/
 - PortSwigger — Business logic vulnerabilities & Race conditions — https://portswigger.net/web-security/logic-flaws , https://portswigger.net/web-security/race-conditions
 - Checkmarx — GraphQL Batching Attack (rate-limit bypass) — https://checkmarx.com/blog/didnt-notice-your-rate-limiting-graphql-batching-attack/
 - HackTricks — Rate Limit Bypass — https://book.hacktricks.xyz/pentesting-web/rate-limit-bypass
+- PortSwigger Academy — flawed brute-force protection — https://portswigger.net/web-security/authentication/password-based ; PayloadsAllTheThings — Brute Force & Rate Limit — https://github.com/swisskyrepo/PayloadsAllTheThings/tree/master/Brute%20Force%20Rate%20Limit
+- Turbo Intruder single-packet template — https://github.com/PortSwigger/turbo-intruder/blob/master/resources/examples/race-single-packet-attack.py
 - Cobalt — Mass Assignment in the Wild — https://www.cobalt.io/blog/mass-assignment-apis-exploitation-in-the-wild

@@ -1,8 +1,8 @@
 ---
 name: godmode-reporting
-description: "Professional pentest, red-team, and bug-bounty reporting: scoring findings with CVSS 4.0 (and 3.1 where required), writing clear reproduction steps and evidence with good hygiene, structuring an executive summary and technical findings, narrating the attack chain, and delivering actionable remediation plus retest and coordinated disclosure. Load when writing up a finding or a full report, choosing a severity score, building a finding template, or preparing a bug-bounty submission or disclosure."
-version: "1.0.0"
-last_verified: "2026-12-25"
+description: "Professional pentest, red-team, and bug-bounty reporting: scoring findings with complete CVSS 4.0 vectors (and 3.1 where required), writing clear reproduction steps and evidence with good hygiene, structuring an executive summary and technical findings, narrating the attack chain, a bug bounty report layout (title formula, summary, steps, PoC, impact, VRT and CVSS, remediation) gated by godmode-bb-submission-gate, and actionable remediation plus retest and coordinated disclosure. Load when writing up a finding or a full report, building a finding template, or preparing a bug-bounty submission or disclosure. Do not use for picking a VRT node (use godmode-vrt-severity) or deciding whether a bug qualifies (use godmode-bb-submission-gate)."
+version: "1.1.0"
+last_verified: "2026-12-31"
 category: utility
 surface: "Findings, reports, and disclosure"
 severity: info
@@ -17,6 +17,8 @@ triggers:
   - "finding template"
   - "remediation writeup"
   - "coordinated disclosure"
+  - "bugcrowd report"
+  - "hackerone report"
 tags:
   - reporting
   - cvss
@@ -33,13 +35,18 @@ prerequisites:
 related:
   - godmode-engagement-workflow
   - godmode-fast-checking
+  - godmode-bb-submission-gate
+  - godmode-vrt-severity
+  - godmode-bb-program-intake
 authorization: required
 sources:
   - title: "FIRST — CVSS v4.0 Specification Document"
     url: "https://www.first.org/cvss/v4.0/specification-document"
+    date: "2023-11"
     kind: standard
   - title: "FIRST — CVSS v3.1 Specification Document"
     url: "https://www.first.org/cvss/v3.1/specification-document"
+    date: "2019-06"
     kind: standard
   - title: "FIRST — CVSS v4.0 online calculator"
     url: "https://www.first.org/cvss/calculator/4.0"
@@ -57,6 +64,29 @@ sources:
     url: "https://csrc.nist.gov/pubs/sp/800/115/final"
     date: "2008-09"
     kind: standard
+  - title: "FIRST CVSS v4.0 calculator source (cvss-v4-calculator)"
+    url: "https://github.com/FIRSTdotorg/cvss-v4-calculator"
+    kind: tool
+  - title: "Bugcrowd Docs: Reporting a Bug"
+    url: "https://docs.bugcrowd.com/researchers/reporting-managing-submissions/reporting-a-bug/"
+    date: "2026-12-29"
+    kind: docs
+  - title: "Bugcrowd Docs changelog: CVSS v4.0 Support Added"
+    url: "https://docs.bugcrowd.com/changelog/customers/cvss-v4/"
+    date: "2026-04-29"
+    kind: docs
+  - title: "Bugcrowd VRT CHANGELOG (v1.19.1)"
+    url: "https://github.com/bugcrowd/vulnerability-rating-taxonomy/blob/master/CHANGELOG.md"
+    date: "2026-07-08"
+    kind: docs
+  - title: "HackerOne Code of Conduct (effective Dec 10, 2026)"
+    url: "https://www.hackerone.com/node/457"
+    date: "2026-12-10"
+    kind: docs
+  - title: "Intigriti Triage Standards (v1.3)"
+    url: "https://kb.intigriti.com/en/articles/10335710-intigriti-triage-standards"
+    date: "2026-01-28"
+    kind: docs
 ---
 
 # Reporting — Findings, Scoring, and Disclosure
@@ -68,7 +98,7 @@ The report is the product. A brilliant exploit that is written up unclearly, sco
 ## Quick Workflow
 
 1. **Capture as you test** — request/response, commands+output, screenshots, timestamps — so the writeup isn't a reconstruction.
-2. **Score each finding** with CVSS 4.0 (and 3.1 if the client mandates it); sanity-check against business impact.
+2. **Score each finding** with a complete CVSS 4.0 vector (and 3.1 if the client mandates it); sanity-check against business impact. Bug bounty: pass `godmode-bb-submission-gate` first, then take the VRT node and vector from `godmode-vrt-severity`.
 3. **Write the finding**: title, severity, affected asset, description, reproduction, evidence, impact, remediation, references.
 4. **Assemble the report**: executive summary (non-technical), methodology/scope, findings (by severity), attack-chain narrative, appendices.
 5. **Deliver securely**, offer a readout, and schedule **retest** of fixes.
@@ -97,7 +127,9 @@ SC/SI/SA : Conf/Integ/Avail impact to subsequent (downstream) systems  <-- repla
 
 - The old 3.1 **Scope** metric is gone; 4.0 models blast radius via **Vulnerable vs Subsequent system** impact.
 - Use **Threat** metrics (e.g., Exploit Maturity) and **Environmental** metrics to tailor the score to the client's real context — a nominal "high" may be lower in their environment, or higher.
-- Produce the **vector string** (e.g., `CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/...`) and the computed score; never report a number without the vector.
+- Produce the **full vector string** and the computed score; never report a number without the vector. All 11 base metrics are mandatory and ordered: `CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N` scores 9.3 (Critical) with FIRST's calculator code. A vector without `SC/SI/SA`, or with 3.1's `S:`, is invalid.
+- Name the score by the groups used: **CVSS-B** (base only), CVSS-BT, CVSS-BE, CVSS-BTE. Optional metrics follow the base in fixed order (`E`, then `CR IR AR MAV ... MSA`, then `S AU R V RE U`).
+- Worked bug bounty vectors and VRT mappings live in `godmode-vrt-severity`.
 
 ### CVSS 3.1 (still widely required)
 
@@ -108,7 +140,7 @@ Many clients, NVD entries, and tooling still use 3.1. If the client mandates it,
 - **Score the demonstrated impact**, not the theoretical worst case — but note realistic escalation in the narrative.
 - **Chain-aware:** a low-severity finding that is a step in a critical chain should be reported at its own severity *and* called out in the attack-chain narrative (the chain's impact is the headline).
 - **Business context overrides a raw number** in the executive summary: a "medium" CVSS on the crown-jewel system may be the top priority. Use CVSS for consistency, business risk for prioritization.
-- For bug bounty, the **program's own rating/tiering** is what pays — map your CVSS to their table.
+- For bug bounty, the **program's own rating/tiering** is what pays: on Bugcrowd that is the VRT Technical Severity (P1-P5); HackerOne and Intigriti mostly use CVSS plus their platform rules. Map with `godmode-vrt-severity`.
 
 ---
 
@@ -116,9 +148,9 @@ Many clients, NVD entries, and tooling still use 3.1. If the client mandates it,
 
 ```markdown
 ### [SEVERITY] <Concise, specific title — what + where>
-- **Severity:** Critical (CVSS 4.0: 9.3 — CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H)
+- **Severity:** Critical (CVSS-B 9.3, CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N)
 - **Affected:** <asset / endpoint / parameter / component + version>
-- **CWE / OWASP:** CWE-89 · A03:2021
+- **CWE / OWASP:** CWE-89 · A03:2021 (A05:2025 Injection)
 - **Status:** Open
 
 **Summary.** <2-3 sentences: the flaw, how it's reached, and the impact, in plain terms.>
@@ -169,9 +201,9 @@ POST /api/search HTTP/1.1
 
 ---
 
-## Current Standards & Tooling Updates
+## Current Techniques & Recent CVEs
 
-Reporting standards and expectations shift; keep this current on each refresh.
+Reporting standards and platform rules shift; keep this current on each refresh (no CVEs apply to this process skill).
 
 | Date | Change / standard | Impact on reporting | Source |
 |---|---|---|---|
@@ -179,14 +211,58 @@ Reporting standards and expectations shift; keep this current on each refresh.
 | ongoing | **NVD/vendor dual-scoring** — many ecosystems still publish 3.1 | Label each score's version; don't conflate vectors | FIRST / NVD |
 | ongoing | **Safe-harbor / CVD norms** via disclose.io adopted broadly | Follow program policy; agree disclosure timeline | disclose.io |
 | ongoing | **Bug-bounty programs use their own severity tiers** | Map CVSS to the program's payout table | program policy |
+| 2026-01-28 | **Intigriti Triage Standards v1.3** | Severity from the PoC by default; chains scored on final impact; no hoarding over 48 hours | Intigriti KB |
+| 2026-04-29 | **Bugcrowd adds CVSS 4.0** to its calculator (opt-in per program, alongside 3.1) | Provide a full 4.0 vector when the program enables it; VRT stays the Technical Severity field | Bugcrowd Docs |
+| 2026-07-08 | **Bugcrowd VRT 1.19.1** (1.19 added AD nodes and rewrote SSRF variants) | Re-check node names in templates | VRT CHANGELOG |
+| 2026-12-10 | **HackerOne Code of Conduct**: no fully autonomous hackbots, human validation of every finding, accurate severity at submission | Every AI-assisted report is human-verified before filing | HackerOne |
 
 Always compute CVSS with the official FIRST calculator and cite the vector; never assert a CVE number/score from memory — verify against the vendor advisory or NVD.
 
 ---
 
-## Coordinated Disclosure & Bug Bounty
+## Bug Bounty Report
 
-- **Bug bounty:** follow the program policy exactly — scope, required evidence, severity tiering, and whether PoC/exploit code is wanted. One clear finding with crisp repro beats a noisy dump.
+Run `godmode-bb-submission-gate` first. Do not write or score a bounty report for a finding that has not passed it (scope, eligibility, evidence, claim, duplicate and AI gates). Missing raw request/response, replay steps or own-account impact proof means the report is not ready. Scope and rules come from `godmode-bb-program-intake`; the VRT node and CVSS vector come from `godmode-vrt-severity`.
+
+**Title formula:** `<Vulnerability class> in <component/endpoint> allows <attacker type> to <demonstrated impact>`. Example: `IDOR in GET /api/v2/invoices/{id} allows any logged-in user to read other customers' invoices`. Bugcrowd asks for the bug type, where it was found and its impact in the summary title.
+
+```markdown
+## Summary
+<2-3 sentences: flaw, location, who can exploit it, demonstrated impact. No speculation.>
+
+## Target and severity
+- Target: <exact host / target group as listed in the brief>
+- VRT: <Category > Subcategory > Variant> (baseline P<n>; Varies -> state the factors)
+- CVSS: CVSS:4.0/AV:../AC:../AT:../PR:../UI:../VC:../VI:../VA:../SC:../SI:../SA:.. = <score> (or 3.1 if the program uses it)
+
+## Steps to reproduce
+Preconditions: attacker account A (<role>), victim account B (<role>), both owned by the reporter.
+1. Log in as B, note object id <id> (canary value `bb-canary-...`).
+2. Log in as A, send the request below.
+3. Observe B's canary in the response.
+
+## Proof of concept
+<raw request and response, trimmed but not retyped; script or PoC page if needed; UTC timestamps>
+
+## Impact
+Observed: <what you actually showed>. Scope of exposure: <what the evidence supports, e.g. IDs are sequential>.
+Not demonstrated: <optional, clearly labelled; never used for severity>.
+
+## Remediation
+<root-cause fix, e.g. enforce object ownership server-side on every read; one sentence of defence in depth>
+
+## References
+<CWE, vendor advisory, platform rule or research you relied on>
+```
+
+- One root cause, one report: list every affected endpoint that one fix covers in the same report.
+- Write for a triager who knows less about the bug than you: no skipped steps, no unexplained jargon.
+- Keep the report private; Bugcrowd reports cannot be edited after submission (recall to draft within 3 minutes), so proofread before sending.
+- AI assistance is allowed on HackerOne and Bugcrowd, but you re-run every step and own every sentence. Never include hidden text or instructions aimed at triage tools.
+
+## Coordinated Disclosure
+
+- **Bug bounty:** follow the program policy exactly: scope, required evidence, severity tiering, disclosure policy, and whether PoC/exploit code is wanted. One clear finding with crisp repro beats a noisy dump.
 - **Coordinated Vulnerability Disclosure (CVD):** report privately to the vendor, agree a remediation/disclosure timeline, and honor safe-harbor terms (disclose.io). Don't publicize before the agreed date.
 - **No extortion, no leverage.** Reports are to fix, not to pressure. Keep PoCs non-destructive and don't retain client data.
 
@@ -201,11 +277,12 @@ Always compute CVSS with the official FIRST calculator and cite the vector; neve
 [ ] Remediation roadmap: quick wins vs strategic, prioritized
 [ ] Secrets/PII redacted; deliverable encrypted; sent to authorized recipients only
 [ ] Retest scheduled; disclosure per policy/CVD timeline
+[ ] Bug bounty: passed godmode-bb-submission-gate; VRT node + full CVSS vector from godmode-vrt-severity
 ```
 
 ## Pitfalls & OPSEC
 
-- **A number without a vector is useless** — always publish the CVSS vector string and the version (4.0 vs 3.1).
+- **A number without a vector is useless**: always publish the full CVSS vector string and the version (4.0 vs 3.1); a 4.0 vector needs all 11 base metrics including SC/SI/SA.
 - **Theoretical impact inflation** erodes trust; score what you proved, narrate realistic escalation separately.
 - **Un-reproducible findings get dropped** — preconditions and exact payloads are mandatory.
 - **PII in screenshots** is a data-handling incident; redact before the report leaves your machine.
@@ -219,3 +296,10 @@ Always compute CVSS with the official FIRST calculator and cite the vector; neve
 - OWASP Risk Rating Methodology — https://owasp.org/www-community/OWASP_Risk_Rating_Methodology
 - disclose.io — coordinated disclosure & safe harbor — https://disclose.io/
 - NIST SP 800-115 — https://csrc.nist.gov/pubs/sp/800/115/final
+- FIRST CVSS v4.0 calculator source — https://github.com/FIRSTdotorg/cvss-v4-calculator
+- Bugcrowd Reporting a Bug — https://docs.bugcrowd.com/researchers/reporting-managing-submissions/reporting-a-bug/
+- Bugcrowd CVSS v4.0 support — https://docs.bugcrowd.com/changelog/customers/cvss-v4/
+- Bugcrowd VRT CHANGELOG — https://github.com/bugcrowd/vulnerability-rating-taxonomy/blob/master/CHANGELOG.md
+- HackerOne Code of Conduct — https://www.hackerone.com/node/457
+- Intigriti Triage Standards v1.3 — https://kb.intigriti.com/en/articles/10335710-intigriti-triage-standards
+- Related skills: `godmode-bb-submission-gate`, `godmode-vrt-severity`, `godmode-bb-program-intake`

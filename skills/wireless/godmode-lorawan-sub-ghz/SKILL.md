@@ -1,7 +1,7 @@
 ---
 name: godmode-lorawan-sub-ghz
 description: "LoRaWAN and generic sub-GHz (433/868/915 MHz ISM) RF offensive testing: LoRaWAN key/join attacks (ABP frame-counter replay, OTAA DevNonce/join-request replay, DevNonce-saturation and join-flood DoS, MIC brute-force and default/weak AppKey recovery, bit-flipping), analysis with the LoRaWAN Auditing Framework (LAF: PacketParser/BruteForcer/PacketCrafter/UdpSender), ChirpOTLE, LoRaPWN, Loracrack, and gr-lora; plus fixed-code and rolling-code remote attacks — simple replay of fixed-code (OOK/ASK) remotes, RollJam and RollBack against rolling-code (KeeLoq/Hitag) keyfobs/garages, and TPMS sniffing/spoofing — with rtl_433, Universal Radio Hacker (urh_cli), rfcat/YARD Stick One, HackRF/LimeSDR and Flipper Zero. Load when assessing a LoRaWAN sensor/gateway, or any sub-GHz remote, sensor, keyfob, garage, or TPMS, or decoding/replaying an unknown sub-GHz signal."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "LoRaWAN IoT + generic sub-GHz ISM RF (433/868/915 MHz)"
@@ -89,6 +89,9 @@ sources:
   - title: "Implementation flaws make LoRaWAN networks vulnerable to attack (CSO Online, on IOActive LAF)"
     url: "https://www.csoonline.com/article/568867/implementation-flaws-make-lorawan-networks-vulnerable-to-attack.html"
     kind: blog
+  - title: "hackrf_sweep usage (-w FFT bin width, -r output file)"
+    url: "https://github.com/greatscottgadgets/hackrf/blob/master/host/hackrf-tools/src/hackrf_sweep.c"
+    kind: tool
 ---
 
 # LoRaWAN & Sub-GHz RF — Offensive Testing
@@ -113,7 +116,7 @@ Two related worlds share the sub-GHz ISM bands (433/868/915 MHz): **LoRaWAN** (l
 ```bash
 # Broad survey (waterfall) with any SDR to find active frequencies/modulation
 # (GQRX / SDR++ visually; or sweep with hackrf_sweep)
-hackrf_sweep -f 300:1000 -w sweep.csv            # 300–1000 MHz power scan
+hackrf_sweep -f 300:1000 -r sweep.csv            # 300–1000 MHz power scan (-r = output file; -w is FFT bin width in Hz)
 
 # Decode known ISM devices automatically (huge device db: TPMS, weather, remotes, meters)
 rtl_433 -f 433.92M                               # 433 MHz
@@ -191,7 +194,7 @@ Rolling codes (**KeeLoq**, NXP **Hitag-2**) increment a counter each press so a 
 # 3. attacker retains unused code #2 to open later.
 ```
 
-Needs simultaneous jam + capture (two radios, or a device like a HackRF + careful filtering; purpose-built "RollJam" rigs exist). High skill, very effective on jam-tolerant receivers.
+Needs simultaneous jam + capture (two radios, or a device like a HackRF + careful filtering; purpose-built "RollJam" rigs exist). High skill, very effective on jam-tolerant receivers. **This skill gives no jamming command:** deliberate jamming is illegal for licence-exempt operators in most jurisdictions and is out of scope; prove the rolling-code weakness with RollBack-style capture/replay or counter-window analysis instead, or in a shielded lab under written, regulator-compliant terms.
 
 ### RollBack (Black Hat USA 2022, Csikor et al.)
 
@@ -326,7 +329,7 @@ Downgrade note: unlike Z-Wave/Matter, LoRaWAN has no in-band "security level" to
 
 ```bash
 # 1. survey + identify modulation
-hackrf_sweep -f 300:1000 -w sweep.csv ; rtl_433 -f 433.92M
+hackrf_sweep -f 300:1000 -r sweep.csv ; rtl_433 -f 433.92M
 # 2. LoRaWAN: parse + test keys (LAF/LoRaPWN/ChirpOTLE), ABP replay / OTAA join-flood (lab)
 # 3. unknown remote: URH record -> auto-detect -> replay
 urh
@@ -351,3 +354,4 @@ urh
 - RollBack (Black Hat 2022) — https://i.blackhat.com/USA-22/Thursday/US-22-Csikor-RollBack-A-New-Time-Agnostic-Replay-Attack.pdf ; KeeLoq — https://en.wikipedia.org/wiki/KeeLoq
 - LoRa Alliance — LoRaWAN 1.0.x join synch issues & remedies — https://lora-alliance.org/wp-content/uploads/2020/11/lorawan-1.0.x-join-synch-issues-remedies-v1.0.0.pdf ; LoRaWAN military replay experiments (arXiv 2412.18447, 2024) — https://arxiv.org/abs/2412.18447
 - Companion files: [`arsenal.md`](arsenal.md) (full command set), [`bypasses.md`](bypasses.md) (jam/counter/downgrade playbook).
+- hackrf_sweep usage (-w FFT bin width, -r output file) — https://github.com/greatscottgadgets/hackrf/blob/master/host/hackrf-tools/src/hackrf_sweep.c

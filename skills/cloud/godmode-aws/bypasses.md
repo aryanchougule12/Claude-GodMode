@@ -41,7 +41,7 @@ AWS now stamps instance credentials with their origin and lets policies pin usag
 | Bursts of `AccessDenied` from `enumerate-iam`/Pacu brute scans | Enumerate from known context: read only the policies attached to your principal (`get-account-authorization-details` is one call vs. thousands of probes). |
 | `GetCallerIdentity` spam | Call once, cache the identity. |
 | Cross-region sweeps spike per-region trails | Hit only in-scope regions; space calls. |
-| Management-event flood | Many `Describe`/`List`/`Get` are **data-plane or non-logged** at the management layer; S3/Lambda data events are off by default — read S3 objects without a management trail entry (data events must be explicitly enabled). |
+| Management-event flood | `Describe`/`List`/`Get` **are management (control-plane) events and ARE logged by default** — a trail records both read and write management events unless it was narrowed to write-only. What is off by default is **data events** (S3 object GET/PUT, Lambda `Invoke`, DynamoDB item ops): those don't appear unless data-event logging is explicitly enabled, so object reads may not hit the trail. Confirm the trail's event selectors rather than assuming reads are invisible. |
 
 CloudTrail is **account-wide and near-unavoidable** for management events — assume every write is logged. Do not plan around disabling it (that itself is the loudest possible event: `StopLogging`, `DeleteTrail`, `PutEventSelectors`).
 
@@ -56,7 +56,7 @@ GuardDuty findings you most risk tripping, and how to avoid or accept them:
 | `UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration` | Instance-role creds used from an IP that isn't the instance's ENI | Operate **on** the instance (SSM/on-host), don't exfil the trio to your box |
 | `Recon:IAMUser/*` | Burst of enumeration / denied calls | Narrow, in-context reads spaced over time |
 | `UnauthorizedAccess:IAMUser/MaliciousIPCaller` / `TorIPCaller` | Calls from flagged IPs / Tor / known scanner ranges | Call from a plausible, clean egress matching the principal's norm |
-| `PenTest:IAMUser/KaliLinux` (and ParrotLinux) | GuardDuty fingerprints the **CLI user-agent** of pentest distros | Run from a non-flagged OS/user-agent; set a benign `AWS_EXECUTION_ENV`/user-agent |
+| `PenTest:IAMUser/KaliLinux` (and ParrotLinux) | GuardDuty fingerprints the **botocore CLI user-agent** of pentest distros | Expect this finding when operating from Kali/Parrot — treat it as a detection test: report whether the client's GuardDuty raised it. It is a useful blue-team signal, so verify it fires rather than engineering around it |
 | `Policy:IAMUser/*`, `CredentialAccess:*` | Privilege changes, S3 BPA disabled | Expected to alert — gate, authorize, revert, and document |
 | `Exfiltration:S3/*` | Anomalous S3 object volume/geo | Read a canary/sample, not a bulk dump |
 
@@ -82,14 +82,9 @@ Agentless/runtime add-ons raise the bar: **GuardDuty Malware Protection**, **Run
 
 ---
 
-## 7. User-agent & tooling hygiene
+## 7. User-agent & tooling signatures (detection note)
 
-```bash
-# GuardDuty flags Kali/Parrot via the botocore user-agent string. Neutralize it:
-export AWS_EXECUTION_ENV=""                     # don't advertise the exec env
-# (botocore appends OS/distro; run from a neutral host or override the user-agent in a wrapper)
-# Avoid default tool signatures: Pacu/CloudFox/ScoutSuite make characteristic call patterns.
-```
+GuardDuty raises `PenTest:IAMUser/KaliLinux`/`ParrotLinux` by fingerprinting the **botocore user-agent**, which appends the host OS/distro. Pacu, CloudFox and ScoutSuite also generate characteristic API call patterns. Rather than defeating these, use them as detection checks: record whether the client's GuardDuty and CloudTrail analytics flagged your tooling. A pentest run from Kali that produced **no** PenTest finding is a monitoring gap worth reporting; one that fired confirms the control works.
 
 ---
 

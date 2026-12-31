@@ -1,8 +1,8 @@
 ---
 name: godmode-csrf
-description: "Cross-site request forgery for authorized web/API testing: classic form-based CSRF, JSON and multipart/text-plain content-type tricks, SameSite nuances (Lax default 2-minute window, Lax-vs-None vs Strict, Strict bypass via client-side redirect gadgets and sibling-domain XSS, Lax bypass via cookie refresh), CSRF-token flaws (missing/removable token, token not tied to session, token in cookie, method/Referer-check weaknesses), CORS-assisted CSRF, login/logout CSRF, gesture-jacking/DoubleClickjacking overlap, and the browser third-party-cookie phase-out context. Load when a state-changing request relies on cookies, when testing a token/anti-CSRF control, or when triaging a suspected CSRF. Companion arsenal.md (PoC templates) and bypasses.md (SameSite/token/Origin bypass trees)."
-version: "1.1.0"
-last_verified: "2026-12-25"
+description: "Cross-site request forgery for authorized web/API testing: classic form-based CSRF, JSON and multipart/text-plain content-type tricks, SameSite nuances (Lax default 2-minute window, Lax-vs-None vs Strict, Strict bypass via client-side redirect gadgets and sibling-domain XSS, Lax bypass via cookie refresh), CSRF-token flaws (missing/removable token, token not tied to session, token in cookie, method/Referer-check weaknesses), CORS-assisted CSRF, login/logout CSRF, gesture-jacking/DoubleClickjacking overlap, Fetch Metadata (Sec-Fetch-Site) defences and their gaps, client-side path traversal to CSRF (CSPT2CSRF), and the browser third-party-cookie context. Load when a state-changing request relies on cookies, when testing a token/anti-CSRF control, or when triaging a suspected CSRF. Companion arsenal.md (PoC templates) and bypasses.md (SameSite/token/Origin bypass trees)."
+version: "1.2.0"
+last_verified: "2026-12-31"
 category: web
 surface: "Web application / API (cookie-authenticated)"
 severity: high
@@ -16,6 +16,8 @@ triggers:
   - "json csrf"
   - "login csrf"
   - "anti-csrf"
+  - "sec-fetch-site"
+  - "fetch metadata"
 tags:
   - csrf
   - web
@@ -28,6 +30,7 @@ cwe:
   - CWE-352
 owasp:
   - "A01:2021"
+  - "A01:2025"
   - "WSTG-SESS-05"
 capec:
   - CAPEC-62
@@ -42,6 +45,7 @@ related:
   - godmode-cors
   - godmode-clickjacking
   - godmode-open-redirect
+  - godmode-cspt
 authorization: required
 sources:
   - title: "PortSwigger Web Security Academy — Cross-site request forgery (CSRF)"
@@ -65,6 +69,22 @@ sources:
   - title: "Pulse Security — SameSite: Hax – exploiting CSRF with the default SameSite policy"
     url: "https://pulsesecurity.co.nz/articles/samesite-lax-csrf"
     date: "2022"
+    kind: research
+  - title: "Chromium — SameSite FAQ (Lax + POST temporary mitigation)"
+    url: "https://www.chromium.org/updates/same-site/faq/"
+    kind: docs
+  - title: "MDN — Sec-Fetch-Site"
+    url: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site"
+    kind: docs
+  - title: "Go net/http — CrossOriginProtection (Sec-Fetch-Site based CSRF protection, Go 1.25)"
+    url: "https://pkg.go.dev/net/http#CrossOriginProtection"
+    kind: docs
+  - title: "MDN — Third-party cookies"
+    url: "https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies"
+    kind: docs
+  - title: "Doyensec — Exploiting Client-Side Path Traversal to Perform CSRF (CSPT2CSRF)"
+    url: "https://blog.doyensec.com/2024/07/02/cspt2csrf.html"
+    date: "2024-07-02"
     kind: research
   - title: "MDN — Cross-site request forgery (CSRF)"
     url: "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF"
@@ -141,8 +161,25 @@ Session cookie SameSite value decides the attack:
 - Lax      : sent on top-level cross-site GET navigations only; NOT on cross-site POST...
              ...EXCEPT the Chromium "Lax+POST" 2-minute window (see Exploitation)
 - Strict   : never sent cross-site -> need a same-site gadget (client-side redirect / sibling XSS)
-- unset    : Chromium defaults to Lax (with the 2-minute exception); Firefox behaviour differs
+- unset    : Chromium defaults to Lax (with the 2-minute exception); Firefox and Safari do not
+             apply Lax-by-default, so an attributeless cookie behaves like None there (if third-party
+             cookie protections allow it)
 ```
+
+### Fetch Metadata check
+
+Many frameworks now block CSRF with `Sec-Fetch-Site` instead of (or next to) tokens. The browser sets it to `cross-site`, `same-site`, `same-origin` or `none` (user-initiated navigation); page JS cannot override it. Probe what the server does with each case:
+
+```text
+1. Replay the state-changing request with Sec-Fetch-Site: cross-site     -> rejected? (control exists)
+2. Remove Sec-Fetch-Site and Origin entirely                             -> accepted? (fail-open path;
+   Go's http.CrossOriginProtection, for example, treats such requests as same-origin/non-browser)
+3. Send Sec-Fetch-Site: same-site                                        -> accepted? then sibling-subdomain
+   XSS or takeover is a full bypass
+4. Repeat the action as GET (or via method override)                     -> safe methods are usually exempt
+```
+
+A policy that allows `same-site` or exempts GET leaves the same-site gadgets and state-changing GETs in play.
 
 ---
 
@@ -209,7 +246,7 @@ Flow:
 3. the fresh, attributeless cookie rides along -> CSRF succeeds
 ```
 
-Browser caveat: Chrome and Safari implement the 2-minute window; Firefox's handling differs, so test the target's actual user browsers and note it. An explicit `SameSite=Lax` (attribute present) does *not* get the POST exception — the window only applies to attributeless cookies.
+Browser caveat: the 2-minute window is a Chromium (Chrome/Edge) mitigation that the Chromium SameSite FAQ calls temporary; Firefox and Safari do not default cookies to Lax at all, so the window does not exist there (an attributeless cookie is simply sent, subject to third-party cookie blocking). Test the target's actual user browsers and note it. An explicit `SameSite=Lax` (attribute present) does *not* get the POST exception — the window only applies to attributeless cookies.
 
 ### SameSite Strict bypass — client-side redirect gadget
 
@@ -288,13 +325,15 @@ Keep this table dated and sourced; refresh on every `last_verified` bump.
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
-| ongoing | **Lax+POST 2-minute window** — attributeless cookies sent on top-level cross-site POST for 2 min after issuance; refreshable via `window.open` | Chromium (Chrome/Edge) & Safari; cookies with no SameSite attribute | PortSwigger SameSite docs; Pulse Security research |
+| ongoing | **Lax+POST 2-minute window** — attributeless cookies sent on top-level cross-site POST for 2 min after issuance; refreshable via `window.open` | Chromium (Chrome/Edge) only; cookies with no SameSite attribute | Chromium SameSite FAQ ("temporary"); PortSwigger SameSite docs; Pulse Security research |
 | ongoing | **Strict bypass via client-side redirect gadget** — JS redirect counts as same-site, carries Strict cookies | Any site with an attacker-influenced client-side redirect | PortSwigger "Bypassing SameSite restrictions" lab |
 | ongoing | **Strict bypass via sibling-domain XSS** — subdomains are same-site; XSS there issues requests with Strict cookies (also enables CSWSH) | Sites with any XSS-vulnerable subdomain | PortSwigger SameSite labs |
 | ongoing | **text/plain JSON forgery** — forge JSON endpoints that don't enforce `application/json` using `enctype=text/plain` | JSON APIs with lax content-type checks | Intigriti / OWASP cheat sheet |
 | 2025 (technique) | **DoubleClickjacking** overlaps CSRF goals (OAuth "Allow", settings changes) by defeating framing protections via double-click timing | Sensitive one-click actions | see `godmode-clickjacking` |
 | 2024-03 | **Gesture-jacking / Cross-Window Forgery** — a URL fragment focuses a target button (`#id`), a held Enter/Space keypress on the attacker page lands on it in a popped target window; no framing, SameSite irrelevant | Sites with id'd sensitive buttons (reported: Coinbase, Yahoo) | Yibelo (textslashplain / The Register); mitigate by removing/randomizing button `id` |
-| 2024-2025 (context) | **Third-party cookie phase-out & stricter defaults** — as browsers restrict cross-site cookies, pure cross-site cookie CSRF weakens, but same-site gadgets (client-side redirect, sibling-domain XSS), token flaws, and gesture/double-click attacks are unaffected | Chrome/Edge/Safari/Firefox tightening | Chromium SameSite updates; test the target's real browser matrix |
+| ongoing (context) | **Third-party cookie restrictions** — Firefox (Total Cookie Protection) and Safari (ITP) block or partition cross-site cookies by default; Chrome does not block them by default. `SameSite=None` cookie CSRF is therefore mainly a Chrome/Edge finding, while same-site gadgets (client-side redirect, sibling-domain XSS), token flaws and gesture/double-click attacks work everywhere | Firefox/Safari defaults vs Chrome | MDN Third-party cookies; test the target's real browser matrix |
+| 2025-08 | **Fetch Metadata CSRF defences go mainstream** — Go 1.25 `http.CrossOriginProtection` rejects unsafe cross-origin requests by `Sec-Fetch-Site`, falling back to `Origin` vs `Host`; GET/HEAD/OPTIONS always pass and requests with neither header are allowed | Go apps and similar header-based middlewares | pkg.go.dev net/http; OWASP CSRF cheat sheet "Fetch Metadata headers" — test the fail-open and safe-method paths |
+| 2024-07 | **Client-side path traversal to CSRF (CSPT2CSRF)** — user input in a front-end `fetch()` path (`../`) redirects an authenticated same-origin request to another endpoint; the request carries the app's own tokens and headers, so token, Origin and SameSite checks pass | SPAs that build API paths from URL/route params | Doyensec CSPT2CSRF (2024-07-02); see `godmode-cspt` |
 | debated | **Lax+POST 2-minute window** removal — community reports Chrome may have tightened/removed the attributeless-cookie POST grace period in recent builds; status is not cleanly documented | Chromium | verify against the running Chrome version; never rely on the window — treat SameSite as defense-in-depth only |
 
 Don't cite a product CSRF CVE from memory — verify number and affected versions against the vendor advisory. The Lax+POST window is browser-version-sensitive and contested (see `bypasses.md`) — always empirically confirm on the target's actual browser build.
@@ -318,6 +357,12 @@ Each bypass is tied to the defense it defeats. The **full playbook** — the com
 - Lax (explicit attr)  -> NO POST grace period; need a same-site gadget or a GET sink
 - Lax (default/unset)  -> historically the 2-min POST window (browser-version-sensitive; verify)
 - Strict               -> on-site client-side redirect gadget OR sibling-domain XSS (same-site context)
+
+# Fetch Metadata layer (Sec-Fetch-Site):
+- policy allows same-site     -> sibling-subdomain XSS/takeover issues the request
+- header absent -> allowed    -> clients/paths that drop it (non-browser proxies, legacy browsers)
+- safe methods exempt         -> state-changing GET endpoints
+- front-end builds the path   -> CSPT2CSRF: same-origin request, passes every header check (godmode-cspt)
 
 # Token placed in a predictable/guessable or reflected location -> fetch-and-replay
 # Method/content-type coverage gaps -> downgrade POST->GET, swap content-type
@@ -345,6 +390,8 @@ Always confirm the specific check the target uses (full-origin equality vs subst
 - **Use anti-CSRF tokens** that are unpredictable, **per-session (or per-request)**, **tied to the user's session**, validated on **every** state-changing request and method, and **rejected when absent** — never "validate only if present." Prefer the synchronizer-token pattern; if using double-submit, sign the token so a settable cookie can't forge it, and do not rely on a cookie alone.
 - **Set `SameSite` explicitly.** Use `SameSite=Lax` (or `Strict` for the most sensitive apps) *and* `Secure` — but treat SameSite as defence-in-depth, not the sole control (the Lax window, client-side-redirect and sibling-domain bypasses all exist). Avoid attributeless cookies.
 - **Verify `Origin`/`Referer`** on state-changing requests with **exact origin matching** (not substring), as a secondary layer.
+- **Use Fetch Metadata:** reject unsafe methods when `Sec-Fetch-Site` is `cross-site` (and `same-site` unless sibling subdomains are trusted), fall back to `Origin` verification when the header is absent, and keep state changes off GET (OWASP CSRF cheat sheet; Go `http.CrossOriginProtection` is one implementation).
+- **Validate client-built API paths** (no `../`, `%2e%2e`, or encoded slashes in route params used inside `fetch()`), otherwise CSPT turns any same-origin API call into CSRF (`godmode-cspt`).
 - **For JSON APIs:** require `Content-Type: application/json` and reject the simple content types; require a custom header (e.g. `X-Requested-With`) that cross-site forms cannot set; keep CORS strict (no credentialed wildcard/reflected origins — see `godmode-cors`).
 - **Fix the gadgets:** eliminate client-side open redirects built from user input; remediate XSS on all subdomains (it breaks SameSite for the whole site).
 - **Re-authenticate / step-up** for the most sensitive actions (password, email, 2FA, transfers).
@@ -365,18 +412,23 @@ Always confirm the specific check the target uses (full-origin equality vs subst
 
 - **`Authorization: Bearer`/custom-header auth is usually not CSRFable** cross-site — don't waste time unless CORS is misconfigured.
 - **An explicit `SameSite=Lax` cookie does NOT get the 2-minute POST exception** — only attributeless cookies do. Read the attribute precisely.
-- **The Lax window is browser-specific** (Chrome/Safari yes, Firefox differs) and refreshes per cookie-issuance — test against the browsers real users have and state it.
+- **The Lax window is Chromium-only** (Firefox and Safari do not apply Lax-by-default) and refreshes per cookie issuance — test against the browsers real users have and state it.
 - **Client-side-redirect bypass needs a *client-side* redirect** (JS), not an HTTP 3xx; confirm which it is.
 - **Don't host PoCs on target infrastructure** or deliver them to real users — that turns a test into an actual attack and is out of scope.
 - **A 200 isn't proof** — verify the account state actually changed, then revert it.
 
 ## Key References
 
-- CWE-352 (CSRF); OWASP A01:2021 (Broken Access Control); WSTG-SESS-05; CAPEC-62; ATT&CK T1189.
+- CWE-352 (CSRF); OWASP A01:2021 / A01:2025 (Broken Access Control); WSTG-SESS-05; CAPEC-62; ATT&CK T1189.
 - PortSwigger Web Security Academy — CSRF — https://portswigger.net/web-security/csrf
 - PortSwigger — Bypassing SameSite cookie restrictions — https://portswigger.net/web-security/csrf/bypassing-samesite-restrictions
 - OWASP — CSRF Prevention Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 - OWASP WSTG — Testing for CSRF — https://owasp.org/www-project-web-security-testing-guide/
 - Intigriti — CSRF: a complete guide — https://www.intigriti.com/researchers/blog/hacking-tools/csrf-a-complete-guide-to-exploiting-advanced-csrf-vulnerabilities
 - Pulse Security — SameSite: Hax (default-policy CSRF, 2-minute window) — https://pulsesecurity.co.nz/articles/samesite-lax-csrf
+- Chromium — SameSite FAQ (Lax + POST is temporary) — https://www.chromium.org/updates/same-site/faq/
+- MDN — Sec-Fetch-Site — https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site
+- Go net/http — CrossOriginProtection — https://pkg.go.dev/net/http#CrossOriginProtection
+- MDN — Third-party cookies — https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies
+- Doyensec — CSPT2CSRF (2024-07-02) — https://blog.doyensec.com/2024/07/02/cspt2csrf.html (tooling and per-framework detail in `godmode-cspt`)
 - MDN — Cross-site request forgery — https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF

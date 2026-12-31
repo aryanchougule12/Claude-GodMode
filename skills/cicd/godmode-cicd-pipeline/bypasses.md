@@ -31,8 +31,8 @@ Guard-evasion for authorized CI/CD testing. Each lever ties to the control it de
 
 ## 5. Commit-SHA pinning (supply-chain)
 
-- **Control:** pinning `uses:` to a full commit SHA stops mutable-tag re-tag attacks (how tj-actions shipped to `@v46` consumers).
-- **Bypass (defender-relevant):** (a) a pinned SHA that is *itself* malicious still runs — pinning ≠ vetting; (b) **nested/transitive** actions may be tag-pinned even when the top-level is SHA-pinned — tj-actions was reached via the tag-pinned `eslint-changed-files` → `reviewdog/action-setup` chain; (c) a `Dockerfile`-based action can pull a mutable base image. Audit the whole tree, not just the top `uses:`.
+- **Control:** pinning `uses:` to a full commit SHA stops mutable-tag re-tag attacks. In the tj-actions incident the attacker re-pointed the version tags to a malicious commit, so tag/`@v46`/`@v35` consumers ran it while **SHA-pinned consumers were not affected** (StepSecurity/GitHub). See `godmode-cicd-pipeline` for the canonical write-up.
+- **Bypass (defender-relevant):** (a) a pinned SHA that is *itself* malicious still runs — pinning ≠ vetting; (b) a **nested/transitive** action may be tag-pinned even when the top-level `uses:` is SHA-pinned, so a re-tag of that nested action still executes (the reviewdog→tj-actions link was PAT theft, not a nested-action chain in consumers); (c) a `Dockerfile`-based action can pull a mutable base image. Audit the whole tree, not just the top `uses:`.
 - **Observable:** an action resolving to an unexpected commit; nested `uses:` on mutable tags; action image pulls from mutable tags.
 
 ## 6. Least-privilege `GITHUB_TOKEN`

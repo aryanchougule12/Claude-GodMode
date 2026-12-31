@@ -1,7 +1,7 @@
 ---
 name: godmode-hardware-interfaces
 description: "Embedded hardware debug/bus interface attacks for authorized engagements: identifying and interacting with UART, JTAG, SWD, SPI, and I2C on PCBs; pinout discovery (multimeter, logic analyzer/sigrok-PulseView, JTAGulator); getting a root UART console and interrupting the bootloader (U-Boot); SPI/eMMC flash dumping (flashrom, CH341A, SOIC-8 clip, Bus Pirate); JTAG/SWD debug access and flash read/write (OpenOCD, J-Link, ST-Link); and an introduction to fault-injection/voltage glitching for secure-boot bypass. Produces a firmware dump and/or an interactive root shell on the device. Load for PCB-level hardware hacking, chip-off/flash extraction, serial console access, or JTAG/SWD debugging of an embedded target."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: iot
 surface: "Embedded hardware (PCB debug/bus interfaces)"
@@ -89,6 +89,9 @@ sources:
   - title: "NewAE ChipWhisperer — fault injection / side-channel platform"
     url: "https://github.com/newaetech/chipwhisperer"
     kind: tool
+  - title: "U-Boot docs — env command (env save / saveenv writes persistent storage)"
+    url: "https://github.com/u-boot/u-boot/blob/master/doc/usage/cmd/env.rst"
+    kind: docs
 ---
 
 # Hardware Debug & Bus Interface Attacks
@@ -161,13 +164,14 @@ What you're looking for and what it means:
 ```bash
 # At the U-Boot prompt — enumerate and alter boot for a root shell:
 printenv                              # boot args, bootcmd, security vars
-setenv bootargs "${bootargs} init=/bin/sh"   # boot straight to a shell (bypass login)
-saveenv ; boot
+setenv bootargs "${bootargs} init=/bin/sh"   # RAM-only change for this boot: shell, no login
+boot                                  # do NOT run saveenv: it writes the env to flash permanently
+# if bootcmd rebuilds bootargs itself, run its steps by hand (print bootcmd, then the load + bootm/booti lines)
 # Or dump flash from U-Boot over the console / tftp:
 md.b 0x9f000000 0x100                 # memory display (read flash-mapped region)
 ```
 
-Interrupting U-Boot to inject `init=/bin/sh` is the classic no-tools-needed root path on Linux IoT.
+Interrupting U-Boot to inject `init=/bin/sh` is the classic no-tools-needed root path on Linux IoT. Keep the change in RAM (`setenv` + `boot`): `saveenv` persists the environment to flash, changes the client's device after you leave, and a bad env can leave it unbootable. If you ever must persist, `printenv` to a file first so the original can be restored.
 
 ---
 
@@ -318,3 +322,4 @@ openocd -f interface/jlink.cfg -f target/<soc>.cfg   # telnet 4444 -> halt; dump
 - PT SWARM — GigaVulnerability (GD32 RDP bypass) — https://swarm.ptsecurity.com/gigavulnerability-readout-protection-bypass-on-gigadevice-gd32-mcus/
 - ChipWhisperer — https://github.com/newaetech/chipwhisperer ; full command set: [`arsenal.md`](arsenal.md)
 - HackTricks — Hardware Hacking — https://book.hacktricks.xyz/todo/hardware-hacking
+- U-Boot docs — env command (env save / saveenv writes persistent storage) — https://github.com/u-boot/u-boot/blob/master/doc/usage/cmd/env.rst

@@ -15,8 +15,8 @@ Order of operations on a hardened app: (1) root/emulator/debug detection → (2)
 | Mount/`/proc` inspection for Magisk | Prefer **Magisk + Zygisk + DenyList/Shamiko** to hide root rather than patching each check |
 
 ```bash
-objection -g com.target.app explore -s "android root disable"
-frida -U -f com.target.app -l root_bypass.js --no-pause
+objection -n com.target.app start -s "android root disable"
+frida -U -f com.target.app -l root_bypass.js
 ```
 
 ```javascript
@@ -63,8 +63,8 @@ adb root; adb remount; adb push <hash>.0 /system/etc/security/cacerts/   # emula
 
 ### 3b. App-level pinning (OkHttp / TrustManager / Conscrypt / TrustKit) — runtime
 ```bash
-objection -g com.target.app explore -s "android sslpinning disable"
-frida -U -f com.target.app -l frida-multiple-unpinning.js --no-pause        # @httptoolkit / @WithSecure universal
+objection -n com.target.app start -s "android sslpinning disable"
+frida -U -f com.target.app -l frida-multiple-unpinning.js        # @httptoolkit / @WithSecure universal
 ```
 Hooks: `okhttp3.CertificatePinner.check`, `javax.net.ssl.X509TrustManager`, `X509TrustManagerExtensions.checkServerTrusted`, `com.datatheorem.android.trustkit`. The httptoolkit `frida-interception-and-unpinning` set is actively maintained and covers Conscrypt + native.
 
@@ -81,12 +81,14 @@ When `reflutter`/offset hooks fail (engine version drift), reverse `libflutter.s
 ```bash
 # Hook the BoringSSL / OpenSSL verify entrypoints directly (covers custom native pinning):
 #   SSL_CTX_set_custom_verify, SSL_set_custom_verify, ssl_crypto_x509_session_verify_cert_chain
-frida -U -f com.target.app -l boringssl_hook.js --no-pause
+frida -U -f com.target.app -l boringssl_hook.js
 ```
 ```javascript
 // boringssl_hook.js — neutralize native cert verification
-['libssl.so','libflutter.so','libmonosgen-2.0.so'].forEach(function(mod){
-  var a = Module.findExportByName(mod, 'SSL_set_custom_verify');
+// Frida 17+: static Module.findExportByName() is gone; look the module up first.
+['libssl.so','libflutter.so','libmonosgen-2.0.so'].forEach(function(name){
+  var m = Process.findModuleByName(name);              // null until the library is loaded
+  var a = m ? m.findExportByName('SSL_set_custom_verify') : null;
   if (a) Interceptor.replace(a, new NativeCallback(function(ssl, mode, cb){}, 'void', ['pointer','int','pointer']));
 });
 ```

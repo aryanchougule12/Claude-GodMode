@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# claude-godmode installer — copies offensive-security skills into a Claude skills directory.
+# Claude-GodMode installer — copies offensive-security skills into a Claude skills directory.
 #
 # Usage:
 #   ./install.sh                                # interactive (asks for target)
@@ -8,12 +8,12 @@
 #   ./install.sh --list                         # list categories + skill counts
 #   ./install.sh --dry-run                      # show what would be copied
 #
-# Default target: ~/.claude/skills/godmode
+# Default target: ~/.claude/skills (Claude Code loads ~/.claude/skills/<skill-name>/SKILL.md)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS_DIR="$SCRIPT_DIR/skills"
-DEFAULT_TARGET="${HOME}/.claude/skills/godmode"
+DEFAULT_TARGET="${HOME}/.claude/skills"
 
 TARGET=""; CATEGORY=""; DRY_RUN=0; LIST_ONLY=0
 
@@ -31,8 +31,8 @@ list_categories() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --target)   TARGET="$2"; shift 2 ;;
-    --category) CATEGORY="$2"; shift 2 ;;
+    --target)   [ $# -ge 2 ] || { echo "--target needs a path" >&2; exit 1; }; TARGET="$2"; shift 2 ;;
+    --category) [ $# -ge 2 ] || { echo "--category needs a name" >&2; exit 1; }; CATEGORY="$2"; shift 2 ;;
     --dry-run)  DRY_RUN=1; shift ;;
     --list)     LIST_ONLY=1; shift ;;
     -h|--help)  usage 0 ;;
@@ -49,30 +49,32 @@ if [ -z "$TARGET" ]; then
 fi
 
 if [ -n "$CATEGORY" ]; then
+  case "$CATEGORY" in */*|.*) echo "Error: invalid category '$CATEGORY'." >&2; exit 1 ;; esac
   [ -d "$SKILLS_DIR/$CATEGORY" ] || { echo "Error: category '$CATEGORY' not found." >&2; echo >&2; list_categories >&2; exit 1; }
-  SOURCE="$SKILLS_DIR/$CATEGORY"; DEST="$TARGET/$CATEGORY"
+  SOURCE="$SKILLS_DIR/$CATEGORY"
 else
-  SOURCE="$SKILLS_DIR"; DEST="$TARGET"
+  SOURCE="$SKILLS_DIR"
 fi
 
 echo "Source:  $SOURCE"
-echo "Target:  $DEST"
+echo "Target:  $TARGET  (one folder per skill: $TARGET/<skill-name>/SKILL.md)"
 echo
 
-if [ "$DRY_RUN" -eq 1 ]; then
-  echo "[dry-run] would copy:"
-  find "$SOURCE" -name SKILL.md | sed "s|^$SOURCE|  $DEST|"
-  exit 0
-fi
+[ "$DRY_RUN" -eq 1 ] || mkdir -p "$TARGET"
+count=0
+while IFS= read -r skill_md; do
+  skill_dir="$(dirname "$skill_md")"
+  name="$(basename "$skill_dir")"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "  would copy $name -> $TARGET/$name"
+  else
+    rm -rf -- "${TARGET:?}/$name"
+    cp -R -- "$skill_dir" "$TARGET/$name"
+  fi
+  count=$((count + 1))
+done < <(find "$SOURCE" -name SKILL.md | sort)
 
-mkdir -p "$DEST"
-if command -v rsync >/dev/null 2>&1; then
-  rsync -a --info=stats1 "$SOURCE/" "$DEST/"
-else
-  cp -r "$SOURCE/." "$DEST/"
-fi
-
-skill_count=$(find "$DEST" -name SKILL.md | wc -l | tr -d ' ')
 echo
-echo "Installed $skill_count skill(s) to $DEST"
-echo "Claude should auto-discover them on next session start."
+[ "$DRY_RUN" -eq 1 ] && prefix="[dry-run] " || prefix=""
+echo "${prefix}Processed $count skill(s) into $TARGET"
+echo "Run /skills in Claude Code to confirm they are listed."

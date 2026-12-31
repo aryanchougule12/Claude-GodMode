@@ -4,6 +4,27 @@ Each technique is paired with the control it defeats and what it leaves in logs.
 
 ---
 
+## 0. Canonical rate-limit bypass ladder (linked from godmode-auth-bypass and godmode-mfa-bypass)
+
+Walk it top to bottom; stop at the first rung that lets attempt N+1 *process*. Record which rung worked, because that is the fix.
+
+| # | Rung | Request pattern | Source |
+|---|---|---|---|
+| 1 | Fingerprint the limiter | 30 identical requests; read `429`, `Retry-After`, `X-RateLimit-*`, lockout text, or a silent soft-fail | OWASP API4:2023 |
+| 2 | Client-IP header trust | rotate `X-Forwarded-For` / `X-Real-IP` / `True-Client-IP` per request (§2) | PortSwigger Academy brute-force labs; PayloadsAllTheThings ffuf `-H "X-Forwarded-For: FUZZ"` |
+| 3 | Counter reset by a success | interleave a valid login to *your own* account every N-1 attempts, if the per-IP counter resets on success | PortSwigger Academy "Flawed brute-force protection" |
+| 4 | Path / case / query key | `/login/`, `/Login`, `/login?x=1`, `/api/v1//login` (§3, §6) | limiter keyed on raw path |
+| 5 | Identity rotation | new session/token/API key; for per-account limits, a pool of your own test accounts (§4) | — |
+| 6 | Many guesses per request | GraphQL aliases / array batching, JSON-RPC batch, REST array (`"password":["a","b",...]`) (§5, [`arsenal.md`](arsenal.md) §1) | Checkmarx GraphQL batching; PortSwigger "multiple credentials per request" lab |
+| 7 | Race the counter | single-packet attack: `Engine.BURP2` + `gate`/`openGate` (§7) | PortSwigger "Smashing the state machine" (2023-08-09) |
+| 8 | Unlimited sibling endpoint | old version, mobile, partner or GraphQL route to the same action (§10) | OWASP API9:2023 |
+| 9 | Method / override | `X-HTTP-Method-Override`, `_method=` (§8) | — |
+| 10 | Network-level key | IPv6 /64 rotation; JA3/TLS-fingerprint-keyed limiters (Burp has a recognisable JA3) — use a browser-driven client or a TLS-impersonating client; distributed sourcing only where the RoE allows | PayloadsAllTheThings "Brute Force & Rate Limit"; brutecat (2025-06-09) |
+
+Ladder rules: one variable per rung; confirm the state change (OTP accepted, coupon applied), not a 200; keep attempt counts to what proves the bypass (e.g. show attempt 50 processed, then stop) and never lock out real users.
+
+---
+
 ## 1. What is the limiter keyed on? (decide the attack)
 
 | Observation | Keyed on | Try |
@@ -26,7 +47,14 @@ X-Forwarded-Host: 1.2.3.4           X-Originating-IP: 1.2.3.4    True-Client-IP:
 CF-Connecting-IP: 1.2.3.4           Forwarded: for=1.2.3.4       X-Forwarded-For: 1.2.3.4, 5.6.7.8
 ```
 
-Rotate the value each request (Burp Intruder / Turbo Intruder, iterate `1.2.3.{1..255}`). Observable: many requests from one socket IP with varying XFF.
+Rotate the value each request (Burp Intruder / Turbo Intruder, iterate `1.2.3.{1..255}`), or with ffuf:
+
+```bash
+ffuf -w passwords.txt:PASS -w ips.txt:IP -mode pitchfork -u https://target.tld/login -X POST \
+     -d "username=test&password=PASS" -H "X-Forwarded-For: IP" -mc all
+```
+
+Observable: many requests from one socket IP with varying XFF.
 
 ---
 

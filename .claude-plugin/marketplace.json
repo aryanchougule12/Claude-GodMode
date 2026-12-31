@@ -1,0 +1,17 @@
+{
+  "name": "godmode-skills",
+  "owner": {
+    "name": "Aryan Chougule",
+    "url": "https://github.com/aryanchougule12"
+  },
+  "description": "Marketplace for the GodMode offensive-security skills plugin.",
+  "plugins": [
+    {
+      "name": "godmode",
+      "source": "./",
+      "description": "Offensive-security skills for authorized penetration testing, bug bounty and red-team work.",
+      "category": "security",
+      "tags": ["security", "pentest", "bug-bounty", "red-team"]
+    }
+  ]
+}

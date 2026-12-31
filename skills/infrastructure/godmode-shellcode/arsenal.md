@@ -10,7 +10,7 @@ Legend: PIC = position-independent code; RWX = private `PAGE_EXECUTE_READWRITE`;
 
 | Behaviour | ATT&CK | Footprint | Observable | Detection | Mitigation |
 |---|---|---|---|---|---|
-| Land + run in private RWX | T1203 / T1055 | exploit allocates RWX, redirects control | private `PAGE_EXECUTE_READWRITE`, no image backing | unbacked RX scan (pe-sieve/Moneta/Elastic); thread start in private mem | DEP/NX, ASLR, CFG/XFG, CET shadow stacks, stack canaries |
+| Land + run in private RWX | T1203 / T1055 | exploit allocates RWX, redirects control | private `PAGE_EXECUTE_READWRITE`, no image backing | unbacked RX scan (pe-sieve/Moneta/Elastic); thread start in private mem | DEP/NX, ASLR, CFG (XFG not broadly shipped), CET shadow stacks, stack canaries |
 | Reflective code loading | T1620 | manual map + relocate, no `LoadLibrary` | executing module with no image-load event | module-vs-memory discrepancy; unbacked-PE scan | memory scanning; WDAC/code integrity; HVCI |
 | Egg-hunter (small→large payload) | T1055 | tiny scanner + syscall address-probe loop | repeated syscall probes; access-violation storms | behavioral probe-loop detection; AV-storm heuristics | the root memory-safety fix; mitigations above |
 

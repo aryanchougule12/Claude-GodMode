@@ -1,7 +1,7 @@
 ---
 name: godmode-firmware-analysis
 description: "Embedded/IoT firmware security analysis for authorized engagements: firmware acquisition (vendor downloads, OTA capture, flash dump), identification and extraction with binwalk, unblob and EMBA, filesystem reconstruction (SquashFS/JFFS2/UBIFS/CramFS/ext), hunting hardcoded secrets/keys/certs/backdoor accounts, bootloader and NVRAM analysis, binary triage of ELF services, and full/partial emulation with QEMU, FirmAE and EMBA to reach a runnable attack surface, plus re-packing modified images. Maps to OWASP FSTM and OWASP IoT Top 10. Load when you have a firmware blob/image, a router/camera/embedded device to analyze, or need to extract and emulate firmware."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: iot
 surface: "Embedded / IoT firmware"
@@ -31,7 +31,7 @@ cwe:
   - CWE-798
   - CWE-321
   - CWE-259
-  - CWE-1051
+  - CWE-494
   - CWE-912
 owasp:
   - "OWASP IoT Top 10 I1 Weak/Guessable Passwords"
@@ -245,7 +245,7 @@ mksquashfs rootfs/ new-rootfs.squashfs -comp xz -b 131072   # match orig block s
 # splice back at the original offset, fix headers/checksums (TRX/uImage CRC), re-flash or re-emulate
 ```
 
-Re-packing is for demonstrating persistence or testing update integrity (unsigned updates = CWE-1051). Flashing a modified image to a physical device can brick it — do it only on sacrificial lab hardware with recovery (UART/JTAG) available.
+Re-packing is for demonstrating persistence or testing update integrity (unsigned updates = CWE-494 Download of Code Without Integrity Check). Flashing a modified image to a physical device can brick it — do it only on sacrificial lab hardware with recovery (UART/JTAG) available.
 
 ---
 
@@ -285,7 +285,7 @@ Use static findings (the `system()`/CGI sinks, creds, endpoints) as the map befo
 | 2025 | **unblob as primary extractor** — higher success rate than legacy binwalk v2 on nested/odd containers | Any firmware | EMBA adopted unblob; modern binwalk v3 for speed |
 | 2025 | **EMBA 2.x full-system emulation** — re-implemented Firmadyne/FirmAE approach, high emulation success | Linux-based routers/cameras | heise / EMBA wiki; auto SBOM+CVE correlation |
 | ongoing | **Reused private keys/certs across a device model** — one extracted key impersonates/decrypts all units | TLS/SSH host keys, signing keys in firmware | CWE-321/798 |
-| ongoing | **Unsigned OTA update accepted** → malicious firmware install | Devices without signature verification | CWE-1051; re-pack PoC |
+| ongoing | **Unsigned OTA update accepted** → malicious firmware install | Devices without signature verification | CWE-494; re-pack PoC |
 | 2026-01 | **SBOM-driven static CVE mapping** — extract (binwalk) then correlate components with Syft/Grype/OSV for offline vuln discovery without emulation | Any extractable Linux firmware | arXiv 2601.01308; complements EMBA's built-in SBOM/CVE |
 | 2024 | **Per-vendor extractor selection** — binwalk for most SOHO routers, unblob for ASUS-style containers; try both before concluding "encrypted" | SOHO routers | INL firmware-forensics study |
 
@@ -302,7 +302,7 @@ Confirm any CVE number and affected versions/models against the vendor PSIRT or 
 ## Remediation
 
 - **No hardcoded secrets:** unique per-device credentials provisioned at manufacture; no shared private keys/certs across a model; no backdoor/debug accounts; secret-scan firmware images in CI.
-- **Secure boot + signed updates:** verify firmware signatures on boot and before OTA apply (kills re-pack/malicious-update attacks; CWE-1051).
+- **Secure boot + signed updates:** verify firmware signatures on boot and before OTA apply (kills re-pack/malicious-update attacks; CWE-494).
 - **Harden the running system:** disable telnet/debug services in production; drop privileges for network services; use parameterized exec (no `system()` on request input); patch BusyBox/openssl/web-server to current versions.
 - **Encrypt firmware at rest where appropriate** (raises the bar for analysis, but is not a substitute for the above — a flash dump + bootloader key often defeats it).
 - **Credential hygiene:** force password change on first boot; no default `admin/admin`.
@@ -333,7 +333,7 @@ sudo ./run.sh -r <brand> firmware.bin   # FirmAE -> browse to device, hit the we
 
 ## Key References
 
-- CWE-798 (hardcoded creds), CWE-321 (hardcoded crypto key), CWE-259 (hardcoded password), CWE-1051 (missing update integrity), CWE-912 (hidden functionality/backdoor); OWASP IoT Top 10 I1/I7; ATT&CK T1195 (supply chain), T1542 (pre-OS boot), T1552 (unsecured credentials).
+- CWE-798 (hardcoded creds), CWE-321 (hardcoded crypto key), CWE-259 (hardcoded password), CWE-494 (download of code without integrity check; e.g. unsigned updates), CWE-912 (hidden functionality/backdoor); OWASP IoT Top 10 I1/I7; ATT&CK T1195 (supply chain), T1542 (pre-OS boot), T1552 (unsecured credentials).
 - OWASP Firmware Security Testing Methodology (FSTM) — https://github.com/scriptingxss/owasp-fstm
 - EMBA — https://github.com/e-m-b-a/emba (wiki: https://github.com/e-m-b-a/emba/wiki/Feature-overview)
 - unblob — https://unblob.org/ ; binwalk — https://github.com/ReFirmLabs/binwalk

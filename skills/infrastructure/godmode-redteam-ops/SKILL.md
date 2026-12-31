@@ -1,7 +1,7 @@
 ---
 name: godmode-redteam-ops
 description: "End-to-end red-team engagement methodology and operations: engagement planning and scoping, objective/threat-emulation design, attack infrastructure (C2 servers, redirectors, domain categorization, redirector-to-team-server separation), OPSEC discipline, the full kill chain (recon → initial access → execution → persistence → privesc → defense evasion → cred access → discovery → lateral movement → collection → C2 → exfil → impact), deconfliction with the blue team, and reporting. The connective tissue that sequences the other godmode skills. Load when planning or running a full engagement, standing up C2/redirector infrastructure, making OPSEC decisions, deconflicting, or structuring the final report."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: infrastructure
 surface: "Full red-team engagement / threat emulation"
@@ -157,14 +157,12 @@ The goal: **resilient, attributable-to-no-one, and separable** so that a burned 
                                             valid traffic only)      Havoc)
 ```
 
-- **Team server (T1583.004):** never touches the target directly. Only redirectors talk to it; it only accepts connections from its redirectors (firewall/host allowlist).
-- **Redirectors (T1090):** proxy only *valid* C2 traffic (correct URI/UA/host header per the C2 profile) to the team server and send everything else (scanners, researchers, sandboxes) to a decoy or the real site. RedGuard/nginx/socat/Apache mod_rewrite patterns. Separate **payload-staging**, **C2**, and **phishing** redirectors so burning one doesn't burn the others.
-- **Categorized domains (T1583.001):** aged domains with legitimate web categorization (business, health, etc.) so proxies and SEGs allow traffic. Avoid freshly-registered or miscategorized domains.
-- **Comms channels (T1071):** HTTPS (T1071.001) with a tuned malleable/HTTP profile is the default; DNS (T1071.004) for restrictive egress; legitimate web services (T1102) for low-and-slow blending. **Domain fronting (T1090.004)** is largely dead at major CDNs (providers disabled it; see MITRE and Black Hills notes) — don't plan around it as a default.
-- **Logging:** run **RedELK** or equivalent so you have your own operational log of every beacon, redirector hit, and detection — essential for the report and for noticing when you've been caught.
+- **Team server (T1583.004)** never touches the target; only its redirectors reach it (host allowlist).
+- **Redirectors (T1090)** forward only valid C2 traffic and send everything else to a decoy. Keep **payload-staging**, **C2** and **phishing** tiers separate so burning one does not burn the others.
+- **Domains (T1583.001)** are aged and categorized; **comms (T1071)** default to HTTPS with a tuned profile, DNS for restrictive egress. Domain fronting (T1090.004) is largely disabled at major CDNs, so do not plan around it.
+- **Logging:** run **RedELK** or equivalent so every beacon, redirector hit and detection is recorded for the report.
 
-### C2 framework selection
-Cobalt Strike (mature, well-signatured — blue teams know it cold), **Sliver**, **Mythic**, and **Havoc** are common. Pick based on target's detection maturity, needed platform coverage, and how heavily the framework's defaults are signatured. Whatever you pick, **change the defaults** — see OPSEC below.
+Redirector filtering rules, profile design, sleep/jitter, fronting status and C2 framework selection (Cobalt Strike, Sliver, Mythic, Havoc and others) are covered once, in `godmode-c2-frameworks`; this skill keeps the operating model, ROE, kill-chain sequencing and reporting.
 
 ---
 
@@ -186,20 +184,21 @@ Run the operation as a chain; each stage maps to an ATT&CK tactic and (where bui
 
 | Stage | Tactic | Godmode skill / action |
 |---|---|---|
-| Recon | TA0043 | `godmode-osint`, `godmode-asset-discovery` |
-| Resource dev | TA0042 | *this skill* — infra, domains, payload staging |
-| Initial access | TA0001 | `godmode-initial-access` |
-| Execution | TA0002 | loader/user-exec → `godmode-payload-development` |
-| Persistence | TA0003 | (per-platform skill) — prefer reversible, documented |
-| Privilege escalation | TA0004 | `godmode-privesc` (per OS) |
-| Defense evasion | TA0005 | `godmode-edr-evasion`, `godmode-windows-defense-evasion` |
-| Credential access | TA0006 | credential-dumping skill (gate carefully) |
-| Discovery | TA0007 | low-noise host/domain/AD enumeration |
-| Lateral movement | TA0008 | per-protocol skill; respect scope boundaries |
-| Collection | TA0009 | target the objective data only; canaries |
-| Command & control | TA0011 | *this skill* — profiles, channels, resilience |
-| Exfiltration | TA0010 | prove with a benign canary, not real data |
+| Recon | TA0043 | `godmode-osint`, `godmode-osint-methodology`, `godmode-asset-discovery` |
+| Resource dev | TA0042 | *this skill* (infra, domains, staging); C2 build-out in `godmode-c2-frameworks`; payload build in `godmode-payload-development` |
+| Initial access | TA0001 | `godmode-initial-access`, `godmode-phishing`, `godmode-social-engineering`; wireless entry via `godmode-evil-twin`, `godmode-wpa-enterprise` |
+| Execution | TA0002 | `godmode-payload-development`, `godmode-shellcode` |
+| Persistence | TA0003 | `godmode-persistence`, `godmode-ad-persistence` (reversible, documented) |
+| Privilege escalation | TA0004 | `godmode-linux-privesc`, `godmode-windows-privesc`, `godmode-container-escape`, `godmode-cloud-privesc` |
+| Defense evasion | TA0005 | `godmode-edr-evasion`, `godmode-windows-defense-evasion`, `godmode-anti-forensics` |
+| Credential access | TA0006 | `godmode-credential-access`, `godmode-kerberoasting`, `godmode-asreproasting`, `godmode-dcsync-dcshadow`, `godmode-relay-poisoning` |
+| Discovery | TA0007 | `godmode-ad-recon`, `godmode-netexec`, `godmode-network-attacks` |
+| Lateral movement | TA0008 | `godmode-lateral-movement`, `godmode-delegation-abuse`, `godmode-adcs-abuse`, `godmode-ad-acl-abuse` |
+| Collection | TA0009 | objective data only, with canaries (no dedicated skill) |
+| Command & control | TA0011 | `godmode-c2-frameworks` (profiles, channels, redirectors); this skill covers the operating model |
+| Exfiltration | TA0010 | `godmode-data-exfiltration` (benign canary, not real data) |
 | Impact | TA0040 | **demonstrate pre-conditions; never detonate** |
+| Reporting | n/a | `godmode-reporting`, ROE in `godmode-rules-of-engagement` |
 
 **Impact discipline:** for ransomware/destructive emulation, prove you *reached* the position (e.g. write access to backups, ability to push to all endpoints) — never actually encrypt, wipe, or disrupt. That boundary is non-negotiable and part of ROE.
 

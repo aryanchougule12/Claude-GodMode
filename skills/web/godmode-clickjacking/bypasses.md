@@ -18,6 +18,9 @@ For each sensitive one-click action page:
 │   sub-resource / sibling route that acts     -> frame the unprotected route
 ├─ Content-Security-Policy-Report-Only only    -> does NOT enforce -> still framable
 └─ JS frame-busting only                        -> defeat the buster (sandbox / 204 / onbeforeunload)
+Headers solid everywhere, but the app renders user HTML/CSS -> CSS hotwiring / label-for (section 7)
+Framable, but session cookies are Lax/Strict -> framed page is logged out; frame from a same-site
+   origin, target a pre-auth action, or go top-level (section 6)
 ```
 
 ## 2. Header-coverage gaps (the most common real-world win)
@@ -66,7 +69,8 @@ For each sensitive one-click action page:
 ### Gesture-jacking / Cross-Window Forgery (2024)
 
 ```text
-Defeats: XFO, frame-ancestors, SameSite (no framing; real top-level window + real user gesture).
+Defeats: XFO, frame-ancestors (no framing; real top-level window + real user gesture). Lax cookies are
+         sent on the top-level navigation; a Strict-only session is not.
 Mechanism: a URL #id fragment focuses the matching element; a held Enter/Space on the attacker
            decoy activates the focused sensitive button in a popped target window.
 Requires: a sensitive control with a known/stable id; keyboard-activatable confirm.
@@ -74,19 +78,32 @@ Fix: remove/randomize the button id; require click not keypress; frame-ancestors
 Observable: target action completed right after a window.open from an external site, keyboard-driven.
 ```
 
-### DoubleClickjacking (2024/2025)
+### DoubleClickjacking (2024)
 
 ```text
-Defeats: XFO, frame-ancestors, SameSite (no framing; real top-level window + real double-click).
-Mechanism: victim double-clicks a decoy; between clicks the attacker swaps/opens the target so the
-           SECOND click lands on the real sensitive button (OAuth "Allow", wallet "Sign").
-Requires: a sensitive ONE-click/double-click confirm; no gesture verification.
-Fix (client-side only): disable the button until a verified gesture (real mousemove/keydown);
-     require a deliberate second step / re-auth for high-impact actions; interstitial for consent.
-Observable: OAuth consent / setting change with abnormal timing after an external window.open.
+Defeats: XFO, frame-ancestors (no framing). Lax/None cookies are sent on the top-level GET navigation;
+         a Strict-only session cookie is not.
+Mechanism (Yibelo, Dec 2024): the attacker tab opens a popup that shows the decoy; after a short delay
+           the popup sets window.opener.location to the sensitive URL, so the ORIGINAL tab navigates to
+           the target underneath; the popup closes itself on mousedown and the rest of the double-click
+           lands on the opener's real button (OAuth "Allow", wallet "Sign").
+Requires: popup allowed by the user's click; the sensitive control at a predictable screen position;
+          no gesture verification on the target page.
+Fix (app-side): keep buttons/submit inputs disabled until a mousemove or Tab keydown (Yibelo's script,
+     hover-capable devices only); deliberate second step or re-auth for high-impact actions.
+Observable: OAuth consent / setting change seconds after an external window.open, no prior mousemove.
 ```
 
-Browser stance: fragment-focus and rapid window-switching are "intended"; no browser has shipped a `Double-Click-Protection`-style header (only proposed). Mitigation is app-side today.
+Browser stance: fragment focus and rapid window switching are intended behaviour, and no browser has shipped the `Double-Click-Protection` header from the original post (a proposal). Related platform limits do exist: Chrome 121 drops input to recently moved cross-origin iframes, and WebKit (shipped) and Chrome (intent, target M150) stop painting SVG filters on cross-origin iframes.
+
+### Framable but needs interaction: SVG filter UI (2025)
+
+```text
+Defeats: victims who would notice a plain transparent overlay; flows that need typing or several steps.
+Mechanism: SVG filters on the cross-origin iframe threshold its pixels (feTile/feBlend/feComposite) into
+           logic that drives a fake responsive UI (Lyra Rebane, 2025-12-04; Google Docs demo).
+Does NOT defeat: XFO / frame-ancestors (target must be framable). Engine dependent (see above).
+```
 
 ## 7. Related no-framing data leaks
 
@@ -95,8 +112,12 @@ Browser stance: fragment-focus and rapid window-switching are "intended"; no bro
   (feasibility depends on current browser cross-origin DnD rules).
 - XSSI/JSONP: a sensitive endpoint returning executable JS/JSONP can be included cross-site and leak
   without framing -> triage with godmode-cors / godmode-xss.
+- Extension UI clickjacking (Marek Tóth, DEF CON 33, 2025): invisible password manager autofill UI; one
+  click fills data into hidden fields; credentials fill on any subdomain, so subdomain XSS is enough.
+- CSS hotwiring (Gareth Heyes, 2026-08-06): injected full-screen pseudo-elements inherit a control's click
+  handler; label-for clicks controls outside the user content. Same page, no framing.
 ```
 
 ## 8. Detection note (for the report)
 
-Tells: sensitive actions whose referrer is an external origin (classic framing); OAuth consents / setting changes completed with abnormal timing right after an external `window.open` (gesture-jacking / DoubleClickjacking); the same action triggered via an endpoint lacking framing headers; reliance on `Report-Only` CSP. Lead the finding with the concrete high-impact action (OAuth ATO, 2FA disable) — classic clickjacking alone is often triaged low. Tie the bypass to the exact header/coverage gap and the browser behavior it depends on.
+Tells: sensitive actions whose referrer is an external origin (classic framing); OAuth consents / setting changes completed with abnormal timing right after an external `window.open` (gesture-jacking / DoubleClickjacking); the same action triggered via an endpoint lacking framing headers; reliance on `Report-Only` CSP; an attacker page applying `<filter>` elements (feTile/feComposite) to an iframe. Lead the finding with the concrete high-impact action (OAuth ATO, 2FA disable) — classic clickjacking alone is often triaged low. Tie the bypass to the exact header/coverage gap and the browser behavior it depends on.

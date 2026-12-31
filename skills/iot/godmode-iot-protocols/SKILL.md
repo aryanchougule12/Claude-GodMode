@@ -1,7 +1,7 @@
 ---
 name: godmode-iot-protocols
 description: "IoT application/messaging protocol testing for authorized engagements: MQTT (unauthenticated brokers, topic enumeration and subscription, message sniffing, ACL bypass, retained/last-will abuse, payload injection to actuators), CoAP (resource discovery via /.well-known/core, unauthenticated GET/PUT/POST, DTLS posture, amplification exposure), AMQP, and local discovery/service protocols mDNS/DNS-SD, SSDP/UPnP (device enumeration, exposed SOAP control actions, IGD port-mapping abuse) plus IoT cloud/REST backend APIs. Focuses on consumer/IIoT device-to-cloud and LAN messaging, not industrial fieldbus (see godmode-ics-ot). Load for MQTT/CoAP/UPnP/mDNS testing, smart-device backend recon, or IoT message-layer assessment."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: iot
 surface: "IoT messaging & discovery protocols (MQTT/CoAP/mDNS/SSDP-UPnP)"
@@ -78,8 +78,9 @@ sources:
   - title: "CISA — UPnP / SSDP exposure and reflection guidance"
     url: "https://www.cisa.gov/news-events/alerts"
     kind: advisory
-  - title: "Eclipse Mosquitto — security advisories (incl. CVE-2026-110486 WebSocket heap overflow)"
-    url: "https://mosquitto.org/blog/"
+  - title: "Eclipse Mosquitto GHSA-6j8m-r32v-4h38 (CVE-2026-110486, WebSocket empty-frame heap OOB write)"
+    url: "https://github.com/eclipse-mosquitto/mosquitto/security/advisories/GHSA-6j8m-r32v-4h38"
+    date: "2026-11-18"
     kind: advisory
   - title: "MQTTX / MQTT Explorer — broker enumeration clients"
     url: "https://mqttx.app/"
@@ -87,6 +88,18 @@ sources:
   - title: "aiocoap — Python CoAP client/library"
     url: "https://github.com/chrysn/aiocoap"
     kind: tool
+  - title: "EMQX GHSA-cp9x-5qwc-fj6r (CVE-2026-44725, stale plugin grants)"
+    url: "https://github.com/emqx/emqx/security/advisories/GHSA-cp9x-5qwc-fj6r"
+    date: "2026-08-20"
+    kind: advisory
+  - title: "runZero — Meari MQTT broker missing per-device subscribe ACL (CVE-2026-33356)"
+    url: "https://www.runzero.com/advisories/meari-mqtt-broker-missing-per-device-subscribe-acl-cve-2026-33356/"
+    date: "2026-05-11"
+    kind: advisory
+  - title: "Acer KB article (CVE-2026-49186, Connect M6E MQTT ACLs)"
+    url: "https://community.acer.com/en/kb/articles/19707"
+    date: "2026-06-04"
+    kind: advisory
 ---
 
 # IoT Messaging & Discovery Protocol Testing
@@ -261,10 +274,10 @@ Actuator writes (MQTT `set`, CoAP PUT, UPnP SOAP) move real things — only on t
 | ongoing | **MQTT topic-ACL bypass** — connection authenticated but topics unrestricted (cross-tenant read, actuator write) | Misconfigured brokers | test full read/write per topic |
 | ongoing | **UPnP IGD `AddPortMapping` / WAN-exposed SOAP + SSDP reflection** | Routers/consumer IoT | CWE-284; never expose UPnP to WAN (CISA) |
 | ongoing | **Retained-message / `$SYS` info leak** — credentials/config/version on connect | MQTT brokers | subscribe `#` and `$SYS/#` |
-| 2026 | **Eclipse Mosquitto heap overflow via crafted WebSocket frame (CVE-2026-110486, CVSS ~9.8)** — unauth RCE even with anonymous access disabled; PoC exists | Mosquitto 2.1.0–2.1.2 (verify vs NVD/Eclipse) | read `$SYS/broker/version`, map, patch |
-| 2026 | **EMQX plugin-upload RCE** — broker installs/runs attacker Erlang code at EMQX privilege | EMQX (fixed in 5.8.11/5.9.3/5.10.4/6.0.3/6.1.2/6.2.1 — verify) | restrict dashboard/API; authenticate |
-| 2026 | **Acer local MQTT broker missing auth (CVE-2026-49186)** — any connected client enumerates devices + publishes control messages | Acer product's embedded broker | CWE-306; require auth + per-client ACL |
-| 2026 | **Meari IoT wildcard-topic exposure (CVE-2026-33356)** — low-priv account subscribes to global wildcard, sees other devices' telemetry | Meari-based deployments | enforce per-client topic ACLs |
+| 2026-11 | **Eclipse Mosquitto empty-WebSocket-frame bug (CVE-2026-110486, CVSS 3.1 9.8)** — a zero-length WS data frame makes the reader trust a bad byte count: uninitialised heap is leaked and `to_process` underflows into a heap OOB write reachable from CONNECT **before authentication** (crash even with `allow_anonymous false`); leak + write chain to RCE as the broker user | Mosquitto 2.1 through 2.1.2, only listeners with `protocol websockets` (GHSA-6j8m-r32v-4h38) | read `$SYS/broker/version`, check for a websockets listener, patch; safe proof = version + config, not the overflow |
+| 2026-08 | **EMQX stale plugin grants → code execution (CVE-2026-44725)** — `emqx ctl plugins allow` grants never expired and were not bound to a SHA-256, so an attacker **holding an admin dashboard login or a plugin-install API key** can upload different bytes under an allowed name/version and the broker runs that Erlang code | EMQX before 5.8.11, 5.9.3, 5.10.4, 6.0.3, 6.1.2, 6.2.1 (GHSA-cp9x-5qwc-fj6r) | protect dashboard/API keys; upgrade; audit allowed plugins |
+| 2026-06 | **Acer Connect M6E local MQTT broker without topic ACLs (CVE-2026-49186)** — any client can subscribe with `#`/`+` to enumerate hidden devices or publish rogue control commands | Acer Connect M6E 5G portable router, firmware M6E_AI_1.00.000007 | CNA maps it to CWE-287; require auth + per-client topic ACLs |
+| 2026-05 | **Meari IoT cloud broker wildcard subscribe (CVE-2026-33356)** — any authenticated low-privilege account subscribes to global wildcards and receives other users' device telemetry; publish was restricted, subscribe was not (CWE-639) | Meari IoT Cloud MQTT broker on EMQX 4.x (runZero advisory) | enforce per-client subscribe ACLs, not just publish ACLs |
 
 Verify any CVE number and affected versions against the vendor advisory / NVD before citing — never invent CVE IDs. (The CVEs above were surfaced in late-2026 reporting with differing CWE/severity across trackers — confirm each against NVD/Eclipse before quoting specifics.)
 
@@ -319,7 +332,10 @@ curl -s http://<dev>:<port>/rootDesc.xml                  # SOAP controlURLs/SCP
 - Large-scale IoT backend study (2024) — https://arxiv.org/pdf/2405.09662
 - OASIS MQTT 5.0 — https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html ; Mosquitto — https://mosquitto.org/documentation/
 - RFC 7252 (CoAP) — https://datatracker.ietf.org/doc/html/rfc7252 ; RFC 6763 (DNS-SD) — https://datatracker.ietf.org/doc/html/rfc6763
-- Eclipse Mosquitto advisories (CVE-2026-110486) — https://mosquitto.org/blog/
+- Eclipse Mosquitto GHSA-6j8m-r32v-4h38 (CVE-2026-110486) — https://github.com/eclipse-mosquitto/mosquitto/security/advisories/GHSA-6j8m-r32v-4h38
 - aiocoap — https://github.com/chrysn/aiocoap ; MQTTX — https://mqttx.app/
 - Full command set: [`arsenal.md`](arsenal.md) in this folder
 - HackTricks — MQTT/CoAP/UPnP pentesting — https://book.hacktricks.xyz/network-services-pentesting/1883-pentesting-mqtt-mosquitto
+- EMQX GHSA-cp9x-5qwc-fj6r (CVE-2026-44725, stale plugin grants) — https://github.com/emqx/emqx/security/advisories/GHSA-cp9x-5qwc-fj6r
+- runZero — Meari MQTT broker missing per-device subscribe ACL (CVE-2026-33356) — https://www.runzero.com/advisories/meari-mqtt-broker-missing-per-device-subscribe-acl-cve-2026-33356/
+- Acer KB article (CVE-2026-49186, Connect M6E MQTT ACLs) — https://community.acer.com/en/kb/articles/19707

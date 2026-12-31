@@ -1,7 +1,7 @@
 ---
 name: godmode-osint-methodology
 description: "Structured intelligence-collection methodology for authorized recon: run OSINT as a disciplined process rather than ad-hoc googling. Covers the intelligence cycle (planning/direction, collection, processing, analysis, dissemination), writing collection requirements and PIRs, the passive->active escalation ladder, pivoting and link analysis, sock-puppet creation and account OPSEC, attribution/infra separation, de-confliction with the client/other teams, evidence provenance and chain-of-custody, and the legal/ethical limits of 'public' data (PII, breach data, GDPR/CFAA). Load before or during any OSINT effort to structure collection, stay OPSEC-clean, and keep findings defensible; pair with godmode-osint for the tooling."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: recon
 surface: "Intelligence collection process / tradecraft"
@@ -34,7 +34,6 @@ mitre:
 owasp:
   - "WSTG-INFO-01"
 capec:
-  - CAPEC-118
   - CAPEC-169
 tools:
   - maltego
@@ -72,8 +71,6 @@ sources:
   - title: "Bellingcat — Online Investigation Toolkit (vetted OSINT source/tool directory)"
     url: "https://www.bellingcat.com/resources/2022/10/24/our-most-popular-online-investigation-tools/"
     kind: docs
-  - title: "SANS — MGT/SEC OSINT: collection planning & reliability grading guidance"
-    url: "https://www.sans.org/blog/what-is-opsec"
     kind: blog
 ---
 
@@ -306,7 +303,7 @@ For the client, methodology-level defence means reducing what disciplined collec
 ## Key References
 
 - MITRE ATT&CK Reconnaissance — TA0043; T1591 (org info), T1593 (open websites/domains), T1596 (open technical DBs), T1597 (closed sources) — https://attack.mitre.org/tactics/TA0043/
-- CAPEC-118 (collect & analyze information), CAPEC-169 (footprinting)
+- CAPEC-169 (Footprinting, meta attack pattern). CAPEC-118 "Collect and Analyze Information" is a category, not an attack pattern, so it is not mapped
 - Secjuice — The OSINT Intelligence Cycle Part I: Planning & Direction — https://www.secjuice.com/osint-intelligence-cycle-part-i-planning-and-direction
 - SANS — Sock Puppets in OSINT — https://www.sans.org/blog/what-are-sock-puppets-in-osint ; What is OPSEC — https://www.sans.org/blog/what-is-opsec
 - PTES — Intelligence Gathering — http://www.pentest-standard.org/index.php/Intelligence_Gathering

@@ -1,26 +1,17 @@
-# Rate-Limit / Lockout / Filter Bypass Playbook — `godmode-auth-bypass`
+# Lockout / Reset-Poisoning / Filter Bypass Playbook — `godmode-auth-bypass`
 
 Each bypass is tied to the control it defeats and the observable it leaves. Authorized testing only; stay within agreed rate/lockout limits and prefer logic flaws over brute force.
 
 ---
 
-## 1. Rate-limit bypass ladder (counter keyed wrongly)
+## 1. Rate-limit bypass (summary; canonical ladder in `godmode-api-abuse`)
 
-| Counter keyed on | Bypass |
-|---|---|
-| source IP | rotate `X-Forwarded-For`, `X-Real-IP`, `X-Client-IP`, `X-Originating-IP`, `Forwarded`, `True-Client-IP`, `CF-Connecting-IP` (one per request) |
-| exact username string | vary case (`Admin`/`ADMIN`), add dot/plus (`a.dmin`, `admin+1`), trailing space/`%00`, unicode |
-| the endpoint | hit an equivalent endpoint doing the same auth (mobile API, `/api/v1` vs `/api/v2`, GraphQL mutation) |
-| session/cookie | drop the cookie, or rotate a fresh pre-auth session per request |
-| request count over time | HTTP/2 single-packet / Turbo Intruder concurrency to fit many in one window |
-| attempt counter not persisted atomically | race it (parallel requests before the counter writes) |
-| counter reset by a sibling action | trigger `/resend` or restart the flow to reset the budget |
+The full ladder lives in the `bypasses.md` of `godmode-api-abuse`. For login, OTP and reset throttles, check these first:
 
-```text
-# XFF rotation template (Burp Intruder, header value = payload position):
-X-Forwarded-For: §127.0.0.1§
-# Username-casing spray: same password, usernames [admin, Admin, ADMIN, aDmin, admin ]
-```
+- limiter keyed on source IP but trusting a client header (`X-Forwarded-For` and friends): one value per request;
+- limiter keyed on the exact username string: case and format variants that the backend normalises to the same account;
+- counter not written atomically: single-packet race (see `godmode-race-condition`);
+- budget reset by a sibling action (`/resend`, restarting the flow).
 
 ## 2. Lockout bypass
 

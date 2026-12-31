@@ -12,19 +12,20 @@ Legend: `api.target.example` = target API; `attacker-lab.test` / `collector.your
 |---|---|---|
 | `https://evil.test` | arbitrary reflection | any domain you own |
 | `null` | null trusted | sandboxed iframe / `data:` / `blob:` |
-| `https://target.example.evil.test` | `endsWith`/`contains("target.example")` | subdomain of your domain |
-| `https://evil.test/target.example` | `contains` on full URL | path on your domain |
-| `https://evil-target.example` | `startsWith("https://target")`-ish / prefix | `https://target.yourdomain` |
+| `https://target.example.evil.test` | prefix `startsWith("https://target.example")` or `contains("target.example")` | subdomain of your domain |
+| `https://evil.test/target.example` | `contains` on a full URL (only relevant when the server validates `Referer` or a URL parameter; browsers never put a path in `Origin`) | path on your domain |
+| `https://eviltarget.example` | suffix `endsWith("target.example")` with no leading dot | register a look-alike ending in the target's domain |
 | `https://sub.target.example` | any-subdomain trust | XSS/takeover on a real subdomain |
 | `http://target.example` | protocol not pinned | downgrade (needs MITM/mixed-content) |
 | `https://target.example:1337` | port stripped before compare | any port on target (limited) |
-| `https://nottarget.example` | unanchored/unescaped-dot regex | `https://targetxexample.yourdomain` |
+| `https://nottarget.example` | suffix check or regex without a leading anchor | register a look-alike ending in the target's domain |
+| `https://targetxexample.evil.test` | unanchored regex with an unescaped dot | `https://targetxexample.yourdomain` |
 | `https://targetbexample.com` | regex dot `.`→any-char | register the matching name |
 
 ```bash
 # Automated sweep (watch only ACAO/ACAC; vary the Origin):
 U=https://api.target.example/me ; C='Cookie: session=<test>'
-for O in https://evil.test null https://target.example.evil.test https://evil-target.example \
+for O in https://evil.test null https://target.example.evil.test https://eviltarget.example \
          https://sub.target.example http://target.example https://target.example:1337 \
          https://nottarget.example https://targetxexample.evil.test ; do
   printf '== %s\n' "$O"
@@ -100,10 +101,11 @@ This upgrades a "mild" subdomain XSS into full authenticated-data theft on the m
 ## 6. Registrable-domain PoCs by comparator flaw
 
 ```text
-contains("target.example")       -> host PoC on  https://target.example.attacker-lab.test
+startsWith("https://target.example") / contains -> host PoC on https://target.example.attacker-lab.test
 startsWith("https://target")     -> host PoC on  https://target.attacker-lab.test
+endsWith("target.com") (no dot)  -> register a look-alike such as attackertarget.com and host the PoC there
 unescaped-dot regex /target.ex/  -> host PoC on  https://targetxexample.attacker-lab.test
-suffix endsWith(".target.com")   -> often NOT satisfiable (you can't own *.target.com) -> try other flaws
+endsWith(".target.com")          -> NOT satisfiable by registration (you can't own *.target.com) -> chain a real subdomain
 ```
 
 ## 7. Preflight considerations

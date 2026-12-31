@@ -9,7 +9,7 @@ NetExec is loud by default — the game is **choosing the quietest protocol/exec
 - **Read `--pass-pol` first**, always. Spray **one** password per observation window across the user list; never many passwords per user (that triggers lockout).
 - Watch for `STATUS_ACCOUNT_LOCKED_OUT` — if you see it, **stop**: you are locking real accounts and breaching the ROE.
 - Account for a **bad-password-count that resets on the observation window**, and for accounts already near the threshold (someone else's failed logons count too). Leave a safety margin (e.g. threshold − 2).
-- Highest-yield guesses: `Season+Year+!`, `CompanyName1!`, and `username` itself (`-u-as-p`).
+- Highest-yield guesses: `Season+Year+!`, `CompanyName1!`, and `username` itself (pass the same file to `-u` and `-p` with `--no-bruteforce`; NetExec has no `-u-as-p` flag).
 
 ---
 

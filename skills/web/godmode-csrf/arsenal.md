@@ -85,7 +85,7 @@ navigator.sendBeacon('https://target.example/track', new Blob(['x=1'],{type:'tex
 </form>
 ```
 
-Conditions: cookie has **no** `SameSite` attribute (defaults to Lax, historically eligible for the grace period); the forged request is a **top-level navigation POST**. Explicit `SameSite=Lax` does **not** qualify. Confirm on the target's real Chrome build — the grace period is contested in recent versions.
+Conditions: cookie has **no** `SameSite` attribute (defaults to Lax, historically eligible for the grace period); the forged request is a **top-level navigation POST**. Explicit `SameSite=Lax` does **not** qualify. This is a Chromium-only behaviour (Firefox and Safari have no Lax-by-default); the Chromium SameSite FAQ calls it temporary, so confirm on the target's real Chrome build.
 
 ## 6. SameSite=Strict bypass — on-site client-side redirect gadget
 

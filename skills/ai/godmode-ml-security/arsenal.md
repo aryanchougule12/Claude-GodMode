@@ -98,7 +98,7 @@ Attack surface to test (detection, not weaponization — prove with a benign can
 
 Safe formats / defaults:
 - **safetensors** stores only tensors + one JSON metadata object (no code) — recommend it.
-- Modern **PyTorch defaults to `weights_only=True`** on `torch.load` — keep it on; explicit `weights_only=False` on untrusted files is the danger.
+- **PyTorch 2.6+** defaults to `weights_only=True` on `torch.load`; on **2.5.1 and earlier** that flag is bypassable to RCE (CVE-2025-32434), so check `python -c 'import torch; print(torch.__version__)'` first. Explicit `weights_only=False` on untrusted files is always the danger.
 
 ## 8. Tooling quick reference
 ```text

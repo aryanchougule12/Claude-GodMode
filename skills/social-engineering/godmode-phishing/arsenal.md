@@ -95,7 +95,7 @@ For each technique used: **did a control fire, and how fast?** Report detected /
 
 ## Key references
 
-- MITRE ATT&CK — Phishing **T1566** (.001/.002), Phishing for Information **T1598**, Adversary-in-the-Middle **T1557**, MFA Request Generation **T1621**, Impersonation **T1656**, Steal Application Access Token **T1528**.
+- MITRE ATT&CK — Phishing **T1566** (.001/.002), Phishing for Information **T1598**, Adversary-in-the-Middle **T1557**, MFA Request Generation **T1621**, Impersonation **T1684.001**, Steal Application Access Token **T1528**.
 - GoPhish docs — https://docs.getgophish.com/ ; DMARC.org — https://dmarc.org/overview/ ; FIDO Alliance passkeys — https://fidoalliance.org/passkeys/
 - Proofpoint — device-code phishing evolution; Microsoft Security — Tycoon2FA AiTM kit analysis (2026).
 - Barracuda Threat Spotlight — PhaaS scale and phishing-kit evolution (2025–2026); SOCRadar — top phishing kits.

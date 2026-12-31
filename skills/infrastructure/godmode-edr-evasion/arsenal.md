@@ -11,10 +11,10 @@ Legend: layers — **UM** user-mode hooks, **KM** kernel callbacks, **ETW** Even
 | Technique class | Layer | Defender observable | Detection logic | Hardening |
 |---|---|---|---|---|
 | AMSI patching/bypass (in-proc) | AMSI/UM | `amsi.dll` loaded then scan results stop; integrity of `AmsiScanBuffer` region changes | Monitor AMSI result telemetry gaps; memory-integrity checks on `amsi.dll`; PowerShell ScriptBlock logging still fires upstream of AMSI | Constrained Language Mode, WDAC, AMSI providers that log pre-bypass |
-| ETW provider tampering (patch `EtwEventWrite`, disable providers) | ETW/UM | Sudden stop in `Microsoft-Windows-Threat-Intelligence` / DotNET / PowerShell provider events from a process | Watch for provider enable/disable churn and per-process ETW gaps; ETW-TI is kernel-backed and harder to blind | PPL-protected sensors, ETW-TI consumption, kernel ETW |
+| ETW provider tampering (patch `EtwEventWrite`, disable providers) | ETW/UM | Sudden stop in user-mode DotNET / PowerShell provider events from a process (ETW-TI is not silenced this way) | Watch for provider enable/disable churn and per-process ETW gaps; ETW-TI is kernel-backed and harder to blind | PPL-protected sensors, ETW-TI consumption, kernel ETW |
 | Unhooking (restore ntdll `.text` from disk/KnownDlls) | UM hooks | Process maps a fresh `ntdll`/overwrites hooked stubs; image-load of a second copy | Detect `.text` section writes to `ntdll`, duplicate module mapping, hook-integrity checks | Kernel callbacks (not just UM hooks), ETW-TI syscall visibility |
-| Direct/indirect syscalls (bypass UM hooks) | UM→KM | Syscall issued from non-`ntdll` address; `Nt*` call with return address outside a loaded module | ETW-TI `SYSCALL` origin analysis; stack-walk showing call not via `ntdll`; Hell's Gate/Halo's Gate/Syswhispers-style patterns | Kernel-mode callbacks, ETW-TI, call-stack telemetry |
-| Hardware-breakpoint / callback removal, kernel-callback patching (often **BYOVD**) | KM | Vulnerable signed driver loaded; EDR callbacks removed; sensor service dies | Driver-load auditing against the LOLDrivers blocklist; Microsoft vulnerable-driver blocklist; sensor-health heartbeats; tamper-protection alerts | HVCI/Memory Integrity, Microsoft vulnerable-driver blocklist, WDAC driver policy, PPL |
+| Direct syscalls (bypass UM hooks) | UM→KM | Syscall issued from non-`ntdll` address; `Nt*` call with return address outside a loaded module (indirect syscalls: see SKILL.md) | ETW-TI `SYSCALL` origin analysis; stack-walk showing call not via `ntdll`; Hell's Gate/Halo's Gate/Syswhispers-style patterns | Kernel-mode callbacks, ETW-TI, call-stack telemetry |
+| Kernel-callback removal / EDR process kill (usually **BYOVD**) | KM | Vulnerable signed driver loaded; EDR callbacks removed; sensor service dies | Driver-load auditing against the LOLDrivers blocklist; Microsoft vulnerable-driver blocklist; sensor-health heartbeats; tamper-protection alerts | HVCI/Memory Integrity, Microsoft vulnerable-driver blocklist, WDAC driver policy, PPL |
 
 > **BYOVD note:** "bring your own vulnerable driver" is the dominant 2023–2025 kernel-kill vector. The detection that matters is *driver-load provenance* (hash/signer vs blocklist) and *sensor-process-death* alerting — document those, not a loader.
 
@@ -52,7 +52,7 @@ Legend: layers — **UM** user-mode hooks, **KM** kernel callbacks, **ETW** Even
 3. After execution, record whether that detection fired. **A technique that ran silently where its detection should have fired is the finding** — report the telemetry/hardening gap (missing ETW-TI consumption, no vulnerable-driver blocklist, UM-only hooking, no memory scanning), not a reusable payload.
 
 ## Key references
-- MITRE ATT&CK: Defense Evasion (TA0005) — Process Injection (T1055), Impair Defenses (T1562), Reflective Loading (T1620), System Binary Proxy Execution (T1218).
+- MITRE ATT&CK (v20): Stealth (TA0005) and Defense Impairment (TA0112) — Process Injection (T1055), Disable or Modify Tools (T1685), Reflective Loading (T1620), System Binary Proxy Execution (T1218).
 - Elastic Security & Microsoft Defender research on ETW-TI, AMSI, and BYOVD detection.
 - LOLDrivers / Microsoft vulnerable-driver blocklist; LOLBAS project.
 - unprotect.it technique taxonomy (for mapping names to detections).

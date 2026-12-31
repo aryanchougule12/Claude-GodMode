@@ -18,15 +18,28 @@ Cookie: param1="start; sessionId=secret; param2=end"
 # Defender fix tell: Rfc6265CookieProcessor (modern) disables this; __Host- prefix breaks the ordering trick.
 ```
 
-## 2. Cookie Chaos — defeat `__Host-` / `__Secure-` prefixes (PortSwigger 2025)
+## 2. Cookie Chaos — defeat `__Host-` / `__Secure-` prefixes (Zakhar Fedotkin, PortSwigger, 2025)
 
 ```text
-# Browser prefix guarantees (__Host- = no Domain, Secure, Path=/; __Secure- = Secure) can be bypassed
-# via legacy/lenient cookie parsing, letting you inject a high-privilege cookie from:
-- a subdomain (should be blocked by __Host-)
-- an insecure http origin (should be blocked by __Secure-)
-# Earlier concrete instance: leading '=' in the cookie name bypassed the prefix check (CVE-2022-40958, Firefox).
-# Test: can you overwrite a __Host-SESSION / __Secure-* the app trusts, from a forbidden context?
+# Browser guarantees: __Secure- = Secure from HTTPS; __Host- = Secure, no Domain, Path=/ (MDN Set-Cookie).
+# The bypass is a browser/server parsing gap: the BROWSER sees a name that does not start with the
+# prefix and lets a subdomain set it; the SERVER trims or re-splits the name and reads it as __Host-*.
+
+# (a) Unicode whitespace before the name (from a subdomain you control):
+document.cookie=`${String.fromCodePoint(0x2000)}__Host-sess=INJECTED; Domain=.target.com; Path=/`;
+#   on the wire the name starts with bytes E2 80 80 (U+2000). Backends that strip Unicode
+#   whitespace from cookie names (e.g. Python str.strip() in Django) see "__Host-sess".
+#   PortSwigger's CookiePrefixBypass bambda (author d0ge) automates this U+2000 probe in Repeater.
+#   Other code points backends commonly trim: U+0085, U+00A0, U+2000-U+200A, U+2028/2029, U+3000.
+# (b) Legacy RFC 2109/2965 splitting on Java stacks (reported in the same research; confirm per target):
+document.cookie=`$Version=1,__Host-sess=INJECTED; Domain=.target.com; Path=/x`;
+#   a server that honours $Version=1 may split this one cookie into several and accept the forged name.
+# Then: duplicate names usually resolve last-wins -> your value replaces the real __Host- cookie
+#   (fixation, CSRF double-submit token override, reflected-cookie XSS).
+# Older instance: special characters in the name let a non-secure subdomain overwrite secure-context
+#   cookies in Firefox < 105 (CVE-2022-40958).
+# Proof: a marker value in the overwritten cookie and the server echoing / acting on it. Test the
+#   browser too: behaviour differs (Safari rejects some multibyte whitespace in names).
 ```
 
 ## 3. Cookie tossing — overwrite the parent-domain cookie
@@ -37,7 +50,11 @@ Set-Cookie: SESSION=attacker; Domain=.target.com; Path=/
 # Browser sends BOTH (host-only + domain) cookies; path/domain precedence decides which the app reads.
 # Impact: session fixation, CSRF-token overwrite, and OAuth-flow hijack (Snyk 2024 -> IdP ATO;
 #   GitPod fixed with the __Host- prefix, CVE-2024-21583).
-# Precedence trick: more specific Path (Path=/admin) or an earlier-set cookie can win ordering.
+# Precedence trick: browsers send longer-Path cookies first, so Path=/auth/<idp>/callback (or /api/x)
+#   makes the app read the tossed value on that path only while the victim stays logged in elsewhere.
+# From the subdomain (JS):
+document.cookie="SESSION=<attacker-session>; Domain=.target.com; Path=/auth/callback; Secure"
+# Blocked by: __Host- cookies (no Domain, Path=/ only), CSRF tokens bound to the real session.
 ```
 
 ## 4. SameSite bypasses

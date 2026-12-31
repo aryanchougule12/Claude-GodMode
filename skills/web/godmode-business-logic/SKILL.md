@@ -1,7 +1,7 @@
 ---
 name: godmode-business-logic
-description: "Business logic and workflow abuse for authorized web/API testing: state-machine and multi-step workflow bypass (skip/replay/reorder steps), price and currency manipulation, coupon/voucher/gift-card and refund abuse, negative and overflow quantities, parameter tampering, excessive trust in client-side controls, race-condition-driven limit overruns (limit-overrun, multi-endpoint, single-packet attack), and anti-fraud/rate-limit defeat. Includes a per-category exploitation playbook (arsenal.md) covering price/qty/coupon/refund/workflow/race. Load when a target has carts, checkout, payments, discounts, tiered access, approvals, transfers, or any multi-request flow whose rules live in code rather than in a single input filter."
-version: "1.1.0"
+description: "Business logic and workflow abuse for authorized web/API testing: state-machine and multi-step workflow bypass (skip/replay/reorder steps), price and currency manipulation, coupon/voucher/gift-card and refund abuse, negative and overflow quantities, parameter tampering, excessive trust in client-side controls, race-condition-driven limit overruns (limit-overrun, multi-endpoint, single-packet attack), and anti-fraud/rate-limit defeat, mass assignment (framework binders, hidden-field discovery) and fail-open error handling (OWASP A10:2025). Includes a per-category exploitation playbook (arsenal.md) covering price/qty/coupon/refund/workflow/race. Load when a target has carts, checkout, payments, discounts, tiered access, approvals, transfers, or any multi-request flow whose rules live in code rather than in a single input filter."
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: web
 surface: "Web application / API business workflows"
@@ -18,6 +18,9 @@ triggers:
   - "parameter tampering"
   - "race condition purchase"
   - "limit overrun"
+  - "mass assignment"
+  - "fail open"
+  - "exception handling"
 tags:
   - business-logic
   - web
@@ -32,11 +35,17 @@ cwe:
   - CWE-639
   - CWE-362
   - CWE-602
+  - CWE-915
+  - CWE-636
+  - CWE-755
 owasp:
   - "A04:2021"
+  - "A06:2025"
+  - "A10:2025"
+  - "API3:2023"
   - "API6:2023"
   - "WSTG-BUSL-01"
-  - "WSTG-BUSL-09"
+  - "WSTG-BUSL-06"
 capec:
   - CAPEC-207
 tools:
@@ -44,6 +53,8 @@ tools:
   - turbo-intruder
   - ffuf
   - caido
+  - param-miner
+  - arjun
 prerequisites:
   - godmode-rules-of-engagement
 related:
@@ -75,6 +86,24 @@ sources:
   - title: "Intigriti — Exploiting business logic error vulnerabilities"
     url: "https://www.intigriti.com/researchers/blog/hacking-tools/exploiting-business-logic-error-vulnerabilities"
     kind: blog
+  - title: "OWASP Top 10:2025 — A10 Mishandling of Exceptional Conditions"
+    url: "https://top10.owasp.org/2025/A10_2025-Mishandling_of_Exceptional_Conditions/"
+    date: "2025"
+    kind: standard
+  - title: "OWASP Cheat Sheet — Mass Assignment"
+    url: "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html"
+    kind: standard
+  - title: "CVE-2025-2304 — Camaleon CMS mass assignment privilege escalation (permit! in updated_ajax)"
+    url: "https://www.cve.org/CVERecord?id=CVE-2025-2304"
+    date: "2025-03-14"
+    kind: cve
+  - title: "PortSwigger Research — Listen to the whispers: web timing attacks that actually work (Kettle)"
+    url: "https://portswigger.net/research/listen-to-the-whispers-web-timing-attacks-that-actually-work"
+    date: "2024-08-07"
+    kind: research
+  - title: "Param Miner (PortSwigger) — hidden parameter guessing"
+    url: "https://github.com/PortSwigger/param-miner"
+    kind: tool
   - title: "YesWeHack — Ultimate guide to race condition vulnerabilities"
     url: "https://www.yeswehack.com/learn-bug-bounty/ultimate-guide-race-condition-vulnerabilities"
     kind: blog
@@ -221,7 +250,7 @@ coupon=WELCOME10 then coupon=STUDENT20 then coupon=FLASH30 -> do they compound?
 #  - refund to a DIFFERENT payment method / account than the one charged
 #  - refund an item, keep the item (digital goods / instant fulfilment)
 #  - partial-refund rounding: refund 33.34 of 100 three times -> 100.02 out
-#  - refund after price drop: buy high, price changes, refund at new... or old price
+#  - refund after price drop: buy high -> price drops -> refund at the ORIGINAL amount (or rebuy cheaper and refund the dearer order)
 ```
 
 Concurrency massively amplifies coupon/gift-card abuse — see the race section below.
@@ -236,7 +265,7 @@ Any "only once" or "at most N" rule that reads-then-writes without a lock has a 
 
 ```python
 # Turbo Intruder (Burp) — single-packet attack for a limit-overrun (e.g. one-use coupon,
-# withdraw-once, redeem gift card N times). %s marks the varying byte.
+# withdraw-once, redeem gift card N times). Identical requests; no %s placeholder needed.
 def queueRequests(target, wordlists):
     engine = RequestEngine(endpoint=target.endpoint,
                            concurrentConnections=1,
@@ -326,6 +355,33 @@ role=admin  isAdmin=true  is_staff=true  verified=true  balance=99999
 plan=enterprise  discount_eligible=true  account_type=premium  user_id=<victim>
 ```
 
+Mass assignment (Spring/ASP.NET "autobinding", PHP "object injection") happens when a framework binder copies every request key onto a model. Where to look and why it binds:
+
+| Framework | Binder behaviour to test | Safe pattern to recommend |
+|---|---|---|
+| Rails | `params.permit!` or a too-wide `permit(...)` passes every key (Camaleon CMS CVE-2025-2304: `permit!` in `updated_ajax` on the password-change form → role escalation, <2.9.1) | Strong Parameters with an explicit `permit` list |
+| Spring MVC | `@ModelAttribute`/form binding fills any setter on the entity | `@InitBinder` + `setAllowedFields`, or a DTO |
+| Laravel / Eloquent | `Model::create($request->all())` with `$guarded` deny-list that misses a column | `$fillable` allow-list |
+| Node + Mongoose | `new User(req.body)` / `findByIdAndUpdate(id, req.body)` | `_.pick(req.body, safeFields)` |
+| ASP.NET MVC, Django forms, Jackson/GSON | entity bound directly from JSON/form | DTO / view model with only editable fields |
+
+Field discovery: read the GET/list response for the same object (every property returned is a candidate to send back), JS bundles and OpenAPI/GraphQL input types, then guess the rest with Param Miner ("Guess params") or Arjun (supports POST-JSON). Test the secondary writes too — password change, invite accept (AnythingLLM CVE-2024-0404 accepted `"role":"admin"` on `/api/invite/:code`), profile import — not only signup. Send each field in JSON, form and query form, since a deny-list may sit on one parser. Deep API3 (BOPLA) coverage: `godmode-api-security`.
+
+### Fail-open error handling (OWASP A10:2025)
+
+A10:2025 *Mishandling of Exceptional Conditions* (CWE-636 failing open, CWE-209, CWE-234, CWE-755) covers flows that grant or keep value when something errors. Induce the exception and check the *state*:
+
+```text
+missing parameter      -> drop the signature / coupon_id / payment_status field entirely (CWE-234)
+wrong type / null      -> {"amount":null} {"amount":"abc"} {"qty":[]} ; huge or NaN values
+interrupted sequence   -> abort the connection between debit and credit, or between "reserve" and "charge";
+                          check whether the order/credit persists without the payment (A10 scenario #3)
+dependency failure     -> payment/fraud/OTP provider timeout or 5xx: does the order complete anyway?
+auth/permission error  -> exception inside the authz check: does the handler continue (fail open)?
+```
+
+The finding is a persisted state change (order marked paid, credit granted, check skipped) after an error, not the stack trace. Verbose errors (CWE-209) are a separate, lower finding; see `godmode-info-disclosure`.
+
 Full per-category matrices and worked chains are in [`arsenal.md`](arsenal.md).
 
 ---
@@ -336,8 +392,11 @@ Keep this table dated and sourced; refresh on every `last_verified` bump.
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
-| 2024-08 | **Ping-frame single-packet refinement** — adds a delay + HTTP/2 PING before the final frames; shrinks exploitable race windows to ~200 µs (from ~30,000 µs), >200% nginx accuracy — makes previously "too tight" limit-overruns practical | Any read-then-write limit check on HTTP/2 | Kettle, "Listen to the whispers" (BH USA 2024 / DEF CON 32); see `godmode-race-condition` |
-| 2025 | **API logic flaws in real programs** — self-registration + email-verification bypass, purchase-limit bypass via fresh/fake accounts (scalping), payment-API tampering — recurring 2024–2025 bug-bounty classes | APIs exposing signup/verify/purchase/payment | Public bug-bounty disclosures (YesWeHack/Bugcrowd/HackerOne write-ups); confirm each case against its own report |
+| 2024-08 | **Single-packet attack refinement** — an extra sacrificial HTTP/2 PING frame (after a short wait) makes the OS coalesce the final header frames; added to Burp's built-in single-packet attack. The same research cut the smallest exploited *timing* differential from 30,000 µs to 200 µs (a timing-attack figure, not a race-window size) | HTTP/2 limit-overrun races; timing side channels | Kettle, "Listen to the whispers" (2024-08-07); see `godmode-race-condition` |
+| 2025-03 | **Mass assignment → privilege escalation** — Camaleon CMS `updated_ajax` used `permit!` (CVE-2025-2304, <2.9.1) | Rails apps | cvelistV5 record |
+| 2025 | **Side-line-item price trust** — order-bump product/discount fields tamperable (CVE-2025-3743, WooCommerce Upsell Funnel Builder ≤3.0.0); negative tip lowers the total (CVE-2025-6025, Order Tip for WooCommerce ≤1.5.4) | add-ons, tips, donations, upsells | cvelistV5 records — test every price-bearing endpoint, not just the cart |
+| 2026-07 | **Email change keeps verified status** — Paymenter <1.5.0 (CVE-2026-44584) | account lifecycle | cvelistV5 record; recheck domain-gated features after email change |
+| 2025 | **A10:2025 Mishandling of Exceptional Conditions** — new Top 10 category; partial transactions that do not roll back are a listed scenario | any multi-step value flow | OWASP Top 10:2025 |
 | 2023-08 | **Single-packet attack** — withhold the final byte of ~20–30 HTTP/2 requests, release together; removes network jitter so true server-side race windows (sub-millisecond) are exploitable remotely | Any read-then-write limit check (coupons, balances, trials, OTP counters) | PortSwigger "Smashing the state machine" (Kettle, 2023) — now built into Turbo Intruder |
 | 2023 | **Multi-endpoint / connection-warming races** — exploit windows that span two different endpoints by warming the connection then firing both in one packet batch | Checkout + cart, order + payment flows | PortSwigger race-conditions labs |
 | 2023 (edition) | **API6:2023 Unrestricted Access to Sensitive Business Flows** — abuse of a legitimate flow at scale (bulk purchase/scalping, mass-signup bonus) with no per-business-flow throttling | APIs exposing purchase/booking/signup | OWASP API Security Top 10 2023 |
@@ -423,13 +482,13 @@ Do not interpret "defeat anti-fraud" as building fraud tooling — it means demo
 
 ## Key References
 
-- CWE-840 (business logic errors), CWE-841 (improper enforcement of behavioral workflow), CWE-639 (authorization bypass via user-controlled key), CWE-362 (race condition), CWE-602 (client-side enforcement of server-side security); OWASP A04:2021 (Insecure Design), API6:2023; WSTG-BUSL; CAPEC-207; ATT&CK T1190.
+- CWE-840 (business logic errors), CWE-841 (improper enforcement of behavioral workflow), CWE-639 (authorization bypass via user-controlled key), CWE-362 (race condition), CWE-602 (client-side enforcement of server-side security), CWE-915 (mass assignment), CWE-636/755 (failing open, exception handling); OWASP A04:2021 / A06:2025 (Insecure Design), A10:2025 (Mishandling of Exceptional Conditions), API3:2023, API6:2023; WSTG-BUSL; CAPEC-207; ATT&CK T1190.
 - PortSwigger Web Security Academy — Business logic vulnerabilities & examples — https://portswigger.net/web-security/logic-flaws
 - PortSwigger Web Security Academy — Race conditions — https://portswigger.net/web-security/race-conditions
 - PortSwigger Research — Smashing the state machine (single-packet attack, 2023) — https://portswigger.net/research/smashing-the-state-machine
 - OWASP WSTG — Business Logic Testing — https://owasp.org/www-project-web-security-testing-guide/
 - OWASP API Security Top 10 — API6:2023 — https://owasp.org/API-Security/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/
 - Intigriti — Exploiting business logic error vulnerabilities — https://www.intigriti.com/researchers/blog/hacking-tools/exploiting-business-logic-error-vulnerabilities ; price-manipulation guide — https://www.intigriti.com/blog/news/top-6-price-manipulation-vulnerabilities-ecommerce
-- James Kettle — Listen to the whispers (BH USA 2024 / DEF CON 32) — https://portswigger.net/research/listen-to-the-whispers ; HackerOne — Stripe business-logic case — https://www.hackerone.com/vulnerability-management/stripe-business-logic-error-bug
+- James Kettle — Listen to the whispers (2024-08-07) — https://portswigger.net/research/listen-to-the-whispers-web-timing-attacks-that-actually-work ; OWASP A10:2025 — https://top10.owasp.org/2025/A10_2025-Mishandling_of_Exceptional_Conditions/ ; OWASP Mass Assignment Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html ; CVE-2025-2304 — https://www.cve.org/CVERecord?id=CVE-2025-2304 ; HackerOne — Stripe business-logic case — https://www.hackerone.com/vulnerability-management/stripe-business-logic-error-bug
 - YesWeHack — Ultimate guide to race condition vulnerabilities — https://www.yeswehack.com/learn-bug-bounty/ultimate-guide-race-condition-vulnerabilities
 - Companion file in this skill folder: [`arsenal.md`](arsenal.md) (full per-category exploitation playbook).

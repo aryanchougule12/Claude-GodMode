@@ -1,7 +1,7 @@
 ---
 name: godmode-vuln-classes
 description: "Reference taxonomy of memory-safety and logic vulnerability classes for authorized vuln research and exploit triage: stack/heap buffer overflow, out-of-bounds read/write, use-after-free, double-free, type confusion, uninitialized memory, integer overflow/underflow/truncation/signedness, format string, off-by-one, and logic bugs (TOCTOU/signal-handler races, path traversal, command/SQL injection, auth bypass/IDOR, deserialization, SSRF). For each class: how to recognize it in source and in crashing behavior, where it shows up, how to find it, the CWE mapping, the exploit primitive it yields, mitigation-aware exploitability, and a real-world CVE example. Load when classifying a crash, deciding exploitability, or mapping a code pattern to a bug class. Companion arsenal.md carries the exhaustive per-class catalog."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: fuzzing
 surface: "Any code under security review"
@@ -52,6 +52,8 @@ prerequisites:
 related:
   - godmode-fuzzing
   - godmode-vuln-research
+  - godmode-crash-triage
+  - godmode-toctou
 authorization: required
 sources:
   - title: "MITRE CWE — Common Weakness Enumeration"
@@ -114,18 +116,7 @@ A crash or a suspicious code pattern is only useful once you know *which bug cla
 
 ## Reading a Crash (the fast triage)
 
-| ASAN report | Likely class | First question |
-|---|---|---|
-| `heap-buffer-overflow ... WRITE` | heap OOB write / overflow | is size or index attacker-controlled? → write primitive |
-| `heap-buffer-overflow ... READ` | heap OOB read | does the read reach attacker-visible output? → info leak |
-| `heap-use-after-free` | use-after-free | can attacker reallocate the freed chunk between free and use? |
-| `double-free` / `invalid free` | double-free | leads to allocator metadata corruption |
-| `stack-buffer-overflow` | stack overflow | saved return address / canary reachable? |
-| `SEGV on unknown address` (near-null) | null deref (often from UAF/type confusion upstream) | what produced the bad pointer? |
-| `SEGV` wild address | type confusion / uninit pointer / OOB | trace the pointer's origin |
-| `use-of-uninitialized-value` (MSAN) | uninitialized memory | does it flow to a pointer/size/output? |
-
-The *write vs read* and *controlled vs fixed* axes decide severity more than the class name.
+Map the sanitizer report to a class with `godmode-crash-triage` (ASAN/MSAN/UBSAN report anatomy, dedup, minimization, exploitability tooling). The two axes that decide severity more than the class name: **write vs read**, and **attacker-controlled vs fixed** size/offset/pointer.
 
 ---
 
@@ -187,10 +178,8 @@ The *write vs read* and *controlled vs fixed* axes decide severity more than the
 ## Logic & Application Classes
 
 ### TOCTOU / race conditions — CWE-367 / CWE-362
-- **Recognize (code):** check then use on a resource that can change in between (`access()` then `open()`; verify-then-use a file/symlink; double-fetch of a user-space pointer in a syscall).
-- **Where:** setuid helpers, file-handling utilities, kernel syscall argument copies (`copy_from_user` twice), container runtimes resolving paths.
-- **How to find:** grep paired `access`/`stat`+`open`, `realpath`+use; look for two reads of the same user pointer in a syscall; `godmode-fuzzing` race-aware harnessing + `rr` chaos mode.
-- **Primitive:** win the race to swap the resource (symlink swap for privesc, double-fetch for kernel memory corruption).
+- **Recognize (code):** check-then-use on a resource that can change in between (`access()` then `open()`, `realpath()` then use, a double-fetch of a user pointer in a syscall).
+- **Primitive:** win the window to swap the resource (symlink swap for privesc, double-fetch for kernel memory corruption). Finding, window-widening and safe proofs are in `godmode-toctou`.
 
 ### Signal-handler / async reentrancy race — CWE-364 / CWE-362 / CWE-416
 - **Recognize (code):** a signal handler (or any async callback) that calls **async-signal-unsafe** functions — `malloc`/`free`, `syslog`, buffered I/O, anything touching global allocator/lock state — especially a `SIGALRM`/timeout handler that runs during a heap operation.
@@ -269,7 +258,7 @@ rg -n 'printf\s*\([a-z_]+\s*\)' .                # bare user-controlled format �
 # logic/injection recon
 rg -n '(system|popen|exec[lv]p?)\s*\(' .         # command injection sinks
 rg -n '(pickle\.loads|yaml\.load|ObjectInputStream|Marshal\.load|unserialize)\(' .  # deser
-rg -n '(access|stat)\b.*\n.*(open|fopen)\b' .    # TOCTOU check-then-use
+rg -nU '(access|stat|lstat)\s*\([^)]*\)[\s\S]{0,300}?\b(f?open|creat)\s*\(' .   # TOCTOU check-then-use (-U = multiline)
 ```
 
 ---

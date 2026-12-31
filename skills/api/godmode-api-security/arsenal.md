@@ -222,11 +222,13 @@ The target trusts an upstream/third-party API. Look for data paths *you* can inf
 ## 11. gRPC specifics
 
 ```bash
-grpcurl -plaintext api.target.tld:443 list                         # reflection on → enumerate
-grpcurl -plaintext api.target.tld:443 list package.Service
-grpcurl -plaintext -d '{"id":1007}' api.target.tld:443 package.Service/GetOrder
-grpcurl -plaintext -H "authorization: Bearer $B" -d '{"id":{A_id}}' \
+grpcurl api.target.tld:443 list                                    # TLS (default) + reflection → enumerate
+grpcurl api.target.tld:443 describe package.Service
+grpcurl -d '{"id":1007}' api.target.tld:443 package.Service/GetOrder
+grpcurl -H "authorization: Bearer $B" -d '{"id":{A_id}}' \
         api.target.tld:443 package.Service/GetOrder                 # BOLA over gRPC
+grpcurl -insecure api.target.tld:443 list                           # self-signed cert
+grpcurl -plaintext grpc.internal.tld:50051 list                     # cleartext h2c only — never against :443/TLS
 # no reflection? supply the .proto, or hit the grpc-web / JSON-transcoding gateway (REST re-expose)
 ```
 

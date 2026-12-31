@@ -1,7 +1,7 @@
 ---
 name: godmode-dcsync-dcshadow
 description: "DCSync and DCShadow for authorized AD engagements: abuse directory replication (MS-DRSR DRSGetNCChanges) to extract krbtgt, Administrator, and any account's NT hash / Kerberos keys / supplemental credentials with secretsdump.py or mimikatz lsadump::dcsync, without running code on a DC. Covers the replication rights required (DS-Replication-Get-Changes / -All / -In-Filtered-Set), granting them via WriteDACL at the domain root, targeted single-account sync, DCShadow (register a rogue DC to push stealthy directory changes / SID history / primaryGroupID), and the krbtgt-to-golden-ticket handoff. Load when you have Domain Admin-equivalent or replication rights and need domain credentials."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "On-prem Active Directory (directory replication)"
@@ -235,7 +235,7 @@ DCSync from a non-DC is a high-fidelity 4662 alert — the evasion game is minim
 - **Tier 0 protection:** restrict Domain/Enterprise Admin membership; use PAWs; enable Protected Users.
 - **Monitor 4662** for replication property GUIDs from non-DC accounts (highest-value AD detection) and DRSUAPI from non-DC hosts.
 - **If krbtgt is exposed, reset it twice** (with replication convergence between resets) to invalidate golden tickets; rotate DA passwords.
-- **DCShadow:** restrict who can create DC/`nTDSDSA` objects (default DA only); alert on rogue DC registration; consider Microsoft's ATA/Defender for Identity which detect DCSync/DCShadow.
+- **DCShadow:** restrict who can create DC/`nTDSDSA` objects (default DA only); alert on rogue DC registration; **Microsoft Defender for Identity** detects DCSync/DCShadow (its predecessor, Advanced Threat Analytics/ATA, is retired — end of life January 2026 — so deploy Defender for Identity rather than ATA).
 
 ## Engagement Cheatsheet
 

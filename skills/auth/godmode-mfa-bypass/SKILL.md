@@ -1,7 +1,7 @@
 ---
 name: godmode-mfa-bypass
 description: "Multi-factor / 2FA bypass for authorized web/API testing: OTP brute-force and rate-limit/lockout bypass, response and status manipulation to skip the factor, flow/step skipping and forced browsing past 2FA, backup/recovery-code abuse, remember-device and trust-token flaws, OTP reuse/non-expiry/lack-of-binding, enrollment bypass and attacker-controlled factor enrollment, and (for sanctioned testing only, described as methodology) SIM-swap and push-fatigue/MFA-bombing plus AiTM OTP-relay. Notes WebAuthn/FIDO2 as the phishing-resistant control. Covers mapping the 2FA state machine, Burp Intruder/Turbo Intruder OTP attacks, and safe PoC. Load when testing OTP/TOTP/SMS/email codes, authenticator apps, push approval, or any second-factor step."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: auth
 surface: "Multi-factor / two-factor authentication"
@@ -34,6 +34,7 @@ cwe:
   - CWE-308
 owasp:
   - "A07:2021"
+  - "A07:2025"
   - "WSTG-ATHN-11"
 capec:
   - CAPEC-115
@@ -48,6 +49,7 @@ related:
   - godmode-session-attacks
   - godmode-oauth
   - godmode-jwt
+  - godmode-api-abuse
 authorization: required
 sources:
   - title: "PortSwigger Web Security Academy — 2FA / multi-factor authentication bypass"
@@ -71,11 +73,11 @@ sources:
     kind: writeup
   - title: "Proofpoint — Don't Phish, Let Me Down: FIDO authentication downgrade"
     url: "https://www.proofpoint.com/us/blog/threat-insight/dont-phish-let-me-down-fido-authentication-downgrade"
-    date: "2025"
+    date: "2025-08-12"
     kind: research
   - title: "Push Security — MFA downgrade attacks"
     url: "https://pushsecurity.com/blog/mfa-downgrade-attacks"
-    date: "2025"
+    date: "2025-07-21"
     kind: research
   - title: "PortSwigger Web Security Academy — Bypassing rate limits via race conditions"
     url: "https://portswigger.net/web-security/race-conditions/lab-race-conditions-bypassing-rate-limits"
@@ -176,13 +178,9 @@ HTTP/1.1 401  ->  HTTP/1.1 200   (+ honor any Set-Cookie)
 ```text
 # Burp/Turbo Intruder over the code space within the live window:
 POST /2fa/verify   code=§000000§   # 6-digit numeric
-# Rate-limit / lockout bypasses:
-#  - rotate X-Forwarded-For / X-Real-IP per request (counter keyed on IP)
-#  - re-trigger /2fa/resend to reset the attempt counter (if resend resets it)
-#  - change the account identifier casing/format to dodge per-account counters
-#  - HTTP/2 single-packet / Turbo Intruder concurrency to beat a window
-#  - restart the flow to get a fresh attempt budget each time
 ```
+
+Before brute-forcing, find what the OTP throttle is keyed on and whether the counter is atomic. The canonical rate-limit bypass ladder (forwarding headers, identifier/path mutation, batching, shadow endpoints) lives in `godmode-api-abuse`; the OTP-specific items (resend resets the budget, restarting the flow, single-packet race of a lazy attempt counter) are in [`bypasses.md`](bypasses.md) section 1.
 
 Keep attempts within engagement limits; OTP brute against production is noisy and can lock real users.
 
@@ -220,6 +218,15 @@ Keep attempts within engagement limits; OTP brute against production is noisy an
 #   intermediate (pre-2FA) token (overlaps godmode-auth-bypass / password-reset ATO).
 # Force a weaker factor: if the app offers SMS fallback, downgrade from TOTP/WebAuthn to SMS,
 #   then attack SMS (relay/SIM).
+# Passkey/FIDO2 downgrade via an AiTM proxy (sanctioned phishing scope only):
+#   - Proofpoint (Yaniv Miron, 2025-08-12): an Evilginx phishlet spoofs a user agent that the IdP
+#     does not support FIDO2 for (Safari on Windows vs Microsoft Entra ID); the victim gets an error,
+#     picks another enrolled method (e.g. Authenticator code), and the proxy captures the session cookie.
+#     Research PoC; Proofpoint had not seen it in the wild.
+#   - Push Security (Luke Jennings, 2025-07-21): the proxy rewrites the relayed MFA prompt to drop the
+#     passkey option, or picks the password fallback on SSO accounts; shows Tycoon kit JavaScript doing
+#     this against Google accounts.
+#   Both need a weaker method still enrolled. An account with only phishing-resistant methods is not downgradable.
 ```
 
 ### 8. Real-time relay & social factors (sanctioned testing only)
@@ -256,11 +263,11 @@ The curated techniques above cover the common path; the **full arsenal** — ste
 
 Most MFA bugs are enforcement flaws; the "bypass" is the missing server-side check. High-signal moves (full ladder in [`bypasses.md`](bypasses.md)):
 
-- **OTP rate limit:** rotate forwarding headers, single-packet race a lazy counter, resend-resets-budget, equivalent endpoints, restart the flow.
+- **OTP rate limit:** generic ladder in `godmode-api-abuse`; OTP-specific: single-packet race a lazy counter, resend resets the budget, restart the flow.
 - **Enforcement:** step-skip with the intermediate token, flip client-trusted responses, finalize-endpoint without an OTP event, factor checked only on the web path not the API.
 - **Code hygiene:** reuse/expiry/cross-account/no-session-binding; infinite resend with the same code.
 - **Trust token:** forge predictable/unbound remember-device tokens; JWT trust tokens -> `godmode-jwt`.
-- **Factor downgrade (sanctioned):** force a weaker enrolled factor, passkey-prompt steering (Tycoon 2FA-style), recovery-path downgrade. Passkey-only flows are not downgradable this way — report honestly.
+- **Factor downgrade (sanctioned):** force a weaker enrolled factor; AiTM user-agent spoofing so the IdP hides FIDO2 (Proofpoint), or rewriting the relayed prompt to drop the passkey option (Push Security, Tycoon kit); recovery-path downgrade. Passkey-only flows are not downgradable this way — report honestly.
 - **WebAuthn implementation flaws:** origin/RP-ID/challenge/uv/attestation checks skipped, or enrollment via a pre-2FA token.
 
 ---
@@ -271,10 +278,11 @@ Verify any CVE/version against the vendor advisory before reporting.
 
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
-| 2025 | **FIDO2 / passkey downgrade** — AiTM phishlet (Tycoon 2FA-style JS) detects the passkey prompt and steers the user to a weaker enrolled factor, then relays it | passkey deployments that keep SMS/TOTP/push fallback | Proofpoint "Don't Phish, Let Me Down"; Push Security — passkey-only flows resist |
+| 2025-08 | **FIDO2 downgrade by user-agent spoofing** — Evilginx phishlet presents a browser Entra ID does not support FIDO2 for (Safari on Windows), forcing a fallback method that is then relayed | Entra ID accounts with a non-FIDO method still enrolled | Proofpoint "Don't Phish, Let Me Down" (research PoC, not seen in the wild) |
+| 2025-07 | **Passkey option stripped from relayed prompt** — AiTM kit edits the MFA choice page (Tycoon JS vs Google accounts) or selects the SSO password fallback | passkey deployments that keep weaker fallbacks | Push Security, "MFA downgrade attacks" |
 | 2023+ | **Single-packet race beats OTP rate limits** — parallel codes before a non-atomic attempt counter persists (e.g. ~2500 req/s in testing) | OTP verify endpoints with lazy counters | PortSwigger (Kettle); Vaultwarden GHSA-v6pg-v89r-w8wr class |
 | ongoing | **Step skipping / response manipulation** | apps trusting client-side 2FA outcome | HackerOne: inadequate logic -> MFA bypass + ATO |
-| ongoing | **OTP brute via rate-limit bypass** (XFF rotation, resend-resets-counter, concurrency) | OTP endpoints without robust throttling | Cobalt; PortSwigger labs |
+| ongoing | **OTP brute via rate-limit bypass** (resend-resets-counter, concurrency; generic ladder in `godmode-api-abuse`) | OTP endpoints without robust throttling | Cobalt; PortSwigger labs |
 | 2024 | **AiTM OTP relay & push fatigue** as primary MFA-bypass vectors; move to phishing-resistant MFA | SMS/TOTP/push deployments | CSA Singapore AD-2024-020; NIST 800-63B push limits |
 | ongoing | **Remember-device token forgery / cross-account reuse** | long-lived trust tokens | treat as a second factor; must be bound + random |
 | ongoing | **OTP reuse / non-expiry / missing binding** | custom OTP implementations | PortSwigger / OWASP |
@@ -310,7 +318,7 @@ Product-specific MFA-bypass CVEs appear regularly (VPNs, IdPs, admin panels) —
 # 1. map first-factor -> intermediate token -> 2FA verify -> full session
 # 2. skip: force-browse post-2FA with the intermediate token
 # 3. manipulate: flip verify response booleans / 401->200
-# 4. brute: Turbo Intruder over code space; bypass rate limit (XFF, resend-reset, concurrency)
+# 4. brute: Turbo Intruder over code space; rate-limit ladder in godmode-api-abuse
 # 5. codes: reuse / expiry / cross-account / no-binding / backup-code brute
 # 6. device trust: forge/reuse remember-device token
 # 7. enroll/downgrade: add attacker factor via pre-2FA token; force SMS fallback
@@ -328,14 +336,15 @@ Product-specific MFA-bypass CVEs appear regularly (VPNs, IdPs, admin panels) —
 
 ## Key References
 
-- CWE-287, CWE-307 (excessive auth attempts), CWE-308 (single-factor); OWASP A07:2021, WSTG-ATHN-11; CAPEC-115; ATT&CK T1621, T1111, T1110.
+- CWE-287, CWE-307 (excessive auth attempts), CWE-308 (single-factor); OWASP A07:2021/A07:2025, WSTG-ATHN-11 (Testing Multi-Factor Authentication, v4.2 stable; ATHN-10 in the latest draft); CAPEC-115; ATT&CK T1621, T1111, T1110.
 - PortSwigger — 2FA / MFA bypass — https://portswigger.net/web-security/authentication/multi-factor
 - MITRE ATT&CK — T1621 — https://attack.mitre.org/techniques/T1621/
 - CSA Singapore — Defending Against MFA Bypass (AD-2024-020) — https://www.csa.gov.sg/alerts-advisories/Advisories/2024/ad-2024-020
 - NIST SP 800-63B — Authentication guidelines — https://pages.nist.gov/800-63-3/sp800-63b.html
 - Cobalt — MFA bypass techniques — https://www.cobalt.io/blog/bypassing-the-protections-mfa-bypass-techniques-for-the-win
 - HackerOne — inadequate auth logic -> MFA bypass + ATO — https://www.hackerone.com/blog/how-inadequate-authentication-logic-led-mfa-bypass-and-account-takeover
-- Proofpoint — Don't Phish, Let Me Down (FIDO downgrade) — https://www.proofpoint.com/us/blog/threat-insight/dont-phish-let-me-down-fido-authentication-downgrade
-- Push Security — MFA downgrade attacks — https://pushsecurity.com/blog/mfa-downgrade-attacks
+- Proofpoint — Don't Phish, Let Me Down (FIDO downgrade, 2025-08-12) — https://www.proofpoint.com/us/blog/threat-insight/dont-phish-let-me-down-fido-authentication-downgrade
+- Push Security — MFA downgrade attacks (2025-07-21) — https://pushsecurity.com/blog/mfa-downgrade-attacks
+- Rate-limit bypass ladder (canonical): `godmode-api-abuse`
 - PortSwigger — Bypassing rate limits via race conditions — https://portswigger.net/web-security/race-conditions/lab-race-conditions-bypassing-rate-limits
 - Companion files: [`arsenal.md`](arsenal.md) (full attack set), [`bypasses.md`](bypasses.md) (rate-limit/enforcement/downgrade bypass playbook).

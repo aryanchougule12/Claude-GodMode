@@ -1,7 +1,7 @@
 ---
 name: godmode-ad-recon
 description: "Active Directory domain enumeration and attack-path analysis for authorized internal engagements: collect the graph with BloodHound CE / SharpHound / bloodhound-python / RustHound, enumerate with PowerView, ldapsearch, ldapdomaindump, ADExplorer, and NetExec, then map users, groups, computers, ACLs, GPOs, trusts, sessions, LAPS, gMSA/dMSA, SPNs, and delegation. Covers authenticated and unauthenticated LDAP, SYSVOL/GPP, null/guest sessions, Cypher attack-path queries, and OPSEC-aware collection. Load when you have a foothold or any domain credential and need to understand the domain, find privilege-escalation paths, or pick the next AD technique."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "On-prem Active Directory"
@@ -99,7 +99,7 @@ AD compromise is rarely a single exploit — it is a graph-traversal problem. Th
 
 1. **Establish identity context** — anonymous/null, guest, a low-priv user, or a machine account. Each unlocks more LDAP.
 2. **Fix the basics** — domain FQDN, DCs, domain SID, functional level, time skew (Kerberos needs <5 min), naming contexts.
-3. **Bulk-collect the graph** with SharpHound (Windows) or bloodhound-python/NetExec `--bloodhound` (Linux). Prefer one thorough authenticated run.
+3. **Bulk-collect the graph** with SharpHound (CE build, Windows) or bloodhound-ce-python/NetExec `--bloodhound` (Linux). Prefer one thorough authenticated run.
 4. **Enumerate targeted objects** you will act on — SPNs, AS-REP-roastable accounts, delegation, ADCS templates, LAPS, gMSA/dMSA, GPOs, trusts.
 5. **Analyze in BloodHound** — mark owned nodes, run built-in and custom Cypher, read shortest paths to high-value targets.
 6. **Pick the next technique** from the path (→ Kerberoasting / ACL abuse / ADCS / delegation / DCSync skills) and record evidence.
@@ -150,7 +150,7 @@ lookupsid.py '<domain>/user:pass@DC_IP' 0 | head
 
 ## Bulk Graph Collection (BloodHound)
 
-BloodHound Community Edition (CE) is the standard; the legacy Python/Electron "BloodHound Legacy" is deprecated. CE 8.0 (Jul 2025) added **OpenGraph** — arbitrary identity attack paths beyond AD/Entra (GitHub, Snowflake, MSSQL, custom collectors) — and 170+ curated queries. Match your **collector output version to the ingest version** (SharpHound/bloodhound-python for CE emit the CE JSON schema).
+BloodHound Community Edition (CE) is the standard; the legacy Python/Electron "BloodHound Legacy" is deprecated. CE 8.0 (Jul 2025) added **OpenGraph** — arbitrary identity attack paths beyond AD/Entra (GitHub, Snowflake, MSSQL, custom collectors) — and 170+ curated queries. Match your **collector output version to the ingest version**: use SharpHound (CE build) on Windows and **bloodhound-ce-python** (pip package `bloodhound-ce`) on Linux. The legacy `bloodhound-python` package produces the BloodHound 4.2/4.3 schema and will not ingest into CE.
 
 ### Windows collection — SharpHound
 
@@ -171,17 +171,18 @@ BloodHound Community Edition (CE) is the standard; the legacy Python/Electron "B
 ### Linux / remote collection — bloodhound-python & NetExec
 
 ```bash
-# bloodhound-python (BloodHound.py) — pure-LDAP collection, no Windows needed
-bloodhound-python -u user -p 'pass' -d domain.local -dc dc.domain.local -ns DC_IP \
+# For BloodHound CE install `bloodhound-ce` and run bloodhound-ce-python (pure-LDAP, no Windows needed).
+# The legacy `bloodhound-python` package emits the BloodHound 4.2/4.3 schema, which CE will NOT ingest.
+bloodhound-ce-python -u user -p 'pass' -d domain.local -dc dc.domain.local -ns DC_IP \
   -c All --zip
 # Kerberos auth + LDAPS (quieter, avoids some signing issues)
-bloodhound-python -u user -k -d domain.local -dc dc.domain.local -c DCOnly --use-ldaps
+bloodhound-ce-python -u user -k -d domain.local -dc dc.domain.local -c DCOnly --use-ldaps
 
 # NetExec can trigger a BloodHound-schema LDAP collection in one line
 nxc ldap DC_IP -u user -p 'pass' --bloodhound --collection All --dns-server DC_IP
 ```
 
-`-c DCOnly` in bloodhound-python is the Linux equivalent of the quiet LDAP-only run. `RustHound-CE` is a faster Rust collector with the same CE schema if performance matters on large domains.
+`-c DCOnly` in bloodhound-ce-python is the Linux equivalent of the quiet LDAP-only run. Install legacy and CE in separate venvs/pipx (only one `bloodhound`/`bloodhound-ce` can be installed at a time). `RustHound-CE` is a faster Rust collector with the same CE schema if performance matters on large domains.
 
 ### Offline / snapshot collection — ADExplorer
 
@@ -317,7 +318,7 @@ Workflow: mark Owned → run "Shortest Path to Domain Admins" from owned → ins
 
 ## Command Arsenal
 
-The commands above cover the common flow. The **full, copy-paste arsenal** — first-contact/RID-cycling, the complete SharpHound/bloodhound-python/RustHound/ADExplorer collection-method matrix, PowerView + ldapsearch + ldapdomaindump targeted enumeration (SPN/no-preauth/delegation/RBCD/ACL/GPO/LAPS/gMSA/dMSA/trusts), the `userAccountControl` bit table, high-value object sweeps, and the BloodHound Cypher pack — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set.
+The commands above cover the common flow. The **full, copy-paste arsenal** — first-contact/RID-cycling, the complete SharpHound/bloodhound-python/RustHound/ADExplorer collection-method matrix, PowerView + ldapsearch + ldapdomaindump targeted enumeration (SPN/no-preauth/delegation/RBCD/ACL/GPO/LAPS/gMSA/dMSA/trusts), the `userAccountControl` bit table, high-value object sweeps, and the BloodHound Cypher pack — is in [`arsenal.md`](arsenal.md). Load it when you need the full set.
 
 ## Bypass Playbook / OPSEC
 
@@ -376,7 +377,7 @@ Verify every CVE and affected version against the vendor advisory before reporti
 nxc smb DC_IP -u '' -p ''                               # null
 nxc smb DC_IP -u guest -p '' --rid-brute 10000          # user list if null-ok
 # 2. Quiet full graph (one authenticated, DC-only pull)
-bloodhound-python -u user -p pass -d domain.local -dc dc.domain.local -ns DC_IP -c DCOnly --zip
+bloodhound-ce-python -u user -p pass -d domain.local -dc dc.domain.local -ns DC_IP -c DCOnly --zip
 #    or Windows:  .\SharpHound.exe -c DCOnly
 # 3. Targeted high-value objects
 nxc ldap DC_IP -u user -p pass --kerberoasting kr.txt --asreproast ar.txt
@@ -400,7 +401,7 @@ certipy find -u user@domain.local -p pass -dc-ip DC_IP -vulnerable -stdout
 - ATT&CK: T1087.002 (domain account discovery), T1069.002 (domain groups), T1018 (remote system discovery), T1482 (domain trust discovery), T1615 (group policy discovery), T1033, T1016.
 - BloodHound CE docs — https://bloodhound.specterops.io/ ; v8 OpenGraph — https://specterops.io/blog/2025/07/29/bloodhound-community-edition-v8-launches-with-opengraph/
 - SharpHound collection — https://bloodhound.specterops.io/collect-data/ce-collection/sharphound
-- bloodhound-python — https://github.com/dirkjanm/BloodHound.py
+- bloodhound-ce-python (pip `bloodhound-ce`) / legacy bloodhound-python — https://github.com/dirkjanm/BloodHound.py
 - PowerView — https://github.com/PowerShellMafia/PowerSploit
 - The Hacker Recipes (AD recon) — https://www.thehacker.recipes/ad/recon/
 - HackTricks AD methodology — https://book.hacktricks.xyz/windows-hardening/active-directory-methodology

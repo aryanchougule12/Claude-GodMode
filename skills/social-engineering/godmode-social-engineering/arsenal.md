@@ -8,13 +8,13 @@
 
 | Scenario | ATT&CK | What it tests | Awareness / process control that stops it | Detection signal |
 |---|---|---|---|---|
-| **Help-desk impersonation → password/MFA reset** | T1656 / T1598 | Identity-verification rigor at the service desk | Out-of-band callback to number on record; manager confirmation; knowledge beyond OSINT; MFA reset as a *privileged* action needing supervisor sign-off | reset-rate spikes; reset followed by new-device/geo sign-in; help-desk ticket vs HR-record mismatch |
+| **Help-desk impersonation → password/MFA reset** | T1684.001 / T1598 | Identity-verification rigor at the service desk | Out-of-band callback to number on record; manager confirmation; knowledge beyond OSINT; MFA reset as a *privileged* action needing supervisor sign-off | reset-rate spikes; reset followed by new-device/geo sign-in; help-desk ticket vs HR-record mismatch |
 | **MFA push / number-match coercion** | T1621 | User discipline on unprompted prompts | "Never approve/enter a number you didn't initiate"; push-fatigue limits; **phishing-resistant MFA removes the approval step** | burst of push requests; approval from new device/geo; IdP risk event |
-| **Vendor / exec authority pressure** | T1656 | Willingness to verify & push back under authority | Verification culture, code words for sensitive voice requests, no-exceptions callback policy | finance/IT action outside normal workflow; after-hours urgency pattern |
+| **Vendor / exec authority pressure** | T1684.001 | Willingness to verify & push back under authority | Verification culture, code words for sensitive voice requests, no-exceptions callback policy | finance/IT action outside normal workflow; after-hours urgency pattern |
 | **Smishing (SMS) → link or callback** | T1566 | Mobile vigilance; often precedes a vishing call | Report channel for suspicious texts; MDM URL filtering; "we never text codes to read back" | inbound to controlled landing; SMS-then-call sequence reports |
-| **AI voice-cloned IT/exec** | T1656 | Trust in a familiar voice | Out-of-band confirmation + **code words**; treat voice as unverified | voice request that skips normal process; impossible presence/location |
+| **AI voice-cloned IT/exec** | T1684.001 | Trust in a familiar voice | Out-of-band confirmation + **code words**; treat voice as unverified | voice request that skips normal process; impossible presence/location |
 | **Tailgating / pretext entry** | T1200 | Badge-door discipline, challenge culture, visitor verification | Anti-tailgating hardware (mantrap/turnstile), escort policy, "challenge strangers" training | badge-door anti-passback events; visitor-log gaps; CCTV review |
-| **Impersonation at reception (contractor/delivery/inspector)** | T1656 | Visitor verification & escorting | Scripted visitor verification, appointment confirmation, escort-at-all-times | unescorted-visitor alerts; reception-log anomalies |
+| **Impersonation at reception (contractor/delivery/inspector)** | T1684.001 | Visitor verification & escorting | Scripted visitor verification, appointment confirmation, escort-at-all-times | unescorted-visitor alerts; reception-log anomalies |
 | **Badge cloning (legacy 125 kHz prox)** | T1200 | Access-control *technology* strength | Modern 13.56 MHz mutual-auth smartcards; not legacy prox | cloned-badge use at implausible time/location; anti-passback |
 | **USB / HID drop** | T1200 / T1091 | Device-control gap + user curiosity | USB device control, HID allowlisting, autorun disabled, report-found-device culture | EDR on unknown HID enumeration; USB-insert telemetry; beacon phone-home |
 | **ClickFix-style "run this to fix"** (voice/in-person assist) | T1204 | User instinct to follow helpful instructions | "Never run commands given by a caller"; endpoint controls | EDR clipboard/console → `mshta`/`powershell`/`cmd` lineage |
@@ -78,7 +78,7 @@ Pretext principles: **plausible authority**, **a non-extreme reason to act now**
 
 ## Key references
 
-- MITRE ATT&CK — Impersonation **T1656**, Phishing **T1566**, Phishing for Information **T1598**, MFA Request Generation **T1621**, Hardware Additions **T1200**, Replication Through Removable Media **T1091**, User Execution **T1204**.
+- MITRE ATT&CK — Impersonation **T1684.001**, Phishing **T1566**, Phishing for Information **T1598**, MFA Request Generation **T1621**, Hardware Additions **T1200**, Replication Through Removable Media **T1091**, User Execution **T1204**.
 - Mandiant — technical analysis of vishing threats; Unit 42 — 2025 Global IR Report: Social Engineering Edition (social engineering top initial-access vector).
 - CISA/FBI advisory on help-desk-targeting intrusion sets (Scattered Spider-class); Yubico — closing the door to help-desk social engineering with hardware keys + identity proofing.
 - PTES — Pre-engagement & Intelligence Gathering; TrustedSec — Social-Engineer Toolkit (SET).

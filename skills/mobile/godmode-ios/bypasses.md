@@ -17,8 +17,8 @@ Order on a hardened app: (1) jailbreak + anti-debug detection → (2) SSL pinnin
 | `IOSSecuritySuite`, `DTTJailbreakDetection` | Hook the library's `amIJailbroken`/check methods |
 
 ```bash
-objection -g com.target.app explore -s "ios jailbreak disable"
-frida -U -f com.target.app -l jb_bypass.js --no-pause
+objection -n com.target.app start -s "ios jailbreak disable"
+frida -U -f com.target.app -l jb_bypass.js
 ```
 ```javascript
 // jb_bypass.js — common path checks
@@ -40,8 +40,8 @@ Interceptor.attach(FM['- fileExistsAtPath:'].implementation, {
 | Frida port 27042 / `FridaGadget` image scan | Use `frida-server` over USB (not gadget), rename images; `fridantiroot`-style patches |
 
 ```javascript
-// kill PT_DENY_ATTACH
-var ptrace = Module.findExportByName(null, 'ptrace');
+// kill PT_DENY_ATTACH (Frida 17+: Module.findExportByName(null, ...) became findGlobalExportByName)
+var ptrace = Module.findGlobalExportByName('ptrace');
 Interceptor.replace(ptrace, new NativeCallback(function(){return 0;}, 'int', ['int','int','int','int']));
 ```
 
@@ -49,16 +49,17 @@ Interceptor.replace(ptrace, new NativeCallback(function(){return 0;}, 'int', ['i
 
 ### 3a. App-level (NSURLSession / TrustKit / AFNetworking / SecTrust)
 ```bash
-objection -g com.target.app explore -s "ios sslpinning disable"
-frida -U -f com.target.app -l frida-ios-pinning-bypass.js --no-pause
+objection -n com.target.app start -s "ios sslpinning disable"
+frida -U -f com.target.app -l frida-ios-pinning-bypass.js
 # On-device persistence: SSL Kill Switch 3 (nabla-c0d3) tweak
 ```
 Hooks: `URLSession:didReceiveChallenge:completionHandler:` (force `.useCredential` with server trust), `TrustKit`'s `pinningValidator`, `AFSecurityPolicy evaluateServerTrust:forDomain:`, and the native `SecTrustEvaluateWithError`/`SecTrustEvaluate`.
 
 ### 3b. Native `SecTrustEvaluate*`
 ```javascript
+var security = Process.getModuleByName('Security');   // Frida 17+ module-instance API
 ['SecTrustEvaluate','SecTrustEvaluateWithError'].forEach(function(n){
-  var a = Module.findExportByName('Security', n);
+  var a = security.findExportByName(n);
   if (a) Interceptor.attach(a, { onLeave: function(r){ r.replace(0x1); } });   // 1 = proceed
 });
 ```

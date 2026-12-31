@@ -1,7 +1,7 @@
 ---
 name: godmode-file-upload
 description: "File upload attacks for authorized web and API testing: bypassing extension allow/deny lists, Content-Type and magic-byte validation, and size/dimension checks to achieve webshell execution, stored XSS, SSRF, and RCE. Covers double/null/trailing-char extensions, case and alternate PHP/ASP/JSP extensions, .htaccess/web.config server-config upload, polyglots (GIF/JPEG/PDF + code), path traversal via filename, zip-slip / symlink archive extraction, SVG XSS/XXE/SSRF, image-parser RCE (ImageMagick/ImageTragick class, Ghostscript), and content-type sniffing abuse. Includes a copy-paste Payload Arsenal (arsenal.md) and a Bypass Playbook matrix (bypasses.md). Load when testing any upload, import, avatar/attachment, or document-processing feature, or triaging CWE-434."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: web
 surface: "Web application / API"
@@ -32,6 +32,7 @@ cwe:
   - CWE-22
 owasp:
   - "A05:2021"
+  - "A02:2025"
   - "WSTG-BUSL-09"
 capec:
   - CAPEC-17
@@ -71,9 +72,21 @@ sources:
     url: "https://nvd.nist.gov/vuln/detail/CVE-2025-31324"
     date: "2025-04"
     kind: cve
-  - title: "JFrog — CVE-2025-53101 ImageMagick filename handling RCE analysis"
+  - title: "CVE record — CVE-2025-53101 (ImageMagick < 7.1.2-0 / 6.9.13-26, mogrify %d filename template)"
+    url: "https://www.cve.org/CVERecord?id=CVE-2025-53101"
+    date: "2025-07-14"
+    kind: cve
+  - title: "CVE record — CVE-2026-44974 (@hapi/content duplicate Content-Disposition parameters)"
+    url: "https://www.cve.org/CVERecord?id=CVE-2026-44974"
+    date: "2026-07-17"
+    kind: cve
+  - title: "EICAR — anti-malware test file"
+    url: "https://www.eicar.org/download-anti-malware-testfile/"
+    date: "2026-12"
+    kind: docs
+  - title: "JFrog — CVE-2025-53101 ImageMagick mogrify filename-template stack overflow analysis"
     url: "https://research.jfrog.com/post/image-magick-cve-2025-53101/"
-    date: "2025-06"
+    date: "2025-07"
     kind: research
   - title: "ImageTragick — ImageMagick CVE-2016-3714 and friends"
     url: "https://imagetragick.com/"
@@ -164,6 +177,9 @@ shell.php.png    shell.png.php    shell.jpg.php
 # Multipart tricks — duplicate filename params / newline in filename
 filename="shell.php"   vs   filename="shell.png"   (which does the parser trust?)
 filename="shell.p\nhp"
+Content-Disposition: form-data; name="file"; filename="safe.txt"; filename="shell.php"   # one header, two filenames:
+#   @hapi/content < 6.0.2 kept the LAST filename (CVE-2026-44974); a validator using another parser may read the first
+filename*=UTF-8''shell%2Ephp       # RFC 5987 form some parsers prefer over filename=
 ```
 
 Method: fuzz the extension set (fuxploider / Burp Intruder) while watching which variant (a) is accepted and (b) is executed when requested. Acceptance ≠ execution — always re-request the stored file.
@@ -250,7 +266,8 @@ When a server-side processor (ImageMagick, GraphicsMagick, Ghostscript, libvips)
 
 ```text
 # ImageTragick (CVE-2016-3714) — MVG/MSL delegate command injection via crafted image
-# Modern class: ImageMagick filename-handling RCE (CVE-2025-53101) and format bugs — crafted input -> code exec
+# CVE-2025-53101 is NOT upload-triggered: it is a stack overflow when an attacker controls the output filename
+# template of `magick mogrify` (consecutive %d specifiers). Relevant only if your input reaches that template.
 # Ghostscript -dSAFER bypasses — PostScript/EPS embedded in PDF/image pipelines
 ```
 
@@ -323,7 +340,7 @@ Verify every CVE against NVD / the vendor advisory before citing it.
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
 | 2025-04 | **CVE-2025-31324** — unauthenticated unrestricted file upload → webshell/RCE in SAP NetWeaver Visual Composer Metadata Uploader (`/developmentserver/metadatauploader`) | SAP NetWeaver VCFRAMEWORK 7.50 | CVSS 10.0, actively exploited, in CISA KEV — NVD; the textbook CWE-434 |
-| 2025-06 | **CVE-2025-53101** — ImageMagick filename-handling stack buffer underwrite → RCE via `InterpretImageFilename` | ImageMagick < 7.1.2-0 / 6.9.13-26 | JFrog analysis — triggers on filename path, not just image decode |
+| 2025-07 | **CVE-2025-53101** — ImageMagick `magick mogrify`: consecutive `%d` specifiers in a filename template cause pointer arithmetic below the stack buffer, overflow via `vsnprintf()` (CVSS 7.4) | ImageMagick < 7.1.2-0 / 6.9.13-26 | Needs control of the mogrify output filename template, not just an uploaded image; impact per the record is memory corruption, code execution not demonstrated there — CVE record, JFrog |
 | 2025-03 | **CVE-2025-25015** — Kibana prototype pollution reachable **via a crafted file upload** + specially crafted HTTP requests → code execution; exploitable by the low-priv Viewer role | Kibana 8.15.0–<8.17.1 (fixed 8.17.3 line) | NVD, CVSS 9.9 — upload is the injection vector; cross-ref `godmode-prototype-pollution` |
 | 2025 | **Arbitrary file upload → RCE in app upload endpoints** — recurring CWE-434 class in 2025 advisories (e.g. CMS/document-management upload handlers writing to web-served dirs with no real validation) | various web apps / plugins | Verify the exact CVE + version against the vendor advisory/NVD before reporting; pattern, not a single product |
 | 2016-05 | **ImageTragick (CVE-2016-3714)** — MVG/MSL delegate command injection; still found where ImageMagick policy.xml is permissive | ImageMagick image pipelines | imagetragick.com — check `policy.xml` hardening |
@@ -347,7 +364,7 @@ Each row ties a trick to the **control it defeats** and the **observable** it le
 | Image re-encoding | Pivot to parser RCE (ImageMagick/Ghostscript), SVG active content, or a non-re-encoded type (PDF/archive) | delegate/convert commands; SVG with script |
 | Size / dimension cap | Keep a valid small image header so the check passes, append code after | small valid image + trailing bytes |
 | Filename-based path control | `../`/`..%2f`/`....//` traversal, absolute path, overlong name; duplicate `filename=` params; newline in filename | writes outside the intended dir |
-| Antivirus / YARA on content | Encode/encrypt the body the AV reads, split the webshell, or use a loader that assembles at runtime (keep PoC benign) | obfuscated blobs; low-entropy evasion |
+| Upload content scanner (AV/YARA) | Test whether it inspects at all: upload the EICAR test string as `.txt`, inside a zip, and inside a nested or password-protected zip; report which variants are stored unscanned. No malware or evasion | EICAR hits (or none) in scanner logs |
 
 ```text
 # Order of attack when you don't know which layer blocks you:
@@ -407,11 +424,12 @@ Cross-surface WAF evasion (encoding, chunked bodies, HTTP desync to slip the bod
 
 ## Key References
 
-- CWE-434 (Unrestricted Upload of File with Dangerous Type), CWE-22 (Path Traversal); OWASP A05:2021; WSTG-BUSL-09; CAPEC-17; ATT&CK T1190, T1505.003.
+- CWE-434 (Unrestricted Upload of File with Dangerous Type), CWE-22 (Path Traversal); OWASP A05:2021 / A02:2025; WSTG-BUSL-09; CAPEC-17; ATT&CK T1190, T1505.003.
 - PortSwigger Web Security Academy — File upload vulnerabilities — https://portswigger.net/web-security/file-upload
+- CVE-2026-44974 (@hapi/content duplicate filename) — https://www.cve.org/CVERecord?id=CVE-2026-44974 ; EICAR test file — https://www.eicar.org/download-anti-malware-testfile/
 - OWASP WSTG — Upload of Malicious Files — https://owasp.org/www-project-web-security-testing-guide/ ; OWASP File Upload Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
 - PayloadsAllTheThings — Upload Insecure Files — https://github.com/swisskyrepo/PayloadsAllTheThings/tree/master/Upload%20Insecure%20Files
 - Snyk — Zip Slip — https://security.snyk.io/research/zip-slip-vulnerability
-- CVE-2025-31324 (SAP NetWeaver) — https://nvd.nist.gov/vuln/detail/CVE-2025-31324 ; CVE-2025-53101 (ImageMagick) — https://research.jfrog.com/post/image-magick-cve-2025-53101/ ; CVE-2025-25015 (Kibana PP via file upload) — https://nvd.nist.gov/vuln/detail/CVE-2025-25015 ; ImageTragick — https://imagetragick.com/
+- CVE-2025-31324 (SAP NetWeaver) — https://nvd.nist.gov/vuln/detail/CVE-2025-31324 ; CVE-2025-53101 (ImageMagick mogrify filename-template overflow, not upload-triggered) — https://research.jfrog.com/post/image-magick-cve-2025-53101/ ; CVE-2025-25015 (Kibana PP via file upload) — https://nvd.nist.gov/vuln/detail/CVE-2025-25015 ; ImageTragick — https://imagetragick.com/
 - Companion files in this skill folder: [`arsenal.md`](arsenal.md) (full payload set), [`bypasses.md`](bypasses.md) (full bypass matrix).
 - HackTricks — File Upload — https://book.hacktricks.xyz/pentesting-web/file-upload

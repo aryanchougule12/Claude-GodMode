@@ -53,7 +53,7 @@ Confirm these are **off** before committing to a relay chain. **CVE-2025-33073's
 
 ## 5. Alternate-service-name swap (don't give up on a "useless" SPN)
 
-S4U2proxy doesn't validate the service class — a ticket for `cifs/target` swaps to `host/`, `http/`, `ldap/`, `mssql/`, `wsman/` on the same host. One allowed SPN often yields many usable services (e.g. `ldap/dc` → DCSync). Always try `/altservice:ldap,host,cifs,http,mssql` before concluding an SPN is dead.
+The sname of a service ticket is not encrypted or checked against the requested SPN, so a ticket for `cifs/target` swaps to `host/`, `http/`, `ldap/`, `mssql/`, `wsman/` on the same host. One allowed SPN often yields many usable services (e.g. `ldap/dc` → DCSync). Always try Rubeus `/altservice:ldap,host,cifs,http,mssql` (or one `getST.py -altservice <svc>/<host>` per service) before concluding an SPN is dead.
 
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: godmode-adcs-abuse
 description: "Active Directory Certificate Services (AD CS) abuse for authorized engagements: enumerate vulnerable CAs and templates with Certipy and Certify, then exploit the full ESC catalog (ESC1-ESC16) — enrollee-supplied SAN (ESC1), Any-Purpose/Enrollment-Agent EKU (ESC2/ESC3), template/PKI-object/CA-ACL abuse (ESC4/ESC5/ESC7), EDITF_ATTRIBUTESUBJECTALTNAME2 (ESC6), NTLM relay to web enrollment and ICPR RPC (ESC8/ESC11), weak/no security-extension and Schannel mapping (ESC9/ESC10), issuance-policy-to-group (ESC13), weak explicit mapping (ESC14), EKUwu application-policy injection CVE-2024-49019 (ESC15), and CA-wide security-extension disable (ESC16). Covers certificate theft/persistence, PKINIT, golden certificates, and 2025 enforcement. Load when AD CS is in scope or certipy find shows a vulnerable template."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "AD Certificate Services (PKI)"
@@ -164,13 +164,13 @@ certipy auth -pfx administrator.pfx -dc-ip DC_IP
 ### ESC4 — Writable template → make it ESC1
 
 ```bash
-certipy template -u user@d -p pass -template 'SecureFiles' -write-default-configuration  # weaken
+certipy template -u user@d -p pass -template 'SecureFiles' -write-default-configuration  # weaken (v5)
 certipy req ... -template 'SecureFiles' -upn administrator@d -sid <DA-SID>                # exploit as ESC1
 certipy template -u user@d -p pass -template 'SecureFiles' \
-  -write-configuration SecureFiles.json                                                  # RESTORE from saved config
+  -write-configuration SecureFiles.json -no-save                                         # RESTORE from saved config (v5)
 ```
 
-`certipy template` saves the original config to JSON before overwriting — keep it and restore the template exactly.
+Flags are Certipy **v5**. `-write-default-configuration` saves the current template to `<name>.json` before overwriting it. Restore with `-write-configuration <name>.json -no-save` (the `-no-save` stops Certipy re-backing up the weakened template). In Certipy **v4** the equivalents were `-save-old` (save) and `-configuration <file>.json` (restore); do not mix v4 and v5 flags.
 
 ### ESC6 — CA accepts arbitrary SAN
 
@@ -252,7 +252,7 @@ Since **KB5014754** (May 2022, CVE-2022-26923 "Certifried"), DCs embed the accou
 - **1** = compatibility (default for years; weak mapping still possible if SID ext absent).
 - **2** = full enforcement (weak UPN mapping blocked).
 
-Microsoft's rollout made **full enforcement the default for new domains (Feb 2025)** and planned **enforcement for existing domains in Sept 2025**. Under full enforcement, ESC9/ESC16 **Scenario A (UPN)** is blocked; the remaining route is **Scenario B** — combine with **ESC6** to inject the SID into a SAN URL (`tag:microsoft.com,2022-09-14:sid:<SID>`) so a valid SID is present without the real extension. Always check the DC's enforcement level before choosing the scenario.
+Microsoft's rollout per KB5014754: Compatibility mode from **May 10, 2022**; the **Feb 11, 2025** security update moved domain controllers to **Full Enforcement** (any DC with no `StrongCertificateBindingEnforcement` value set defaults to 2 — this is not limited to new domains); from **Sept 9, 2025** the registry key is no longer honored, so Compatibility mode can no longer be restored. Under full enforcement, ESC9/ESC16 **Scenario A (UPN)** is blocked; the remaining route is **Scenario B** — combine with **ESC6** to inject the SID into a SAN URL (`tag:microsoft.com,2022-09-14:sid:<SID>`) so a valid SID is present without the real extension. Always check the DC's enforcement level before choosing the scenario.
 
 ---
 
@@ -279,7 +279,7 @@ Golden certificates are domain-takeover persistence — see `godmode-ad-persiste
 | 2025 | **ESC16** — CA-wide SID-extension disable | CAs with OID on DisableExtensionList | Certipy wiki; behaves like domain-wide ESC9 |
 | 2025-02/09 | **StrongCertificateBindingEnforcement = 2** default (new domains Feb; existing Sept) | Patched DCs | blocks ESC9/16 Scenario A; use ESC6+SID SAN (Scenario B) |
 | 2022 | **Certifried (CVE-2022-26923)** — machine-account cert → DC impersonation | Pre-KB5014754 | origin of the SID security extension |
-| 2025-06 | **Kerberos/NTLM relay (CVE-2025-33073)** broadens ESC8/ESC11 coercion reach | Unsigned SMB targets | pair with coercion in `godmode-delegation-abuse` |
+| 2025-06 | **NTLM reflection (CVE-2025-33073)**: coerced auth is reflected back to the victim's own SMB client via a crafted (marshaled) target name — local SYSTEM, not a cross-protocol relay | Hosts without SMB signing | pair with coercion in `godmode-delegation-abuse` |
 | 2025-08 | **Certify 2.0** (SpecterOps) — rewritten C# enumeration now parses the CA config needed to flag newer ESCs (ESC11/ESC16) that Certify 1.0 missed | Windows operators | parity with Certipy's ESC coverage |
 | 2025 | **Certipy v5.x** — supports detection/exploitation across ESC1–ESC17; `auth -ldap-shell` acts over LDAP without a TGT | Current tooling | confirm `certipy <cmd> -h` for your build's flags |
 | 2025-09 | **Strong-mapping opt-out ends** — after the Sept 2025 update Microsoft no longer honors the `StrongCertificateBindingEnforcement` registry opt-out on patched DCs | Patched DCs | ESC9/10/16 Scenario A (UPN) dead; use ESC6 + SID SAN (Scenario B) |

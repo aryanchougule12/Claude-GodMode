@@ -1,8 +1,8 @@
 ---
 name: godmode-open-redirect
 description: "Open redirect testing for authorized web/API engagements: detect redirect sinks (redirect/return/next/url/callback params, Location headers, meta/JS redirects), bypass URL-validation filters (scheme tricks, @-userinfo, backslashes, protocol-relative //, whitelisted-host substring/prefix/suffix flaws, encoding, CRLF, URL-parser differentials), and escalate — OAuth/OIDC redirect_uri authorization-code/token theft to account takeover, returnTo/next parameter OAuth tampering, SSRF pivots via server-side redirects, and credible phishing in auth flows. Load when a parameter controls a redirect/Location, when auditing an OAuth redirect_uri, or when triaging a suspected open redirect. Companion arsenal.md (filter-bypass + OAuth-chain set) and bypasses.md (parser-differential tree)."
-version: "1.1.0"
-last_verified: "2026-12-25"
+version: "1.2.0"
+last_verified: "2026-12-31"
 category: web
 surface: "Web application / OAuth authorization flows"
 severity: medium
@@ -28,6 +28,7 @@ cwe:
   - CWE-601
 owasp:
   - "A01:2021"
+  - "A01:2025"
   - "WSTG-CLNT-04"
 capec:
   - CAPEC-194
@@ -70,12 +71,20 @@ sources:
     kind: standard
   - title: "GitHub Advisory GHSA-p9j2-gv94-2wf4 — Next.js open redirect / SSRF (CVE-2026-64645)"
     url: "https://github.com/advisories/GHSA-p9j2-gv94-2wf4"
-    date: "2026"
+    date: "2026-07"
     kind: advisory
   - title: "NVD — CVE-2025-67716 (Auth0 nextjs-auth0 returnTo OAuth parameter injection)"
     url: "https://nvd.nist.gov/vuln/detail/CVE-2025-67716"
-    date: "2025"
+    date: "2025-12"
     kind: cve
+  - title: "GitHub Advisory GHSA-8f24-v5vv-gm5j — next-intl middleware open redirect (CVE-2026-40299)"
+    url: "https://github.com/advisories/GHSA-8f24-v5vv-gm5j"
+    date: "2026-04"
+    kind: advisory
+  - title: "GitHub Advisory GHSA-5vvp-h2v6-59j6 — nextjs-auth0 post-login returnTo reconstruction (CVE-2026-107369)"
+    url: "https://github.com/auth0/nextjs-auth0/security/advisories/GHSA-5vvp-h2v6-59j6"
+    date: "2026-10"
+    kind: advisory
 ---
 
 # Open Redirect — Offensive Testing Methodology
@@ -154,9 +163,9 @@ https://evil.test\@target.example
 https://evil.test%2f@target.example
 
 # Whitelist substring / prefix / suffix flaws
-https://target.example.evil.test        (endsWith/contains "target.example")
+https://target.example.evil.test        (prefix startsWith("https://target.example"), or contains)
 https://evil.test/target.example         (contains, in path)
-https://evil-target.example              (startsWith "target")
+https://eviltarget.example               (suffix endsWith("target.example") with no leading dot: register it)
 https://target.example%252f@evil.test    (double-encoded separator)
 
 # Scheme tricks
@@ -177,7 +186,8 @@ https://evil.test?.target.example
 Decision tree for whitelist bypass:
 - Blocks unless the string **contains** `target.example` → use `https://target.example.evil.test` (own `evil.test`) or `https://evil.test/target.example`.
 - Requires **startsWith `/`** → `//evil.test` or `/\evil.test`.
-- Requires **startsWith `https://target.example`** → `https://target.example@evil.test` (userinfo) or `https://target.example.evil.test`.
+- Requires **startsWith `https://target.example`** (prefix) → `https://target.example@evil.test` (userinfo) or `https://target.example.evil.test`.
+- Requires **endsWith `target.example`** (suffix, no leading dot) → register a look-alike such as `https://eviltarget.example`. With a leading dot (`endsWith(".target.example")`) you need a real subdomain (takeover, or a second redirect on it).
 - Parses with a lenient URL library → mix `\`, encoded slashes, and `@`; different parsers (validator vs browser) disagree, and the disagreement is the bug.
 
 ### DOM-based open redirect
@@ -210,7 +220,8 @@ This is the high-impact escalation. The authorization server sends the `code` (a
 #   the token ends up on the attacker host.
 
 # Case C: weak redirect_uri matching at the AS itself
-redirect_uri=https://target.example.evil.test/cb      (suffix/contains match)
+redirect_uri=https://target.example.evil.test/cb      (prefix/contains match)
+redirect_uri=https://eviltarget.example/cb             (suffix match without a leading dot)
 redirect_uri=https://target.example/cb/../../evil      (path-traversal normalised wrong)
 redirect_uri=https://target.example@evil.test/cb       (userinfo)
 ```
@@ -261,7 +272,8 @@ https://evil.test%E3%80%82target.example     (ideographic full stop . normalizes
 # B) implicit-flow token in fragment, preserved by a client-side redirect at /cb
 /authorize?client_id=APP&response_type=token&redirect_uri=https://target.example/cb&state=xyz
 # C) weak redirect_uri matching at the AS:
-redirect_uri=https://target.example.evil.test/cb        (suffix/contains)
+redirect_uri=https://target.example.evil.test/cb        (prefix/contains)
+redirect_uri=https://eviltarget.example/cb               (suffix, no leading dot)
 redirect_uri=https://target.example@evil.test/cb        (userinfo)
 redirect_uri=https://target.example/cb/../../evil        (path normalization)
 # D) returnTo / next OAuth parameter tampering (CVE-2025-67716 class): inject extra OAuth params
@@ -281,10 +293,10 @@ Keep this table dated and sourced; refresh on every `last_verified` bump.
 | 2025-01 | **RFC 9700 OAuth Security BCP** mandates **exact** redirect_uri string matching + PKCE for all clients; implicit flow deprecated | OAuth 2.0 deployments | IETF RFC 9700 — use as the remediation standard |
 | ongoing | **Parser-differential bypasses** (`\`, encoded `//`, userinfo `@`) between validator and browser/URL lib | Hand-rolled redirect validators | PayloadsAllTheThings / OWASP |
 | ongoing | **Open redirect → SameSite=Strict CSRF gadget** (client-side redirect counts as same-site) | Sites with client-side redirects | PortSwigger (see `godmode-csrf`) |
-| 2026 | **CVE-2026-64645** — Next.js open redirect + SSRF: a `rewrites()`/`redirects()` rule proxies/redirects to an arbitrary host served from the app origin; can chain to access-control/ATO/XSS | Next.js 12.0.0–<15.5.21, 16.0.0–<16.2.11 | GHSA-p9j2-gv94-2wf4 (High 8.3); patch to 15.5.21 / 16.2.11 |
+| 2026-07 | **CVE-2026-64645** — Next.js: a `rewrites()` or `redirects()` rule that builds its external destination hostname from request-controlled input can be pointed at any hostname, regardless of the rule's hostname suffix. A `redirects()` rule becomes an open redirect; a `rewrites()` rule becomes SSRF with the response served from the app origin | Next.js 12.0.0–15.5.20, 16.0.0–16.2.10 | cvelistV5 record + GHSA-p9j2-gv94-2wf4 (CVSS 4.0 8.3, CWE-601/CWE-918); fixed 15.5.21 / 16.2.11. Look for rules with `:param` in the destination host |
 | 2025 | **CVE-2025-67716** — Auth0 `nextjs-auth0` `returnTo` input-validation flaw lets attackers inject unintended OAuth query params into the authorization request | `@auth0/nextjs-auth0` < 4.13.0 | NVD (CWE-184); fixed 4.13.0 |
-| 2025 | **@auth0/nextjs-auth0 `returnTo` open redirect** — weak sanitization in the login handler | `@auth0/nextjs-auth0` 4.0.0 | GitHub advisory; fixed 4.0.1 |
-| 2026 | **next-intl middleware open redirect** via URL-parsing discrepancy (CR/LF/tab in pathname) | `next-intl` < 4.9.1 | GHSA-8f24-v5vv-gm5j; fix strips CR/LF/tab |
+| 2026-10 | **CVE-2026-107369** — `nextjs-auth0` validates `returnTo` as same-origin, stores it, then reconstructs it after login into a URL the browser reads as absolute or scheme-relative (validate-then-rebuild differential) | `@auth0/nextjs-auth0` < 4.32.0 | cvelistV5; GHSA-5vvp-h2v6-59j6 |
+| 2026-04 | **CVE-2026-40299** — next-intl middleware (`localePrefix: 'as-needed'`) builds redirect targets that the WHATWG URL parser resolves to another host (scheme-relative `//`, control characters the parser strips) | `next-intl` < 4.9.1 | cvelistV5; GHSA-8f24-v5vv-gm5j |
 
 Never cite a product open-redirect CVE from memory — confirm against the vendor advisory. The 2025–2026 pattern is concentrated in JS frameworks/SDKs: `returnTo`/`next`/rewrite handling and URL-parser differentials (CR/LF/tab, backslash). Verify version ranges before citing.
 
@@ -356,10 +368,13 @@ Confirm the actual landing page — reflection isn't redirection — and test th
 
 ## Key References
 
-- CWE-601 (URL redirection to untrusted site / open redirect); OWASP A01:2021; WSTG-CLNT-04; CAPEC-194; ATT&CK T1190, T1566.
+- CWE-601 (URL redirection to untrusted site / open redirect); OWASP A01:2021 / A01:2025 Broken Access Control; WSTG-CLNT-04; CAPEC-194; ATT&CK T1190, T1566.
 - PortSwigger Web Security Academy — DOM-based open redirection — https://portswigger.net/web-security/dom-based/open-redirection
 - OWASP WSTG — Testing for Client-side URL Redirect — https://owasp.org/www-project-web-security-testing-guide/
 - OWASP — Unvalidated Redirects and Forwards Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
+- GHSA-p9j2-gv94-2wf4 — Next.js rewrites/redirects destination host (CVE-2026-64645) — https://github.com/advisories/GHSA-p9j2-gv94-2wf4
+- GHSA-8f24-v5vv-gm5j — next-intl open redirect (CVE-2026-40299) — https://github.com/advisories/GHSA-8f24-v5vv-gm5j
+- GHSA-5vvp-h2v6-59j6 — nextjs-auth0 returnTo reconstruction (CVE-2026-107369) — https://github.com/auth0/nextjs-auth0/security/advisories/GHSA-5vvp-h2v6-59j6
 - Okta Security — Stealing OAuth tokens with open redirects — https://sec.okta.com/articles/2021/02/stealing-oauth-tokens-open-redirects
 - CyberArk — How secure is your OAuth? Insights from 100 websites — https://www.cyberark.com/resources/threat-research/how-secure-is-your-oauth-insights-from-100-websites
 - PayloadsAllTheThings — Open Redirect — https://github.com/swisskyrepo/PayloadsAllTheThings/tree/master/Open%20Redirect

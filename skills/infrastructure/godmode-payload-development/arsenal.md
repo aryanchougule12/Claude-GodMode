@@ -18,7 +18,7 @@ Legend: EID = Sysmon Event ID; ETW-Ti = `Microsoft-Windows-Threat-Intelligence`;
 
 | Technique | ATT&CK | Defining primitive | Observable | Detection | Hardening |
 |---|---|---|---|---|---|
-| Thread-execution hijacking | T1055.003 | `SuspendThread`→`SetThreadContext`→`ResumeThread` | `RIP` repointed into private memory | ETW-Ti `NtSetThreadContext`; suspend→setcontext→resume anomaly | ETW-Ti; CET shadow stack |
+| Thread-execution hijacking | T1055.003 | `SuspendThread`→`SetThreadContext`→`ResumeThread` | `RIP` repointed into private memory | ETW-Ti `NtSetContextThread`; suspend→setcontext→resume anomaly | ETW-Ti; CET shadow stack |
 | APC injection | T1055.004 | `QueueUserAPC`/`NtQueueApcThread` → alertable wait | APC queued to remote thread | EID 10 remote handle + APC telemetry | ETW-Ti; reduce reachable processes |
 | Early-bird APC | T1055.004 | APC queued to a `CREATE_SUSPENDED` child before resume | suspended-create then cross-proc write then resume | EID 1 (`CREATE_SUSPENDED`) + EID 10 correlation | startup baselining; ETW-Ti |
 | Early Cascade | T1055 | overwrite `ntdll` shim data (`g_ShimsEnabled`/`g_pfnSE_DllLoaded`) in suspended child | init-time exec, minimal remote interaction, no cross-proc APC | `CREATE_SUSPENDED`→write-into-`ntdll`-data→resume; memory scan during init (Outflank) | startup-anomaly analytics; ETW-Ti memory-protection events |
@@ -40,7 +40,7 @@ Legend: EID = Sysmon Event ID; ETW-Ti = `Microsoft-Windows-Threat-Intelligence`;
 
 | Technique | ATT&CK | Defining primitive | Observable | Detection | Hardening |
 |---|---|---|---|---|---|
-| DLL sideloading | T1574.002 | signed EXE loads attacker DLL by name from its dir | unsigned DLL beside signed EXE in writable path | EID 7 unsigned DLL from user-writable dir; load-order mismatch | WDAC DLL allowlist; safe DLL search order |
+| DLL sideloading | T1574.001 | signed EXE loads attacker DLL by name from its dir | unsigned DLL beside signed EXE in writable path | EID 7 unsigned DLL from user-writable dir; load-order mismatch | WDAC DLL allowlist; safe DLL search order |
 | Reflective / manual-map load | T1620 | map+relocate PE without `LoadLibrary` | executing code with no image-load event | unbacked PE in memory; module-vs-memory discrepancy | memory scanning; ACG |
 | Staged loader (stager + stage) | T1105 | tiny stager fetches stage over network | network fetch + fresh RWX allocation | egress to rare dest + unbacked RX allocation correlation | egress filtering; memory scanning |
 
@@ -53,6 +53,6 @@ Legend: EID = Sysmon Event ID; ETW-Ti = `Microsoft-Windows-Threat-Intelligence`;
 
 ## Key references
 - Elastic — Ten process injection techniques; Doubling down: ETW callstacks; Finding truth in the shadows.
-- MITRE ATT&CK — Process Injection (T1055 + sub-techniques), Reflective Code Loading (T1620), Hijack Execution Flow: DLL (T1574.002).
+- MITRE ATT&CK — Process Injection (T1055 + sub-techniques), Reflective Code Loading (T1620), Hijack Execution Flow: DLL (T1574.001).
 - SafeBreach — PoolParty thread-pool injection (2023-12). Outflank — Early Cascade Injection (2024-10). CCob — ThreadlessInject.
 - Wazuh — detecting process injection; pe-sieve / Moneta for in-memory integrity scanning.

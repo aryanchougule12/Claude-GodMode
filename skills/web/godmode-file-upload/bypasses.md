@@ -109,15 +109,22 @@ Length:      overlong filename to truncate a suffix the server appends (".jpg" d
 
 ---
 
-## 7. Antivirus / content scanning
+## 7. Upload content scanning (does the scanner inspect at all?)
+
+The test is coverage, not evasion. Use the EICAR anti-malware test file (a harmless string every AV engine
+detects by design) and record which upload paths store it unscanned:
 
 ```text
-- Split the webshell across requests or encode the body the scanner reads (keep the PoC benign/minimal).
-- Use a tiny loader rather than a full C2 — less signature surface.
-- For archives, nest/encrypt so the scanner can't read entries (note: also a detection tell).
+eicar.txt                       -> baseline: should be rejected or quarantined
+eicar.txt inside test.zip       -> does the scanner unpack archives?
+zip inside zip (2-3 levels)     -> nesting depth limit
+password-protected zip          -> unscannable containers accepted?
+same file via chunked/resumable upload or a second upload API (mobile, import, S3 presigned URL)
 ```
 
-Keep offensive capability to the minimum that proves impact; do not stage real malware.
+A variant that is stored and later served is the finding ("scanner skipped archives / alternate path"). Never
+upload real malware or try to make malicious content undetectable; remediation is scanning every path, rejecting
+unscannable containers and limiting nesting.
 
 ---
 

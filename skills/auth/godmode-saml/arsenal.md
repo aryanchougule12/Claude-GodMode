@@ -1,6 +1,6 @@
 # SAML Attack Arsenal — `godmode-saml`
 
-Exhaustive, copy-paste SAML SSO attack set for authorized testing. `SKILL.md` carries the curated subset and methodology. Forge/wrap only for test identities you control. Edit the **forged/injected** element for XSW — never the signed one.
+Copy-paste SAML SSO attack set for authorized testing. `SKILL.md` carries the curated subset and methodology. Forge/wrap only for test identities you control. Edit the **forged/injected** element for XSW — never the signed one.
 
 ---
 
@@ -94,11 +94,21 @@ Schematic (edit NameID/attributes in the FORGED block only):
 ```text
 # Verification parser != data-extraction parser -> verifier checks a benign signed node while the
 #   app consumes an attacker-controlled node. (GitHub Security Lab 2025; PortSwigger 2025)
-#   CVE-2024-45409            — incorrect XPath selector; signature not properly verified (<=1.16.0; fix 1.17.0/1.12.3)
-#   CVE-2025-25291/25292      — REXML vs Nokogiri parser differential (<=1.17.0; fix 1.12.4/1.18.0)
-#   CVE-2025-66567            — namespace handling; incomplete fix for CVE-2025-25292 (<=1.12.4)
-#   CVE-2025-66568            — libxml2 canonicalization flaw -> signature wrapping ("The Fragile Lock")
-#   CVE-2025-54572            — further ruby-saml issue; upgrade to 1.18.1+
+#   Authentication bypasses (ruby-saml):
+#   CVE-2024-45409            — Response signature not properly verified (fix 1.12.3 / 1.17.0)
+#   CVE-2025-25291/25292      — REXML vs Nokogiri parser differential (fix 1.12.4 / 1.18.0)
+#   CVE-2025-66567            — incomplete fix for CVE-2025-25292; 1.12.4 still affected (fix 1.18.0)
+#   CVE-2025-66568            — void canonicalization: libxml2 C14N returns "" on invalid input, digest
+#                               computed over "" -> signature wrapping (fix 1.18.0; "The Fragile Lock")
+#   Denial of service only (not a bypass):
+#   CVE-2025-54572            — Base64 validated before message_max_bytesize (<= 1.18.0, fix 1.18.1)
+# "The Fragile Lock" primitives (Fedotkin, 2025-12-10):
+#   attribute pollution  : ID vs samlp:ID looked up by local name -> libxml2 and REXML pick different values
+#   namespace confusion  : REXML treats xmlns / xml as ordinary attributes -> Signature visible to one parser only
+#   void canonicalization: relative namespace URI (xmlns:ns="1") in the signed node -> C14N fails -> digest of ""
+#   signature source     : any IdP-signed XML (metadata, metadata?sign=true, signed error responses, WS-Fed
+#                          metadata) placed in an Extensions element; no captured login needed
+#   tooling              : Burp extension github.com/d0ge/XSW (from the research)
 # Test every SAML library: does it VERIFY and READ with the same parser and resolve the SAME node?
 # Namespace-confusion / XML round-trip: craft a document that re-serializes differently than parsed.
 ```

@@ -43,7 +43,7 @@ enumerate-iam --access-key AKIA... --secret-key ...            # andresriancho/e
 enumerate-iam --access-key AKIA... --secret-key ... --session-token ...
 
 # CloudFox — the fastest "what can I see / reach / loot" map (BishopFox)
-cloudfox aws --profile engagement all
+cloudfox aws --profile engagement all-checks
 cloudfox aws --profile engagement permissions                 # effective perms per principal
 cloudfox aws --profile engagement inventory                   # resources across regions
 cloudfox aws --profile engagement endpoints                   # reachable URLs/IPs

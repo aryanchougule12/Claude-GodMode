@@ -1,6 +1,6 @@
 # Dependency-Confusion Arsenal — `godmode-dependency-confusion`
 
-**Detection-only.** This file is the exhaustive per-ecosystem set for (1) harvesting internal/private package names, (2) proving they are claimable on the public registry, and (3) proving the resolver would fall back to public. It contains **no live malicious-publishing recipes** — the only acceptable active test is the benign, authorized, short-lived canary described in `SKILL.md`, on a name the client confirms is theirs. Internal names are not secrets; the fix is scoping + single-source resolution + hashes.
+**Detection-only.** This file is the full per-ecosystem set for (1) harvesting internal/private package names, (2) proving they are claimable on the public registry, and (3) proving the resolver would fall back to public. It contains **no live malicious-publishing recipes** — the only acceptable active test is the benign, authorized, short-lived canary described in `SKILL.md`, on a name the client confirms is theirs. Internal names are not secrets; the fix is scoping + single-source resolution + hashes.
 
 Legend: `<name>` = a candidate internal package name; `<scope>` = an org npm scope like `@acme`.
 

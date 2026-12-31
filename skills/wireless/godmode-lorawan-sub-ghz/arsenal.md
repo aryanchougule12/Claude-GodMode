@@ -25,7 +25,7 @@ Flipper caveat: it decodes a limited set of rolling/TPMS protocols; for arbitrar
 
 ```bash
 # Power sweep to find active frequencies (HackRF)
-hackrf_sweep -f 300:1000 -w sweep.csv            # 300–1000 MHz, CSV of bin power
+hackrf_sweep -f 300:1000 -w 100000 -r sweep.csv  # 300–1000 MHz, 100 kHz bins (-w = FFT bin width in Hz), CSV out (-r)
 hackrf_sweep -f 430:440 -l 32 -g 40              # zoom a band with LNA/VGA gain
 
 # Visual waterfall (choose any): gqrx, SDR++, CubicSDR — eyeball OOK bursts vs FSK vs LoRa chirp
@@ -178,7 +178,9 @@ rtl_433 -R 0 -f 433.92M -A                         # analyzer shows the fixed sy
 #      while a second RX (slightly offset) CAPTURES code #1.
 #   2. Victim presses again (still jammed) → capture code #2 → REPLAY code #1 (opens now).
 #   3. Retain unused code #2 to open later.
-#   Jamming CW example (own lab, isolated): hackrf_transfer -t /dev/zero -f <Hz> -s 2e6 -x 40
+#   No jamming command is given here: intentional jamming is illegal for licence-exempt users in
+#   most jurisdictions and is out of scope for normal engagements. Demonstrate the RollJam class in a shielded enclosure with the
+#   regulator-compliant method agreed in writing, or report the rolling-code design weakness without it.
 
 # RollBack (Black Hat USA 2022, Csikor et al.) — NO jamming:
 #   capture a few CONSECUTIVE rolling codes once; replaying them in the original order can
@@ -186,7 +188,7 @@ rtl_433 -R 0 -f 433.92M -A                         # analyzer shows the fixed sy
 #   Time-agnostic: capture now, replay later. Verify per keyfob chipset.
 ```
 
-Jamming is the most heavily regulated action in this skill — owned-lab / RF-isolated only, with documented authorization.
+Jamming is illegal for licence-exempt operators almost everywhere; do not transmit jamming signals on an engagement. RollBack and counter-window analysis prove the same weakness without it.
 
 ---
 

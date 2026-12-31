@@ -15,7 +15,7 @@ Legend: **SEG** secure email gateway, **ADS** alternate data stream (Mark-of-the
 | HTML smuggling | T1027.006 | Browser assembles file client-side via `Blob`/`msSaveOrOpenBlob`/base64 data URI, then it executes | File-create-from-HTML-then-execute from a browser process (MITRE DET0313; Splunk) | ASR "block JS/VBS launching downloaded executable content"; browser download policy |
 | Container file (ISO/IMG/VHD) | T1553.005 | Mounted image; inner files historically escaped MotW | Sysmon EID 11 for `*.iso/*.img/*.vhd` in `%TEMP%` + volume-mount event | MotW propagation to mounted images (2024+ builds); block container attachments |
 | LNK dropper / icon smuggling | T1027.012 | `.lnk` in a mounted/temp path with doc-like icon launching `rundll32`/`regsvr32`/`mshta`/`powershell` | Sysmon EID 1 LNK-launched interpreter; `.iso.lnk`-in-temp analytic | WDAC on LNK-launched loaders; block LNK in mail |
-| Office macro (VBA) | T1137 | Macro-enabled doc; Office spawns child | ASR macro rules; 4104 script-block; Office→child process | Block macros from the internet (default on); WDAC |
+| Office macro (VBA) | T1566.001 / T1204.002 / T1059.005 | Macro-enabled doc; Office spawns child | ASR macro rules; 4104 script-block; Office→child process | Block macros from the internet (default on); WDAC |
 | Remote template injection | T1221 | Clean doc fetches remote `.dotm`/template on open | First-seen external URL contacted by Office on open | Block Office outbound; SEG strips remote-template refs |
 | XLL / OneNote / CHM / HTA pivots | T1566.001 / T1218 | Non-macro Office/script payload; `onenote.exe`/`hh.exe`/`mshta.exe` spawning children | Behavioral parent-child; ASR; LOLBAS arg patterns | Block XLL add-ins; disable embedded OneNote files; WDAC |
 

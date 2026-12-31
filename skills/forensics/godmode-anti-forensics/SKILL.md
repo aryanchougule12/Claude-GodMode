@@ -1,7 +1,7 @@
 ---
 name: godmode-anti-forensics
 description: "Detection-validation skill for authorized red teams: exercise a client's logging, EDR, and DFIR capability by safely simulating indicator removal — log tampering/clearing, timestomping, NTFS alternate data streams and EA abuse, artifact cleanup, and anti-forensic staging — and, for every technique, document exactly how DFIR detects it and which artifacts survive. Purpose is measuring detection and recovery coverage, not destruction. Load when a purple-team or red-team objective is to test whether log tampering, timestamp manipulation, or artifact hiding is caught, or when writing the defender-recovery section of a report."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: forensics
 surface: "Host logging, EDR, and DFIR recoverability"
@@ -25,17 +25,16 @@ tags:
   - defense-evasion
 mitre:
   - T1070
-  - T1070.001
-  - T1070.002
+  - T1685.005
+  - T1685.006
   - T1070.003
   - T1070.004
   - T1070.006
   - T1564.001
   - T1564.004
-  - T1562.001
-  - T1562.002
-  - T1562.006
-  - T1562.008
+  - T1685
+  - T1685.001
+  - T1685.002
   - T1490
   - T1485
   - T1561
@@ -78,8 +77,8 @@ sources:
   - title: "MITRE ATT&CK — Inhibit System Recovery (T1490)"
     url: "https://attack.mitre.org/techniques/T1490/"
     kind: standard
-  - title: "MITRE ATT&CK — Impair Defenses: Disable Cloud Logs (T1562.008)"
-    url: "https://attack.mitre.org/techniques/T1562/008/"
+  - title: "MITRE ATT&CK — Disable or Modify Cloud Log (T1685.002; replaces revoked T1562.008)"
+    url: "https://attack.mitre.org/techniques/T1685/002/"
     kind: standard
   - title: "Eric Zimmerman — DFIR tools (MFTECmd, $J/$LogFile, Registry Explorer)"
     url: "https://ericzimmerman.github.io/"
@@ -136,7 +135,7 @@ A host that forwards logs off-box in near-real-time is largely immune to local t
 
 Work one technique at a time. The structure throughout is: **what you do → what survives → how DFIR catches it.**
 
-### 1. Event-log clearing (T1070.001)
+### 1. Event-log clearing (T1685.005)
 
 ```powershell
 # Simulation (authorized, restorable host only): clear a channel
@@ -177,7 +176,7 @@ Get-Content 'C:\windows\temp\host.txt:rt_marker'
 - **How DFIR catches it:** Sysmon/EDR flags **execution from an ADS** (Splunk analytic: process executing a file from within an NTFS ADS); Event ID 15 (Sysmon FileCreateStreamHash) records stream creation; `$MFT` parsing enumerates all `$DATA` attributes.
 - **Report as:** whether EDR alerts on ADS *execution* (the high-signal event), not just creation.
 
-### 5. Clearing Linux logs & history (T1070.002 / T1070.003)
+### 5. Clearing Linux logs & history (T1685.006 / T1070.003)
 
 ```bash
 # Simulation on an authorized test host
@@ -188,7 +187,7 @@ unset HISTFILE; export HISTSIZE=0   # disable shell history for the session
 - **What survives:** `journald` binary logs, `auditd` records (if forwarded or still on disk), `utmp/wtmp/btmp` login records, process accounting (`acct`), and off-host syslog. Truncation leaves an inode mtime jump; `last`/`lastb` still read wtmp/btmp.
 - **How DFIR catches it:** Remote syslog comparison (local vs forwarded divergence is the tell), auditd on the host, and file-integrity monitoring (AIDE/auditd watches on `/var/log`).
 
-### 6. EDR/telemetry interference (T1562.001) — detect-only
+### 6. EDR/telemetry interference (T1685) — detect-only
 
 Do **not** kill or blind EDR as a drop-in action. Instead, test whether tamper-protection and the SOC notice a *simulated* attempt (e.g., stopping a non-production test sensor with approval). The detection story is: EDR tamper-protection alerts, sensor-health/heartbeat gaps in the console, and "sensor went silent" SOC playbooks. Report whether a silent sensor raises an alert within SLA.
 
@@ -200,14 +199,14 @@ The matrix below is the fast index: each indicator-removal class, its ATT&CK ID,
 
 | Class | ATT&CK | What survives (point IR here) | Primary detection |
 |---|---|---|---|
-| Event-log clear | T1070.001 | Security 1102 / System 104; forwarded copies; carved `.evtx` | SIEM 1102/104 rule; forwarded-vs-local diff |
-| Disable logging first | T1562.002 | Config-change event; audit-coverage baseline drop | `auditpol`/EventLog-stop/Sysmon-churn alert |
+| Event-log clear | T1685.005 | Security 1102 / System 104; forwarded copies; carved `.evtx` | SIEM 1102/104 rule; forwarded-vs-local diff |
+| Disable logging first | T1685.001 | Config-change event; audit-coverage baseline drop | `auditpol`/EventLog-stop/Sysmon-churn alert |
 | Timestomp ($SI only) | T1070.006 | `$FILE_NAME` in `$MFT`; USN; `$LogFile`; VSS | $SI/$FN compare (MFTECmd/plaso); USN review |
 | ADS / EA hiding | T1564.004 | `dir /r`, `-Stream *`, Streams.exe, `$MFT` `$DATA` | Sysmon 15; EDR **exec-from-stream** (high-signal) |
 | VSS / recovery deletion | T1490 | The `vssadmin delete`/`bcdedit` command itself; backups | Alert on shadow/`bcdedit`/snapshot deletes (ransomware precursor) |
 | Secure-delete / bulk delete | T1070.004 | `$MFT` residual, USN burst, `$I30` slack, VSS | USN/`$I30` carving; EDR tool lineage |
 | Fileless / in-memory | T1620 | Live memory, ETW/EDR, Amcache/ShimCache, network | Live memory acquisition; in-memory scan; cross-artifact execution corroboration |
-| Cloud audit-trail disable | T1562.008 | CloudTrail `StopLogging` record; org trail; Config | Alert on `StopLogging`/`DeleteTrail`; immutable org trail in separate account |
+| Cloud audit-trail disable | T1685.002 | CloudTrail `StopLogging` record; org trail; Config | Alert on `StopLogging`/`DeleteTrail`; immutable org trail in separate account |
 
 Decision aid — *what did the attacker likely scrub, and where do I still look?*
 
@@ -228,11 +227,11 @@ Anti-forensics evolves with telemetry; track what still evades modern EDR and wh
 
 | Date | Technique / trend | Applies to | Detection notes / Source |
 |---|---|---|---|
-| ongoing | **Log clearing trips 1102/104** regardless of method | Windows | High-fidelity SIEM rule; forwarding defeats local clears — MITRE T1070.001 |
+| ongoing | **Log clearing trips 1102/104** regardless of method | Windows | High-fidelity SIEM rule; forwarding defeats local clears — MITRE T1685.005 |
 | ongoing | **$SI/$FN timestamp divergence** reveals timestomp; `ctime>mtime` reveals `touch` on Linux | NTFS / ext4 | USN `BASIC_INFO_CHANGE` + VSS corroborate; `debugfs` crtime — MITRE T1070.006 |
 | 2025-05 | **ADS execution** is the detectable moment, not creation | Windows | Sysmon EID 15 + EDR exec-from-stream analytics — SANS ISC / Splunk |
 | ongoing | **`vssadmin delete shadows` / `bcdedit` recovery-disable** as a ransomware anti-recovery precursor | Windows | High-fidelity EDR/SIEM alert; immutable backups defeat it — MITRE T1490 / CISA advisories |
-| ongoing | **Cloud log-tampering** (`StopLogging`, `DeleteTrail`, log-bucket delete) | AWS/Azure/GCP | CloudTrail records its own disable; org-level immutable trail + GuardDuty `CloudTrailLoggingDisabled` — MITRE T1562.008 |
+| ongoing | **Cloud log-tampering** (`StopLogging`, `DeleteTrail`, log-bucket delete) | AWS/Azure/GCP | CloudTrail records its own disable; org-level immutable trail + GuardDuty `CloudTrailLoggingDisabled` — MITRE T1685.002 |
 | ongoing | **EDR-killer / telemetry-blinding ecosystem** (BYOVD + WFP egress block) blinds host-side anti-forensics detection | Windows estates | ESET (2026): ~90 EDR killers in active use, 54 BYOVD abusing ~35 drivers — treat sensor-silence/heartbeat-loss as the incident; see `godmode-edr-evasion` |
 | ongoing | **Scanner-shallow carving gaps** — IR that checks only one evidence-of-execution store misses cross-corroboration | Windows | Corroborate Prefetch + Amcache + ShimCache + SRUM + BAM/DAM; a gap in one store is itself a tamper signal |
 | ongoing | **Off-host log forwarding** largely defeats local tampering | All | The single highest-value remediation to recommend |
@@ -301,7 +300,7 @@ This is the core deliverable. For each simulated technique, the defender capabil
 
 ## Key References
 
-- MITRE ATT&CK — Indicator Removal **T1070** (and .001/.002/.004/.006), NTFS File Attributes **T1564.004**, Impair Defenses **T1562.001** — https://attack.mitre.org/techniques/T1070/
+- MITRE ATT&CK — Indicator Removal **T1070** (.004/.006), Clear Windows Event Logs **T1685.005** and Clear Linux or Mac System Logs **T1685.006** (replace revoked T1070.001/.002), NTFS File Attributes **T1564.004**, Disable or Modify Tools **T1685** — https://attack.mitre.org/techniques/T1070/
 - SANS ISC — Alternate Data Streams: Adversary Defense Evasion and Detection (2025) — https://isc.sans.edu/diary/31990
 - Splunk Research — Windows Alternate DataStream Process Execution — https://research.splunk.com/endpoint/30c32c5c-41fe-45db-84fe-275e4320da3f
 - Velociraptor DFIR platform docs — https://docs.velociraptor.app/

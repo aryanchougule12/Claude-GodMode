@@ -1,7 +1,7 @@
 ---
 name: godmode-aws
 description: "AWS offensive testing for authorized cloud red-team and pentest engagements: IAM enumeration and privilege-escalation path finding (Pacu, enumerate-iam, IAMActionHunter), EC2 instance metadata abuse via SSRF (IMDSv1 vs IMDSv2 realities, X-Forwarded-For/open-proxy credential theft), S3 bucket and policy misconfiguration, Lambda and role-chaining (iam:PassRole), STS AssumeRole pivots across accounts, and persistence plus CloudTrail/GuardDuty evasion awareness. Covers credential triage, blast-radius mapping, and safe PoC. Load when you have AWS keys, an SSRF reaching 169.254.169.254, or any AWS surface in scope and need to enumerate, escalate, or pivot."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: cloud
 surface: "Amazon Web Services (AWS) account / IAM"
@@ -101,7 +101,7 @@ sources:
 
 # AWS — Offensive Testing Methodology
 
-AWS compromise is rarely a single exploit; it's a chain of IAM relationships. You start with *some* credential — leaked keys, an SSRF that reaches the instance metadata service, a role assumed by a CI pipeline — and the engagement becomes: *what can this principal do, what can it become, and where can it pivot?* The identity graph (users, roles, policies, trust relationships, `PassRole`, `AssumeRole`) is the terrain. The winning approach is enumerate exhaustively, map privilege-escalation edges, pivot via STS, and prove impact with the least destructive read — while staying aware that CloudTrail and GuardDuty are watching.
+AWS compromise is rarely a single exploit; it's a chain of IAM relationships. You start with *some* credential — leaked keys, an SSRF that reaches the instance metadata service, a role assumed by a CI pipeline — and the engagement becomes: *what can this principal do, what can it become, and where can it pivot?* The identity graph (users, roles, policies, trust relationships, `PassRole`, `AssumeRole`) is the terrain. The winning approach is enumerate thoroughly, map privilege-escalation edges, pivot via STS, and prove impact with the least destructive read — while staying aware that CloudTrail and GuardDuty are watching.
 
 > **Authorization:** Enumeration itself generates CloudTrail events and GuardDuty findings; privilege escalation and persistence modify the account. Only test within a written scope and an agreed account/region boundary. Never create backdoor principals or disable logging on a real account without explicit approval, and clean up everything you create. See `godmode-rules-of-engagement`.
 
@@ -128,7 +128,7 @@ aws ec2 describe-regions --query 'Regions[].RegionName' --output text
 # Enumerate what this principal can do WITHOUT needing iam:Get* (brute-forces allowed APIs)
 enumerate-iam --access-key AKIA... --secret-key ...  # andresriancho/enumerate-iam
 # Full post-exploitation map (identities, resources, loot, attack paths)
-cloudfox aws --profile engagement all                # BishopFox CloudFox
+cloudfox aws --profile engagement all-checks         # BishopFox CloudFox (subcommand is 'all-checks')
 ```
 
 If you have an **SSRF** (not keys yet), the metadata service is the credential source — jump to the IMDS section.
@@ -239,10 +239,10 @@ Awareness for detection/reporting: attackers create access keys, add trust-polic
 
 ## Command Arsenal
 
-The commands above cover the common path. The **full, copy-paste arsenal** — credential handling, native vs. brute IAM enumeration (CloudFox/Pacu/ScoutSuite/PMapper), the complete IMDS/ECS/EKS-IRSA credential dance, every documented IAM privesc edge, the full `PassRole`+service matrix (EC2/Lambda/Glue/CloudFormation/SageMaker/Bedrock AgentCore), STS/web-identity/SAML chaining, secret looting, SSM run-command, persistence capability, and multi-region sweeps — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set for a specific credential or edge.
+The commands above cover the common path. The **full, copy-paste arsenal** — credential handling, native vs. brute IAM enumeration (CloudFox/Pacu/ScoutSuite/PMapper), the complete IMDS/ECS/EKS-IRSA credential dance, every documented IAM privesc edge, the full `PassRole`+service matrix (EC2/Lambda/Glue/CloudFormation/SageMaker/Bedrock AgentCore), STS/web-identity/SAML chaining, secret looting, SSM run-command, persistence capability, and multi-region sweeps — is in [`arsenal.md`](arsenal.md). Load it when you need the full set for a specific credential or edge.
 
 Quick tool-selection guide:
-- **First map / fastest loot:** `cloudfox aws ... all` (identities, resources, secrets, reachable endpoints).
+- **First map / fastest loot:** `cloudfox aws ... all-checks` (identities, resources, secrets, reachable endpoints).
 - **Escalation graph & queries:** PMapper (`query 'preset privesc *'`) and Pacu `iam__privesc_scan`; cross-check against Datadog **pathfinding.cloud** (Dec 2025) for the current edge catalogue.
 - **"Who can do action X?":** IAMActionHunter.
 - **No `iam:Get*`?** `enumerate-iam` (loud) or infer from `get-account-authorization-details` (one call).
@@ -257,7 +257,8 @@ Minimum high-signal set:
 curl http://169.254.170.2$AWS_CONTAINER_CREDENTIALS_RELATIVE_URI          # ECS task role
 # Off-box instance-cred use trips GuardDuty InstanceCredentialExfiltration AND may be denied by
 #   aws:EC2InstanceSourceVPC/PrivateIPv4 conditions -> operate ON the instance (SSM) where possible.
-export AWS_EXECUTION_ENV=""   # don't advertise a pentest-distro exec env to GuardDuty's UA fingerprint
+# Detection note: botocore's user-agent carries the host OS/distro, so Kali/Parrot runs raise
+#   GuardDuty PenTest:IAMUser/KaliLinux. Treat that finding as a control check to report, not an obstacle.
 ```
 
 ---
@@ -314,7 +315,7 @@ Verify any CVE against the vendor advisory; most AWS findings are misconfigurati
 # 1. identity + context
 aws sts get-caller-identity
 # 2. enumerate (quiet first)
-cloudfox aws --profile engagement all
+cloudfox aws --profile engagement all-checks
 enumerate-iam --access-key AKIA... --secret-key ...
 # 3. privesc paths
 pacu -> set_keys -> run iam__enum_permissions -> run iam__privesc_scan

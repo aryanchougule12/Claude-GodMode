@@ -1,7 +1,7 @@
 ---
 name: godmode-api-security
 description: "OWASP API Security Top 10 (2023) testing for authorized engagements: BOLA/object-level authz (API1), broken authentication (API2), BOPLA / mass assignment / excessive data exposure (API3), unrestricted resource consumption (API4), BFLA / function-level authz (API5), unrestricted access to sensitive business flows (API6), server-side request forgery (API7), security misconfiguration (API8), improper inventory / shadow-zombie endpoints (API9), and unsafe consumption of upstream APIs (API10). Covers REST, gRPC, GraphQL and JSON APIs, Swagger/OpenAPI spec discovery and parsing, auth-token handling, and tooling (Postman, kiterunner/kr, Burp, ffuf, mitmproxy, arjun). Load when testing any REST/gRPC/JSON API, parsing an OpenAPI/Swagger spec, or triaging a suspected authorization, auth, or data-exposure flaw in an API."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: api
 surface: "REST / gRPC API"
@@ -46,6 +46,8 @@ owasp:
   - "API8:2023"
   - "API9:2023"
   - "API10:2023"
+  - "A01:2025"
+  - "A07:2025"
 capec:
   - CAPEC-1
   - CAPEC-180
@@ -104,6 +106,20 @@ sources:
     url: "https://unit42.paloaltonetworks.com/bola-vulnerabilities-easyappointments/"
     date: "2023"
     kind: research
+  - title: "OWASP Cheat Sheet — Mass Assignment"
+    url: "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html"
+    kind: standard
+  - title: "CVE-2025-2304 — Camaleon CMS mass assignment via permit! (password change)"
+    url: "https://www.cve.org/CVERecord?id=CVE-2025-2304"
+    date: "2025-03-14"
+    kind: cve
+  - title: "CVE-2024-0404 — AnythingLLM invite endpoint accepts role property"
+    url: "https://www.cve.org/CVERecord?id=CVE-2024-0404"
+    date: "2024-04-16"
+    kind: cve
+  - title: "grpcurl README — TLS by default, -plaintext for cleartext"
+    url: "https://github.com/fullstorydev/grpcurl"
+    kind: tool
   - title: "Mazidi et al. — Mass assignment detection in REST APIs (arXiv:2405.01111)"
     url: "https://arxiv.org/abs/2405.01111"
     date: "2024-05"
@@ -259,6 +275,15 @@ Content-Type: application/json
 - Try nested/relational writes: `{"owner":{"id":1}}`, `{"user_id":1}`, `{"tenant":"other"}`.
 - **Excessive data exposure**: compare the full object the API returns vs. what the UI shows — look for `passwordHash`, `ssn`, internal flags, other users' PII in list endpoints.
 
+**BOPLA test method (write side):**
+
+1. *Collect candidate properties*: every key in the GET/list response of the same object, the OpenAPI/GraphQL input types, admin or sibling "create" endpoints, JS bundles; then guess the rest with Param Miner ("Guess params") or Arjun (POST-JSON mode).
+2. *Find the binder*: frameworks that copy all keys — Rails `permit!` (Camaleon CMS CVE-2025-2304 escalated via the password-change form), Spring `@ModelAttribute` without `@InitBinder setAllowedFields`, Laravel `$guarded` deny-lists, Mongoose `new Model(req.body)`, DRF `ModelSerializer` with `fields='__all__'` (Spring/Laravel/Mongoose mechanisms per the OWASP Mass Assignment Cheat Sheet).
+3. *Send each candidate one at a time* on every write path: create, update (PUT full replace vs PATCH), invite-accept (AnythingLLM CVE-2024-0404 took `"role":"admin"` on `/api/invite/:code`), password change, import, and in JSON, form and query encodings; also nested (`{"user":{"role":"admin"}}`) and naming variants (`is_admin` / `isAdmin`).
+4. *Re-read the object* (and from a second session) to confirm the property changed — unknown keys are often dropped silently.
+
+**Read side**: ask for more than the UI does — `?fields=*`, `?expand=user,payment`, `?include=`, GraphQL fields the client never selects — and check list endpoints for neighbours' properties. A property readable by role A but not B is a BOPLA finding even when the object itself is allowed.
+
 ```http
 # Excessive exposure: list endpoint leaking neighbors' fields
 GET /api/v1/users?limit=50 HTTP/1.1      # returns emails/phones for all users?
@@ -324,7 +349,7 @@ Old versions and non-prod hosts often skip the security the current version adde
 for v in v1 v2 v3 beta internal; do
   curl -sk -o /dev/null -w "$v: %{http_code}\n" "https://api.target.tld/$v/users/me" -H "Authorization: Bearer $TOKEN"
 done
-# Enumerate hosts: api-staging, api-dev, api2, legacy — subdomain/CT-log recon (godmode-recon)
+# Enumerate hosts: api-staging, api-dev, api2, legacy — subdomain/CT-log recon (godmode-asset-discovery)
 ```
 
 ### API10:2023 — Unsafe Consumption of APIs
@@ -334,11 +359,15 @@ The target trusts an upstream/third-party API blindly. If you can influence an u
 ### gRPC specifics
 
 ```bash
-# Reflection enabled → enumerate services/methods without the .proto
-grpcurl -plaintext api.target.tld:443 list
-grpcurl -plaintext api.target.tld:443 list package.Service
-grpcurl -plaintext -d '{"id":1007}' api.target.tld:443 package.Service/GetOrder
-# No reflection? supply the .proto, or use grpc-web/JSON transcoding gateways (often re-expose as REST)
+# TLS endpoint (443): grpcurl uses TLS by default — do NOT add -plaintext
+grpcurl api.target.tld:443 list                          # reflection on -> enumerate services
+grpcurl api.target.tld:443 describe package.Service      # methods + message types
+grpcurl -d '{"id":1007}' api.target.tld:443 package.Service/GetOrder
+grpcurl -insecure api.target.tld:443 list                # self-signed / internal CA (skips cert checks)
+# Cleartext h2c only (e.g. internal :50051 or :80): -plaintext
+grpcurl -plaintext grpc.internal.tld:50051 list
+# Flags go BEFORE host and method. Metadata: -H 'authorization: Bearer <B>'
+# No reflection? -import-path ./protos -proto svc.proto (or -protoset), or hit grpc-web / JSON transcoding
 ```
 
 BOLA/BFLA/BOPLA all apply to gRPC methods — swap identities against `GetX`/`UpdateX`/`AdminX` RPCs exactly as with REST.
@@ -448,9 +477,11 @@ kr scan https://api.target.tld -w routes-large.kite -H "Authorization: Bearer $T
 
 ## Key References
 
-- CWE-285 (improper authorization), CWE-639 (authorization bypass via user-controlled key / IDOR), CWE-862 (missing authorization), CWE-915 (mass assignment), CWE-287 (improper authentication), CWE-770 (resource allocation w/o limits), CWE-918 (SSRF); OWASP API1–API10:2023; CAPEC-1, CAPEC-180; ATT&CK T1190, T1078.
+- CWE-285 (improper authorization), CWE-639 (authorization bypass via user-controlled key / IDOR), CWE-862 (missing authorization), CWE-915 (mass assignment), CWE-287 (improper authentication), CWE-770 (resource allocation w/o limits), CWE-918 (SSRF); OWASP API1–API10:2023 (API1 BOLA, API2 Broken Authentication, API3 BOPLA, API4 Unrestricted Resource Consumption, API5 BFLA, API6 Sensitive Business Flows, API7 SSRF, API8 Security Misconfiguration, API9 Improper Inventory Management, API10 Unsafe Consumption of APIs); A01:2025, A07:2025; CAPEC-1, CAPEC-180; ATT&CK T1190, T1078.
 - OWASP API Security Project (Top 10 2023) — https://owasp.org/www-project-api-security/
-- OWASP API1:2023 BOLA / API3:2023 BOPLA — https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/
+- OWASP API1:2023 BOLA — https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/ ; API3:2023 BOPLA — https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/
+- OWASP Mass Assignment Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html ; CVE-2025-2304 (Camaleon CMS), CVE-2024-0404 (AnythingLLM)
+- grpcurl — https://github.com/fullstorydev/grpcurl
 - OWASP WSTG — API testing & mass assignment — https://owasp.org/www-project-web-security-testing-guide/
 - PortSwigger Web Security Academy — API testing — https://portswigger.net/web-security/api-testing
 - Assetnote Kiterunner — https://labs.assetnote.io/tool/release/2021/04/05/contextual-content-discovery.html and https://github.com/assetnote/kiterunner

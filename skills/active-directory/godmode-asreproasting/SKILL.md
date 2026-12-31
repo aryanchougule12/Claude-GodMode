@@ -1,7 +1,7 @@
 ---
 name: godmode-asreproasting
 description: "AS-REP roasting for authorized AD engagements: find accounts with Kerberos pre-authentication disabled (DONT_REQ_PREAUTH / userAccountControl 0x400000), request AS-REP responses and extract the encrypted blob (Rubeus, GetNPUsers.py, NetExec), then crack offline with hashcat mode 18200 ($krb5asrep$). Covers credential-less roasting from a username list, targeted AS-REP roasting via GenericWrite/GenericAll (flip DONT_REQ_PREAUTH), RC4 vs AES AS-REPs, user-enumeration via Kerberos error codes, OPSEC, and honeypot awareness. Load when you have (or can build) a domain user list and want passwords without needing valid credentials first."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "On-prem Active Directory (Kerberos)"
@@ -160,9 +160,10 @@ nxc ldap DC_IP -u user -p pass --asreproast asrep.txt
 | etype | Algorithm | hashcat mode | Speed | Notes |
 |---|---|---|---|---|
 | 23 | RC4-HMAC (`$krb5asrep$23$`) | **18200** | Fast | Default; key = NT hash |
-| 17/18 | AES128/256 | 18200 (supported, slower) / `--format=krb5asrep` in John | Slow | Appears when account/domain enforces AES |
+| 17 | AES128 (`$krb5asrep$17$`) | **32100** | Slow | Appears when account/domain enforces AES |
+| 18 | AES256 (`$krb5asrep$18$`) | **32200** | Slow | Appears when account/domain enforces AES |
 
-RC4 AS-REPs crack fast; AES ones (PBKDF2, salted) are much slower — prioritize weak-password candidates. Note hashcat 18200 covers the RC4 case directly; for AES AS-REPs confirm your hashcat/John build's mode support.
+RC4 AS-REPs crack fast; AES ones (PBKDF2, salted) are much slower — prioritize weak-password candidates. hashcat **18200** is RC4 (etype 23) AS-REP only; AES AS-REPs use **32100** (AES128, etype 17) or **32200** (AES256, etype 18) in current hashcat. John's `krb5asrep` format handles the RC4 and AES variants.
 
 ---
 
@@ -217,7 +218,7 @@ AS-REP roasting is a configuration/credential-hygiene issue, not a patchable CVE
 
 ## Command Arsenal
 
-The commands above cover the common path. The **full, copy-paste command arsenal** — credential-less and authenticated roasting (GetNPUsers/Rubeus/NetExec variants), username-list construction (RID cycling, Kerbrute userenum, LDAP pulls, OSINT patterns), per-etype hashcat/John invocations, targeted flag-flip chains (PowerView/bloodyAD/Impacket), and BloodHound Cypher to triage no-preauth accounts — is in [`arsenal.md`](arsenal.md). Load it when you need the exhaustive set.
+The commands above cover the common path. The **full, copy-paste command arsenal** — credential-less and authenticated roasting (GetNPUsers/Rubeus/NetExec variants), username-list construction (RID cycling, Kerbrute userenum, LDAP pulls, OSINT patterns), per-etype hashcat/John invocations, targeted flag-flip chains (PowerView/bloodyAD/Impacket), and BloodHound Cypher to triage no-preauth accounts — is in [`arsenal.md`](arsenal.md). Load it when you need the full set.
 
 ## Bypass Playbook / OPSEC
 

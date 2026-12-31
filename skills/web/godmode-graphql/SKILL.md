@@ -1,7 +1,7 @@
 ---
 name: godmode-graphql
 description: "GraphQL offensive testing for authorized web/API engagements: introspection enumeration and bypass (field-suggestion leakage / Clairvoyance schema recovery), engine fingerprinting (graphw00f), batching and aliasing attacks to defeat rate limits and brute-force OTP/login, deep-recursion / field-duplication / directive-overloading / fragment-reuse DoS (Apollo 2025 CVE cluster), IDOR and access-control flaws via aliases and nested resolvers, injection (SQLi/NoSQL/SSRF/command) through resolver arguments, GraphQL CSRF, and tooling (graphw00f, Clairvoyance, InQL, BatchQL, GraphQL Cop). Companion arsenal.md and bypasses.md. Load when a target exposes /graphql (or GraphQL over GET/POST/websocket), when you see introspection or suggestion responses, or when testing a GraphQL API's auth, rate limits, or resource limits."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: web
 surface: "GraphQL API"
@@ -31,6 +31,9 @@ cwe:
   - CWE-770
   - CWE-200
 owasp:
+  - "A01:2021"
+  - "A01:2025"
+  - "API1:2023"
   - "API8:2023"
   - "API4:2023"
   - "WSTG-APIT-01"
@@ -53,7 +56,7 @@ related:
 authorization: required
 sources:
   - title: "OWASP WSTG — Testing GraphQL"
-    url: "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/12-API_Testing/99-Testing_GraphQL"
+    url: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/12-API_Testing/01-Testing_GraphQL/"
     kind: standard
   - title: "PortSwigger — GraphQL API vulnerabilities (Web Security Academy)"
     url: "https://portswigger.net/web-security/graphql"
@@ -78,8 +81,9 @@ sources:
     url: "https://nvd.nist.gov/vuln/detail/CVE-2024-47614"
     date: "2024-10"
     kind: cve
-  - title: "Black Hat GraphQL (Aleksa Zatezalo, Dolev Farhi) — reference"
+  - title: "Black Hat GraphQL (Nick Aleks, Dolev Farhi; No Starch Press, 2023) — reference"
     url: "https://nostarch.com/black-hat-graphql"
+    date: "2023"
     kind: research
   - title: "NVD — CVE-2025-31496 (apollo-compiler validation DoS via deeply nested fragments, fixed 1.27.0)"
     url: "https://nvd.nist.gov/vuln/detail/CVE-2025-31496"
@@ -89,7 +93,7 @@ sources:
     url: "https://nvd.nist.gov/vuln/detail/CVE-2025-32031"
     date: "2025-04"
     kind: cve
-  - title: "NVD — CVE-2025-32380 (Apollo Router Core validation DoS, fixed 1.61.2)"
+  - title: "NVD — CVE-2025-32380 (Apollo Router Core validation DoS, fixed 1.61.2 / 2.1.1)"
     url: "https://nvd.nist.gov/vuln/detail/CVE-2025-32380"
     date: "2025-04"
     kind: cve
@@ -125,7 +129,7 @@ GraphQL collapses an API into one endpoint and one flexible query language — w
 curl -s https://target.example/graphql -H 'Content-Type: application/json' \
   -d '{"query":"{__typename}"}'            # {"data":{"__typename":"Query"}} = live GraphQL
 # Fingerprint the engine (Apollo/Hasura/graphql-ruby/Yoga/async-graphql/...)
-graphw00f -d -f -t https://target.example/graphql
+python3 main.py -d -f -t https://target.example/graphql   # graphw00f (dolevf/graphw00f): -d detect path, -f fingerprint
 # Common endpoints/consoles to try
 # /graphql /graphql/console /graphiql /playground /api/graphql /v1/graphql /subscriptions (ws)
 ```
@@ -149,6 +153,8 @@ introspection blocked/empty ........... try suggestion leakage + Clairvoyance
 "Did you mean 'users'?" in errors ..... field suggestions ON -> recover schema even with introspection off
 GET ?query=... works .................. GraphQL-over-GET -> enables CSRF + cache tricks
 array of queries accepted ............. batching ON -> rate-limit/brute-force bypass
+array rejected ........................ try alias batching inside one operation (Apollo Server 4+ rejects
+                                        HTTP array batching unless allowBatchedHttpRequests is set)
 ```
 
 ### Introspection bypass / schema recovery
@@ -227,7 +233,7 @@ query { fetchUrl(url: "http://169.254.169.254/latest/meta-data/") { body } } # S
 
 ### GraphQL CSRF
 
-If the endpoint accepts `application/x-www-form-urlencoded` or GET and relies on cookies without a CSRF token, a cross-site form/`fetch` can run mutations as the victim:
+If the endpoint accepts a "simple" content type (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`) or GET and relies on cookies without a CSRF token, a cross-site form/`fetch` can run mutations as the victim. Apollo's CSRF prevention only treats `application/json` or a non-empty `Apollo-Require-Preflight`/`X-Apollo-Operation-Name` header as safe. The GraphQL-over-HTTP draft says GET MUST NOT execute mutations, so a working GET mutation is itself a finding; GET *queries* mostly matter as XS-Search side channels (`godmode-xs-leaks`).
 
 ```html
 <form action="https://target.example/graphql" method="POST">
@@ -245,7 +251,7 @@ Curated high-signal set below; the **exhaustive** probes (full introspection que
 
 ```bash
 curl -s https://t.example/graphql -H 'Content-Type: application/json' -d '{"query":"{__typename}"}'
-graphw00f -d -f -t https://t.example/graphql                      # engine (Apollo/Hasura/Yoga/...)
+python3 main.py -d -f -t https://t.example/graphql                      # engine (Apollo/Hasura/Yoga/...)
 # full introspection:
 curl -s https://t.example/graphql -H 'Content-Type: application/json' \
  -d '{"query":"query{__schema{queryType{name}types{name kind fields{name args{name}}}}}"}'
@@ -298,7 +304,7 @@ rate limit per-request -> aliasing + array batching multiply attempts in one req
 per-field authz        -> reach the field via a relation/nested resolver or node() the check missed
 WAF on arg payloads    -> split signature across aliases ; variables instead of inline literals ;
                           transport switch ; see godmode-waf-bypass / godmode-parameter-pollution
-persisted-queries only -> look for the persisted-query register/APQ endpoint; hash-collision abuse
+persisted-queries only -> APQ is a cache, not an allow-list: send the full query + its sha256 hash once to register it
 ```
 
 ---
@@ -312,19 +318,18 @@ Verify versions against the vendor advisory before reporting.
 | 2025-04 | **CVE-2025-32032** — query-planner DoS via deeply nested, reused named fragments (CWE-770) | Apollo Router < 1.61.2 and 2.0.0–2.1.0 | Fixed 1.61.2 / 2.1.1; GHSA-94hh-jmq8-2fgp |
 | 2025-04 | **CVE-2025-32031** — expensive query planning via nested/reused fragments; pre-2.10.1 optimizations frequently bypassed | Apollo Gateway / Query Planner | NVD; part of the April-2025 Apollo cluster |
 | 2025-04 | **CVE-2025-31496** — validation DoS from deeply nested fragments | apollo-compiler < 1.27.0 | Fixed 1.27.0 |
-| 2025-04 | **CVE-2025-32380** — validation DoS | Apollo Router Core < 1.61.2 | NVD; sibling of CVE-2025-32032 |
+| 2025-04 | **CVE-2025-32380** — validation DoS (apollo-compiler re-validating deeply nested, reused named fragments) | Apollo Router Core < 1.61.2 and 2.0.0-alpha.0 to < 2.1.1 | cvelistV5; sibling of CVE-2025-32032 |
 | 2024-10 | **CVE-2024-47614** — unbounded directives per field DoS (CWE-770) | async-graphql (Rust) < 7.0.10 | Fix: upgrade or `limit_directives`; GHSA-5gc2-7c65-8fq8 |
-| 2025+ | **graphql-java remote DoS** — a plain `__schema` string check in the body routes a crafted query to the engine; deep parsing exhausts resources | graphql-java-based services | verify exact version against the project advisory before citing |
 | ongoing | **Batching/aliasing rate-limit bypass** for login/OTP brute force | any engine allowing batching/aliases | hundreds of attempts per HTTP request |
 | ongoing | **Suggestion-leakage schema recovery** when introspection is disabled | engines with field suggestions on | Clairvoyance |
 
 ### Tooling
 
 ```bash
-graphw00f -d -f -t https://target.example/graphql     # engine fingerprint
+python3 main.py -d -f -t https://target.example/graphql     # engine fingerprint
 clairvoyance -o schema.json https://target.example/graphql -w words.txt  # recover schema
-# InQL (Burp): load introspection -> auto-generate queries/mutations
-graphql-cop -t https://target.example/graphql -o json  # quick audit: batching/introspection/suggestions/DoS
+# InQL v6 (Burp): Scanner auto-generates operations + Points-of-Interest; Schema Bruteforcer (Clairvoyance-based) or "Extract Schema from History" when introspection is off; Batch Queries tab for alias/array batching
+python3 graphql-cop.py -t https://target.example/graphql -o json  # quick audit: batching/introspection/suggestions/DoS
 # BatchQL: batching & CSRF checks
 ```
 
@@ -364,7 +369,7 @@ graphql-cop -t https://target.example/graphql -o json  # quick audit: batching/i
 ```bash
 # 1. confirm + fingerprint
 curl -s https://target.example/graphql -d '{"query":"{__typename}"}' -H 'Content-Type: application/json'
-graphw00f -d -f -t https://target.example/graphql
+python3 main.py -d -f -t https://target.example/graphql
 # 2. schema: introspection {__schema{types{name}}} ; else clairvoyance
 # 3. batching/aliasing -> rate-limit bypass (BatchQL / aliased mutations)
 # 4. DoS curve: nested/duplicated/directive-heavy query at small N
@@ -383,7 +388,7 @@ graphw00f -d -f -t https://target.example/graphql
 
 ## Key References
 
-- CWE-639 (authorization bypass via user-controlled key / IDOR), CWE-770 (resource allocation without limits), CWE-200 (information exposure); OWASP API8:2023, API4:2023; WSTG-APIT-01; CAPEC-54; ATT&CK T1190, T1213.
+- CWE-639 (authorization bypass via user-controlled key / IDOR), CWE-770 (resource allocation without limits), CWE-200 (information exposure); OWASP A01:2025, API1:2023, API8:2023, API4:2023; WSTG-APIT-01 (v4.2); CAPEC-54; ATT&CK T1190, T1213.
 - OWASP WSTG — Testing GraphQL — https://owasp.org/www-project-web-security-testing-guide/
 - PortSwigger — GraphQL API vulnerabilities — https://portswigger.net/web-security/graphql
 - OWASP GraphQL Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html

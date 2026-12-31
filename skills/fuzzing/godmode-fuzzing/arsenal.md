@@ -132,7 +132,7 @@ afl-fuzz -i corpus/ -o out/ -c target.cmplog -x fmt.dict -- ./target @@
 afl-fuzz -i corpus -o out -M main        -c target.cmplog -- ./target @@
 afl-fuzz -i corpus -o out -S sec1 -p explore               -- ./target @@
 afl-fuzz -i corpus -o out -S sec2 -p exploit                -- ./target.laf @@
-afl-fuzz -i corpus -o out -S sec3 -P                        -- ./target @@   # MOpt mutator
+afl-fuzz -i corpus -o out -S sec3 -L 0                      -- ./target @@   # MOpt (AFL++ 4.x; on 5.x use plain -L)
 
 # binary-only (no source)
 afl-fuzz -Q -i corpus -o out -- ./closed_bin @@             # QEMU mode
@@ -161,7 +161,7 @@ Env worth knowing: `AFL_CUSTOM_MUTATOR_LIBRARY=mut.so` (protocol-aware mutation)
 
 # honggfuzz (hardware feedback via Intel PT/BTS, or SanitizerCoverage); same harness
 hfuzz-clang -fsanitize=address harness.c tgt.c -o hf_target
-honggfuzz -i corpus/ -z -- ./hf_target         # -z = persistent/libFuzzer mode
+honggfuzz -i corpus/ -P -- ./hf_target         # -P = persistent mode (auto-detected); -z = SanCov instrumentation (default)
 honggfuzz --linux_perf_ipt_block -i corpus -- ./hf_target   # Intel PT block coverage
 ```
 
