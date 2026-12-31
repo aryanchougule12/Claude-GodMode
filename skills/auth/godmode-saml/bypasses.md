@@ -37,7 +37,8 @@ SAML "bypasses" are structural (how the SP resolves and validates XML), not payl
 <NameID>admin&#x00;.evil</NameID>               # null byte
 # Try empty vs non-empty comments, leading/middle/trailing placement, and &#x00; / &#9; whitespace.
 # Canonicalization (C14N) differences: exclusive vs inclusive c14n may include/exclude namespaces the
-#   verifier didn't account for (CVE-2025-66568 libxml2 c14n -> signature wrapping).
+#   verifier didn't account for. Void canonicalization (CVE-2025-66568): a relative namespace URI
+#   (xmlns:ns="1") makes libxml2 C14N fail, Nokogiri returns "" and the digest is taken over "".
 ```
 
 ## 4. Parser-differential / namespace confusion (ruby-saml class)
@@ -49,7 +50,9 @@ SAML "bypasses" are structural (how the SP resolves and validates XML), not payl
 #   - the application's XPath selects your injected node
 # Namespace confusion: redeclare/shadow a namespace prefix so the two parsers bind it differently.
 # XML round-trip: a document that re-serializes to different bytes than it parsed from -> sign-vs-read gap.
-# Check library + version against: CVE-2024-45409, CVE-2025-25291/25292, CVE-2025-66567/66568, CVE-2025-54572.
+# Attribute pollution (Fragile Lock): ID vs samlp:ID resolve differently in libxml2 and REXML.
+# Check library + version against the bypasses CVE-2024-45409, CVE-2025-25291/25292, CVE-2025-66567/66568
+#   (ruby-saml fixed 1.18.0). CVE-2025-54572 is a DoS fixed in 1.18.1, not a bypass.
 ```
 
 ## 5. Replay / recipient / audience bypasses

@@ -37,7 +37,7 @@ Origin: https://evil-app.target.tld           # substring / contains match
 Origin: https://apptarget.tld                 # missing dot / loose regex
 Origin: https://app.target.tld.evil.tld:443   # port confusion
 Origin: http://app.target.tld                 # scheme downgrade accepted?
-Origin: https://127.0.0.1  / https://1.2.3.4  # IP-literal allowed? (CVE-2025-30360 Vite)
+Origin: https://127.0.0.1  / https://1.2.3.4  # IP-literal allowed? (CVE-2025-30360 webpack-dev-server < 5.2.1)
 Origin: https://app.target.tld%60.evil.tld    # parser-differential (backtick/encoded)
 ```
 

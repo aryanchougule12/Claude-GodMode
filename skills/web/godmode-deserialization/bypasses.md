@@ -19,7 +19,8 @@ Observable: compressed/opaque blobs in fields that previously held plaintext; si
 
 A MAC'd+encrypted `__VIEWSTATE` is ciphertext — no signature matches it. The control that matters is the **machineKey secrecy**, not the WAF. So:
 - If MAC is enforced and keys are secret → you cannot forge; pivot to **key disclosure** (web.config LFI, dropped key-leaker ASPX, sample/default keys).
-- If keys are leaked/default (Sitecore CVE-2025-53690) or MAC is disabled → forge freely; the WAF never sees a signature.
+- First test the harvested `__VIEWSTATE` + `__VIEWSTATEGENERATOR` against public-key corpora (`badsecrets <viewstate> <generator> <url>`): Microsoft counted 3,000+ machine keys disclosed in docs and repos and saw them used for ViewState code injection (2025-02-06).
+- If keys are leaked/default (Sitecore CVE-2025-53690) → forge freely; the WAF never sees a signature. A ViewState with MAC disabled is a legacy case: patched ASP.NET has refused `enableViewStateMac=false` since 2014 unless a registry override is set.
 Observable: a valid ViewState from an unexpected client; `w3wp.exe` spawning a shell.
 
 ## 3. Classname-allowlist bypass — defeats ObjectInputFilter / JEP290 / SerializationBinder
@@ -27,10 +28,13 @@ Observable: a valid ViewState from an unexpected client; `w3wp.exe` spawning a s
 When a resolver filters by classname allowlist, find a **permitted class that itself reaches a gadget**:
 ```text
 Java  ObjectInputFilter allow-list  -> use an allowed class whose fields deserialize nested objects
-                                        (e.g. a permitted Map/collection that still triggers a chain),
-                                        or a Spring setBeanClassLoader stale-reference class
+                                        (e.g. a permitted Map/collection that still triggers a chain)
 .NET  Json.NET SerializationBinder   -> an allowed $type that wraps ObjectDataProvider / DataSet,
                                         or split/obfuscate the $type token the binder matches on
+.NET  allow-listed wrapper -> second, blocklist binder: Veeam B&R allowed a wrapper class whose
+                                        constructor deserialized again under a blocklist; each fix added
+                                        one gadget (ObjRef for CVE-2024-40711) and DataSet-derived classes
+                                        bypassed it again (CVE-2025-23120, watchTowr 2025-03-20)
 PHP   unserialize(['allowed_classes'=>[A]]) -> if A's __wakeup/__destruct reaches another unserialize
                                         or a filesystem function (phar), you still win
 ```
@@ -38,12 +42,12 @@ Observable: an allowed class resolving unexpected nested types; type-name-handli
 
 ## 4. phar:// — sidesteps `unserialize` WAF rules entirely
 
-No `unserialize()` call appears in the request, so rules keyed on `unserialize`/`O:` never fire. The deserialize happens inside a filesystem function touching a `phar://` path. Deliver as an image upload (polyglot), then trigger a path-touching function.
+No `unserialize()` call appears in the request, so rules keyed on `unserialize`/`O:` never fire. On **PHP <= 7.x** the deserialize happens inside a filesystem function touching a `phar://` path. Deliver as an image upload (polyglot), then trigger a path-touching function. On **PHP 8.0+** wrapper access no longer unserializes metadata; only code that calls `getMetadata()` on the archive is a sink.
 
 | Defeats | Technique |
 |---|---|
 | WAF rule on `unserialize`/`O:` in body | `phar://` metadata deserialization via `getimagesize`/`md5_file`/`file_exists` |
-| upload filter that checks magic bytes | JPEG/GIF-prefixed polyglot phar (`phpggc --phar phar -pj jpeg ...`) |
+| upload filter that checks magic bytes | JPEG/PHAR polyglot (`phpggc -pj /path/to/real.jpg -o evil.jpg ...`) |
 Observable: image uploads followed by `php-fpm` spawning a shell; `phar://` in app logs.
 
 ## 5. JNDI codebase-restriction workaround — defeats `trustURLCodebase=false`
@@ -53,7 +57,7 @@ Recent JDKs block loading a remote class factory (`com.sun.jndi.ldap/rmi.object.
 LDAP/RMI referral -> a factory/bean that already exists on the target classpath:
   Tomcat BeanFactory + ELProcessor   |  Groovy  |  C3P0 WrapperConnectionPoolDataSource  |  Hibernate
 ```
-marshalsec `LDAPRefServer`/`RMIRefServer` serve these. Observable: outbound LDAP/RMI from the app to an unfamiliar host, then a local class instantiation.
+rogue-jndi (veracode-research) serves these local-factory references (`ldap://<you>:1389/o=tomcat`, `o=groovy`); marshalsec `LDAPRefServer`/`RMIRefServer` serve *remote-codebase* references, which this restriction blocks. Observable: outbound LDAP/RMI from the app to an unfamiliar host, then a local class instantiation.
 
 ## 6. Version-fallback chain swap — defeats "we patched the known chain"
 

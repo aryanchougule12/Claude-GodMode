@@ -200,7 +200,9 @@ filename="/etc/cron.d/poc"                          absolute path (overwrite a c
 # ImageTragick (CVE-2016-3714) — MVG/MSL delegate command injection
 #   file "poc.mvg" or "poc.svg" with:  image over 0,0 0,0 'url(https://x/";id;")'
 # Ghostscript -dSAFER bypass classes via EPS/PDF embedded PostScript (patch-dependent)
-# ImageMagick filename-handling class (CVE-2025-53101) — crafted filename reaches InterpretImageFilename
+# CVE-2025-53101 (< 7.1.2-0 / 6.9.13-26): stack overflow when the attacker controls a `magick mogrify` output
+#   filename template (consecutive %d); not triggered by image content alone — check whether any filename you
+#   supply reaches such a template
 # libvips / Pillow / exiv2 memory-safety bugs — match the exact library version to a current CVE
 ```
 

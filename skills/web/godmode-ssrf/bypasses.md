@@ -21,11 +21,13 @@ The root cause of nearly every bypass below: the app **validates a string or a f
 | dotted-hex | `0x7f.0x0.0x0.0x1` | — |
 | IPv6 loopback | `[::1]` | — |
 | IPv4-mapped IPv6 | `[::ffff:127.0.0.1]` | `[::ffff:169.254.169.254]`, `[::ffff:a9fe:a9fe]` |
-| wildcard DNS | `127.0.0.1.nip.io`, `localtest.me` | `169.254.169.254.nip.io`, `a9fe-a9fe.sslip.io` |
+| wildcard DNS | `127.0.0.1.nip.io`, `localtest.me` | `169.254.169.254.nip.io`, `169-254-169-254.sslip.io` |
 
 **Defeats:** regex/string denylists of literal internal IPs. **Observable:** non-decimal host forms in URL params; lookups to `nip.io`/`sslip.io`.
 
 > **IPv4-mapped IPv6 is the current high-value gap** (Monsta FTP, 2025): denylists that only model IPv4 pass `[::ffff:169.254.169.254]`. Also try mixed/overlong octal and unicode digit lookalikes.
+> Library-level misclassification is real: node `ip` <= 2.0.1 `isPublic()` treated `127.1`, `01200034567`, `012.1.2.3`, `000:0:0000::01` and `::fFFf:127.0.0.1` as public (CVE-2024-29415). Test the exact forms in that CVE against JS validators.
+> Alibaba Cloud metadata lives at `100.100.100.200`, which RFC1918/link-local denylists miss (it is in 100.64.0.0/10 shared address space).
 
 ---
 
@@ -41,7 +43,7 @@ http://foo@evil?@169.254.169.254/
 http://169.254.169.254：80/                          # fullwidth colon
 ```
 
-**Defeats:** validators using a different URL parser than the HTTP client (classic Orange Tsai parser-differential). **Observable:** `@`, `#`, `\`, `%2f`, fullwidth/unicode chars in URL params.
+**Defeats:** validators using a different URL parser than the HTTP client (Orange Tsai, "A New Era of SSRF", Black Hat USA 2017: e.g. `http://1.1.1.1 &@2.2.2.2# @3.3.3.3/` was read as three different hosts by urllib, requests and urllib2 of that era; current libraries fixed many, so re-test the pair the target actually uses). Unicode/fullwidth hosts only work where the client applies IDNA/NFKC after validation. **Observable:** `@`, `#`, `\`, `%2f`, fullwidth/unicode chars in URL params.
 
 ---
 
@@ -92,9 +94,25 @@ IMDSv2 requires a **PUT to get a token** and a **custom header** on the GET. GET
 
 - **Full-control SSRF** (method + headers): do the PUT token dance (`arsenal.md` §3).
 - **gopher://**: craft the raw HTTP request including the PUT and token header bytes.
-- **Misconfiguration (Truffle Security, 2025 — 3 techniques):** improper **hop limit** (token survives an extra proxy/container hop), a reverse proxy that adds the header, or an app that proxies your headers through. Confirm the hop limit and any header-forwarding middleware.
+- **Misconfiguration:** a PUT response **hop limit** above 1 lets the token reach a container behind an extra hop (AWS docs note 2 for container workloads); a sidecar or reverse proxy that adds the token or forwards your headers; an app that copies request headers into its outbound fetch. Truffle Security (2025) also describes reaching metadata past framework SSRF guards. Confirm the hop limit and any header-forwarding middleware.
 
 **Defeats:** IMDSv2 session requirement when the deployment is imperfect. **Observable:** a `PUT /latest/api/token` from an unexpected process; IMDSv1 fallback calls.
+
+---
+
+## 7b. Blind SSRF made visible: redirect loops (Shah, 2025-06-23)
+
+**Defeats:** blind SSRF where the app hides 200 responses but surfaces errors. A redirector that walks the
+status code upward each hop (301 ... 305 ... 310), then 302s to the internal target, made one libcurl-based
+app print every hop and the final internal response body; codes below 305 did not. Sketch in `arsenal.md` §10.
+**Observable:** one fetch producing a long 3xx chain with non-standard codes.
+
+## 7c. HTTP/2 CONNECT tunnelling (flomb, 2025-09-15)
+
+**Defeats:** network egress controls in front of internal services, when an internet-facing proxy (Envoy
+`allow_connect`, Apache `AllowCONNECT`) accepts HTTP/2 CONNECT. Each stream `CONNECT host:port` returns
+`:status 200` (open) or 503 + `RST_STREAM` (closed); many probes share one connection. **Observable:**
+CONNECT streams in proxy access logs, many `:authority` values per connection.
 
 ---
 
@@ -119,4 +137,4 @@ If only `trusted.com` is allowed, find an **open redirect** on `trusted.com` tha
 ---
 
 ## Detection note (for the report)
-Tells: outbound requests to `169.254.169.254` / `metadata.google.internal` / link-local / RFC1918; lookups to `*.oast.site` / `*.rbndr.us` / `nip.io`; URL params with `@`/`#`/decimal-hex hosts / `gopher:`/`file:`; a hostname resolved twice with differing answers; `PUT /latest/api/token` from an odd process; VPC flow logs to the metadata IP. The bypass reaching metadata **without tripping egress controls** is itself the finding — map it to the control that should have stopped it.
+Tells: outbound requests to `169.254.169.254` / `metadata.google.internal` / link-local / RFC1918; lookups to `*.oast.site` / `*.rbndr.us` / `nip.io`; URL params with `@`/`#`/decimal-hex hosts / `gopher:`/`file:`; a hostname resolved twice with differing answers; `PUT /latest/api/token` from an odd process; CloudWatch `MetadataNoToken` > 0; GuardDuty `InstanceCredentialExfiltration.OutsideAWS`/`.InsideAWS`. VPC flow logs do **not** record traffic to 169.254.169.254, so use host EDR/proxy logs for the connection itself. The bypass reaching metadata **without tripping egress controls** is itself the finding — map it to the control that should have stopped it.

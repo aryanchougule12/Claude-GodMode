@@ -21,7 +21,7 @@ Inspect Set-Cookie on the SESSION cookie:
                                      client-side redirect gadget OR sibling-domain XSS/takeover.
 ```
 
-Firefox, Chrome and Safari differ on the default-Lax grace period — test the browsers the target's real users have and state the browser/version in the finding.
+Only Chromium (Chrome/Edge) applies Lax-by-default and its 2-minute grace period, which the Chromium SameSite FAQ calls temporary. Firefox and Safari treat an attributeless cookie as `None` (PortSwigger SameSite docs), subject to their default third-party cookie blocking. Test the browsers the target's real users have and state the browser/version in the finding.
 
 ## 2. Lax+POST 2-minute window — conditions & refresh
 
@@ -91,6 +91,17 @@ Double-submit specifics: if the "secret" is just a cookie compared to a body fie
 - `?_method=` / `X-HTTP-Method-Override` overrides let a simple POST form reach PUT/DELETE/PATCH handlers (Rails/Laravel/Symfony/Spring).
 - GraphQL over GET (`?query=mutation{...}`) where the server allows mutations via GET → GET CSRF.
 - Some frameworks parse `text/plain` or `multipart/form-data` into the same model as JSON → forge with a simple content type (no preflight).
+
+## 7b. Fetch Metadata (`Sec-Fetch-Site`) policy gaps
+
+| Server policy | Gap to test | Route |
+|---|---|---|
+| rejects only `cross-site` | `same-site` accepted | sibling-subdomain XSS or takeover sends the request |
+| header absent -> allow (fail-open, e.g. Go `http.CrossOriginProtection` when neither `Sec-Fetch-Site` nor `Origin` is present) | requests without the header | clients or proxies that strip it; confirm in the target's real browser before reporting |
+| safe methods exempt (GET/HEAD/OPTIONS) | state-changing GET, GraphQL mutations over GET, `?_method=` overrides | top-level GET navigation |
+| any header check | request is same-origin | client-side path traversal in a front-end `fetch()` path (CSPT2CSRF, `godmode-cspt`) |
+
+Browsers set `Sec-Fetch-*` themselves and page JS cannot change them, so do not report "header spoofing" from Burp as a bypass: it is not reachable from a victim's browser.
 
 ## 8. CORS-assisted CSRF (when a custom header is required)
 

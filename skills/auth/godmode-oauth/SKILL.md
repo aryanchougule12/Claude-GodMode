@@ -1,7 +1,7 @@
 ---
 name: godmode-oauth
 description: "OAuth 2.0 / OpenID Connect attacks for authorized testing: redirect_uri validation bypass (path confusion, parameter pollution, suffix/subdomain tricks, open-redirect chaining), authorization-code and token leakage via Referer/redirect, missing/weak state leading to login CSRF and account takeover, PKCE downgrade, implicit-flow token theft, 'Sign in with X' account linking takeover, OIDC id_token flaws (missing iss/aud/nonce validation, alg confusion), and scope/consent abuse. Covers mapping the flow, intercepting authorization/token/userinfo requests, and Burp-driven PoC. Load when testing SSO, 'Login with Google/Facebook/GitHub', authorization endpoints, or any OAuth/OIDC callback."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: auth
 surface: "OAuth 2.0 / OpenID Connect SSO"
@@ -34,8 +34,10 @@ cwe:
   - CWE-287
 owasp:
   - "A07:2021"
+  - "A07:2025"
   - "A01:2021"
-  - "WSTG-ATHZ-01"
+  - "A01:2025"
+  - "WSTG-ATHZ-05"
 capec:
   - CAPEC-196
 tools:
@@ -65,10 +67,18 @@ sources:
     url: "https://www.usenix.org/system/files/sec25_slides_luo-kaixuan.pdf"
     date: "2025-08"
     kind: talk
-  - title: "Innocenti et al. — OAuth redirect_uri path-confusion study (ACM CCS)"
+  - title: "Innocenti, Golinelli, Onarlioglu, Mirheidari, Crispo, Kirda — OAuth 2.0 Redirect URI Validation Falls Short, Literally (ACSAC 2023)"
     url: "https://iris.unitn.it/retrieve/b509e005-69be-453d-9996-2b4f27d3bdea/3627106.3627140.pdf"
-    date: "2023"
+    date: "2023-12"
     kind: research
+  - title: "PortSwigger Research — Top 10 web hacking techniques of 2024 (#10: Hijacking OAuth flows via cookie tossing)"
+    url: "https://portswigger.net/research/top-10-web-hacking-techniques-of-2024"
+    date: "2025-02-04"
+    kind: research
+  - title: "NVD — CVE-2026-27804 (Parse Server Google auth adapter accepts alg none)"
+    url: "https://nvd.nist.gov/vuln/detail/CVE-2026-27804"
+    date: "2026-02-25"
+    kind: cve
   - title: "HackTricks — OAuth to Account Takeover"
     url: "https://book.hacktricks.xyz/pentesting-web/oauth-to-account-takeover"
     kind: research
@@ -78,7 +88,7 @@ sources:
     kind: standard
   - title: "Snyk Labs — Hijacking OAuth flows via cookie tossing"
     url: "https://labs.snyk.io/resources/hijacking-oauth-flows-via-cookie-tossing/"
-    date: "2024-11"
+    date: "2024-11-26"
     kind: research
 ---
 
@@ -181,7 +191,7 @@ https://sub.client.example.com/callback                         # wildcard-subdo
 redirect_uri points at a legit endpoint on client that itself open-redirects to attacker
 ```
 
-Path-confusion and parameter-pollution against real IdPs is documented (Innocenti et al.). If you can't move the host, find an **open redirect on the registered domain** and chain it: the code lands on the trusted callback, which forwards it (in the URL or `Referer`) to you.
+Path confusion and parameter pollution against `redirect_uri` checks were confirmed on 16 popular IdPs by Innocenti et al. (ACSAC 2023). If you can't move the host, find an **open redirect on the registered domain** and chain it: the code lands on the trusted callback, which forwards it (in the URL or `Referer`) to you.
 
 ### 2. Authorization code / token leakage
 
@@ -291,11 +301,11 @@ Verify any CVE and version against the vendor advisory before reporting.
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
 | 2026 | **OAuth 2.0 Security BCP update draft** (`draft-ietf-oauth-security-topics-update`) — extends RFC 9700 with threats found since; watch for new redirect/mix-up guidance | all OAuth 2.0 deployments | IETF datatracker; not yet final — track for the current baseline |
-| 2025-01 | **RFC 9700 BCP** — mandates exact `redirect_uri` match, PKCE for all code flows, deprecates implicit, requires nonce/state binding | all OAuth 2.0 deployments | authoritative current guidance |
-| 2024-11 | **OAuth flow hijack via cookie tossing** — overwrite the client's pre-auth/state cookie from a sibling subdomain; GitPod fix used `__Host-` prefix | multi-subdomain OAuth clients | Snyk Labs; CVE-2024-21583 (GitPod) — verify version |
-| 2023 | **redirect_uri path confusion / parameter pollution** across 16 IdPs | loose redirect matching | Innocenti et al., ACM CCS |
+| 2025-01 | **RFC 9700 BCP** — exact string match of `redirect_uri` (§4.1.3); PKCE MUST for public clients, RECOMMENDED for confidential ones (§2.1.1); AS must reject a `code_verifier` when no challenge was sent (PKCE downgrade, §4.8.2); implicit grant SHOULD NOT be used (§2.1.2); mix-up defences (§4.4) | all OAuth 2.0 deployments | authoritative current guidance |
+| 2024-11 | **OAuth flow hijack via cookie tossing** (#10, PortSwigger top 10 of 2024) — from a subdomain you control (XSS or user-hosted), set your own session cookie on the parent domain with a more specific `Path` (e.g. the OAuth callback); the victim's provider account gets linked to *your* account | multi-subdomain OAuth clients | Snyk Labs (Elliot Ward); GitPod CVE-2024-21583, fixed with a `__Host-` cookie |
+| 2023-12 | **redirect_uri path confusion / parameter pollution** across 16 IdPs | loose redirect matching | Innocenti et al., ACSAC 2023 |
 | 2025-08 | **COAT / CORF** — cross-app OAuth account takeover & request forgery in integration platforms | iPaaS / connected-app ecosystems; e.g. CVE-2023-36019 (Power Automate, CVSS 9.6) | USENIX Security 2025 |
-| ongoing | **OIDC adapter algorithm confusion** — e.g. Parse Server OAuth adapters (reported CVSS ~9.3) | SSO adapters mishandling id_token alg | verify exact CVE/version vs vendor advisory; pivots to `godmode-jwt` |
+| 2026-02/03 | **Social-login adapters trusting the id_token header** — Parse Server Google adapter accepted `alg:none` (CVE-2026-27804, fixed 8.6.3); Google/Apple/Facebook adapters skipped `aud` when the client id was unset (CVE-2026-30863, fixed 8.6.10) | SSO adapters verifying id_tokens themselves | cvelistV5 (CVSS 4.0 9.3 each); pivots to `godmode-jwt` |
 | ongoing | **PKCE downgrade** — AS accepts verifier without a prior challenge | code flows that don't bind challenge<->verifier | RFC 9700 §4.8 |
 | ongoing | **Account-linking takeover via missing state/email_verified** | "Sign in with X" | PortSwigger / HackTricks |
 
@@ -316,7 +326,7 @@ Verify any CVE and version against the vendor advisory before reporting.
 ## Remediation
 
 - **Exact-match `redirect_uri`** against a pre-registered allowlist (full scheme+host+path), no wildcards, no prefix/suffix matching, no post-registration normalization surprises (RFC 9700).
-- **PKCE (S256) for every code flow**, including confidential clients; enforce challenge<->verifier binding so a verifier is rejected without a prior challenge.
+- **PKCE (S256) for every code flow** (RFC 9700: MUST for public clients, RECOMMENDED for confidential); enforce challenge<->verifier binding so a verifier is rejected without a prior challenge (§4.8.2).
 - **Deprecate implicit/hybrid**; use the authorization-code grant with PKCE.
 - **Bind `state` and `nonce`** to the user session and validate on return; treat absence as failure.
 - **Validate `id_token` fully:** signature (pinned alg), `iss`, `aud`==client_id, `exp`, and `nonce` match; check `azp` with multiple audiences.
@@ -346,13 +356,15 @@ Verify any CVE and version against the vendor advisory before reporting.
 
 ## Key References
 
-- CWE-601 (open redirect), CWE-352 (CSRF), CWE-287; OWASP A07:2021, A01:2021, WSTG-ATHZ-01; CAPEC-196; ATT&CK T1550.001, T1528.
+- CWE-601 (open redirect), CWE-352 (CSRF), CWE-287; OWASP A07:2021/A07:2025, A01:2021/A01:2025, WSTG-ATHZ-05 (Testing for OAuth Weaknesses); CAPEC-196; ATT&CK T1550.001, T1528.
 - PortSwigger Web Security Academy — OAuth 2.0 vulnerabilities — https://portswigger.net/web-security/oauth
 - RFC 9700 — OAuth 2.0 Security Best Current Practice — https://www.rfc-editor.org/rfc/rfc9700.html
 - Praetorian — Attacking and Defending OAuth 2.0 — https://praetorian.com/blog/attacking-and-defending-oauth-2
 - USENIX Security 2025 — Cross-App OAuth ATO (COAT/CORF) — https://www.usenix.org/system/files/sec25_slides_luo-kaixuan.pdf
-- Innocenti et al. — redirect_uri path confusion study — https://iris.unitn.it/retrieve/b509e005-69be-453d-9996-2b4f27d3bdea/3627106.3627140.pdf
+- Innocenti et al. — OAuth 2.0 Redirect URI Validation Falls Short, Literally (ACSAC 2023) — https://iris.unitn.it/retrieve/b509e005-69be-453d-9996-2b4f27d3bdea/3627106.3627140.pdf
 - IETF — draft-ietf-oauth-security-topics-update — https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-update
-- Snyk Labs — Hijacking OAuth flows via cookie tossing (2024) — https://labs.snyk.io/resources/hijacking-oauth-flows-via-cookie-tossing/
+- Snyk Labs — Hijacking OAuth flows via cookie tossing (Elliot Ward, 2024-11-26) — https://labs.snyk.io/resources/hijacking-oauth-flows-via-cookie-tossing/
+- PortSwigger — Top 10 web hacking techniques of 2024 — https://portswigger.net/research/top-10-web-hacking-techniques-of-2024
+- NVD — CVE-2026-27804 (Parse Server alg:none) — https://nvd.nist.gov/vuln/detail/CVE-2026-27804
 - HackTricks — OAuth to Account Takeover — https://book.hacktricks.xyz/pentesting-web/oauth-to-account-takeover
 - Companion files: [`arsenal.md`](arsenal.md) (full attack set), [`bypasses.md`](bypasses.md) (validation-bypass playbook).

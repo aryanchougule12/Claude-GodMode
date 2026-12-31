@@ -1,6 +1,6 @@
 # Authentication-Bypass Arsenal — `godmode-auth-bypass`
 
-Exhaustive, copy-paste set for authorized auth-flow testing. `SKILL.md` carries the curated subset and methodology. Use test accounts you control; throttle brute-force to agreed limits; never lock out or take over real users.
+Copy-paste set for authorized auth-flow testing. `SKILL.md` carries the curated subset and methodology. Use test accounts you control; throttle brute-force to agreed limits; never lock out or take over real users.
 
 ---
 
@@ -79,7 +79,7 @@ hydra -L users.txt -P top-passwords.txt target https-post-form \
 ```text
 # Spray ONE password across MANY users (dodges per-account lockout); wait out windows:
 round1: Spring2026!     round2: <Company>2026!     round3: Welcome1
-# See bypasses.md for the full rate-limit/lockout bypass ladder.
+# Lockout notes: bypasses.md. Rate-limit bypass ladder: godmode-api-abuse.
 ```
 
 ## 8. Password-reset attacks

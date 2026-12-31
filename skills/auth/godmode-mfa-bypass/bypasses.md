@@ -4,16 +4,16 @@ Each bypass is tied to the control it defeats and the observable it leaves. Auth
 
 ---
 
-## 1. OTP rate-limit bypass ladder (counter keyed wrongly / not atomic)
+## 1. OTP rate-limit bypass (summary; canonical ladder in `godmode-api-abuse`)
 
-| Counter keyed on | Bypass |
+The generic ladder (forwarding-header rotation, identifier and path mutation, batching, shadow endpoints) lives in the `bypasses.md` of `godmode-api-abuse`. OTP-specific checks:
+
+| Counter weakness | Bypass |
 |---|---|
-| source IP | rotate `X-Forwarded-For`, `X-Real-IP`, `True-Client-IP`, `CF-Connecting-IP`, `Forwarded` |
-| exact account string | vary case/format of the identifier |
-| attempt count persisted lazily | **single-packet race** (HTTP/2): fire 20–30 codes before the counter writes (GHSA-v6pg-v89r-w8wr class — reached ~2500 req/s in testing) |
-| the verify endpoint | hit an equivalent endpoint (mobile API, GraphQL mutation, legacy `/v1`) |
+| attempt count persisted lazily | **single-packet race** (HTTP/2): fire 20-30 codes before the counter writes (GHSA-v6pg-v89r-w8wr class) |
 | counter reset by resend | call `/2fa/resend` to reset the attempt budget |
 | per-flow budget | restart the whole login flow for a fresh budget |
+| factor checked only on one path | verify the code on the mobile API / GraphQL mutation that shares the OTP store |
 
 ```text
 # Turbo Intruder single-packet template (HTTP/2):
@@ -49,8 +49,10 @@ Each bypass is tied to the control it defeats and the observable it leaves. Auth
 ```text
 # Offer/force a weaker enrolled factor:
 - "use another method" / "can't use your passkey?" -> SMS/TOTP/push, then AiTM-relay that factor
-- AiTM phishlet JS detects the passkey prompt and steers to a weaker flow (Tycoon 2FA-style)
-- cross-device (QR/hybrid) fallback channel abuse
+- AiTM proxy spoofs a user agent the IdP does not offer FIDO2 for (Proofpoint 2025-08: Safari on
+  Windows vs Entra ID) -> victim falls back to another enrolled method
+- AiTM proxy rewrites the relayed MFA choice page to remove the passkey option, or selects the SSO
+  password fallback (Push Security 2025-07; Tycoon kit JS against Google accounts)
 # Recovery-path downgrade: disable/replace MFA with only first-factor + a weak backup code.
 # NOTE: passkey-ONLY flows with no weaker fallback are NOT downgradable this way — report honestly.
 ```

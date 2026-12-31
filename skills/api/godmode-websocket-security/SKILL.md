@@ -1,7 +1,7 @@
 ---
 name: godmode-websocket-security
 description: "WebSocket (ws/wss) security testing for authorized engagements: handshake and authentication flaws, cross-site WebSocket hijacking (CSWSH) from missing Origin validation plus cookie-based auth, origin-validation bypass, message injection (XSS, SQLi, command injection, and other sinks delivered over WS frames), input tampering of real-time/chat/trading/notification channels, token-in-URL leakage, and lack of message-rate limiting. Covers the Upgrade handshake, Sec-WebSocket-* headers, and tooling (Burp WebSocket tooling / repeater, wsrepl, websocat, browser PoC pages). Load when testing any WebSocket endpoint, a real-time feature, or triaging a suspected CSWSH or WS message-injection flaw."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: api
 surface: "WebSocket (ws/wss) application"
@@ -34,6 +34,8 @@ cwe:
   - CWE-89
 owasp:
   - "WSTG-CLNT-10"
+  - "A01:2025"
+  - "A07:2025"
   - "API2:2023"
   - "API8:2023"
 capec:
@@ -85,10 +87,18 @@ sources:
     url: "https://nvd.nist.gov/vuln/detail/CVE-2026-27977"
     date: "2026"
     kind: cve
-  - title: "Vite advisory — dev server allowed IP-address Origin headers enabling CSWSH (CVE-2025-30360)"
-    url: "https://github.com/vitejs/vite/security/advisories"
-    date: "2025"
+  - title: "webpack-dev-server advisory GHSA-9jgg-88mc-972h — IP-address Origin headers always allowed, CSWSH source theft (CVE-2025-30360, fixed 5.2.1)"
+    url: "https://github.com/webpack/webpack-dev-server/security/advisories/GHSA-9jgg-88mc-972h"
+    date: "2025-06-03"
     kind: advisory
+  - title: "Vitest advisory GHSA-9crc-q9x8-hgqq — CSWSH to RCE on the Vitest API server (CVE-2025-24964)"
+    url: "https://github.com/vitest-dev/vitest/security/advisories/GHSA-9crc-q9x8-hgqq"
+    date: "2025-02-04"
+    kind: advisory
+  - title: "CVE-2025-24010 — Vite dev server: no Origin validation on WebSocket connections"
+    url: "https://www.cve.org/CVERecord?id=CVE-2025-24010"
+    date: "2025-01-20"
+    kind: cve
   - title: "PortSwigger — Single-packet attack / HTTP desync context for upgrade smuggling"
     url: "https://portswigger.net/research/smashing-the-state-machine"
     date: "2023-08"
@@ -268,10 +278,11 @@ Keep dated and sourced; verify CVE numbers against the vendor advisory before re
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
-| 2026 | **CVE-2026-27977 (Next.js)** — in `next dev`, an `Origin: null` request bypassed the HMR WebSocket CSRF/origin check even with `allowedDevOrigins` set; sandboxed/opaque contexts could connect. Affected 16.0.1–16.1.6, fixed **16.1.7** (GHSA-jcc7-9wpm-mj36). The canonical "`null` origin as an allowlist hole" case | Next.js dev servers on untrusted networks | NVD / Vercel advisory (verified) |
-| 2025 | **CVE-2025-30360 (Vite)** — dev server's origin handling always allowed IP-address `Origin` headers → CSWSH; source can leak on non-Chromium browsers (CVSS ~6.5) | Vite dev server exposed on LAN | Vite advisory / CVE DBs (verify range) |
-| 2025 | **CVE-2025-24964 (Vitest)** — visiting a malicious page while the Vitest API server runs → CSWSH → **RCE**. Shows WS hijack can reach code execution on dev tooling | Vitest API server | CVE DBs (verify before citing) |
-| 2025–26 | **Unconditional `CheckOrigin`/early-return bypasses** — WS upgraders returning `true` for any origin or short-circuiting the check (e.g. MeshCentral CVE-2026-66420, Nginx-UI <2.3.5, Mailpit CVE-2026-22689, Traccar `/api/socket` CVE-2025-68930). Grep server code for `CheckOrigin: func(...) bool { return true }` | gorilla/websocket & similar servers | CVE DBs / Checkmarx (verify each range) |
+| 2026 | **CVE-2026-27977 (Next.js)** — in `next dev`, an `Origin: null` request bypassed the HMR WebSocket CSRF/origin check even with `allowedDevOrigins` set; sandboxed/opaque contexts could connect. Affected 16.0.1–16.1.6, fixed **16.1.7** (GHSA-jcc7-9wpm-mj36). The canonical "`null` origin as an allowlist hole" case | Next.js dev servers on untrusted networks | cvelistV5 record + GHSA-jcc7-9wpm-mj36 (checked 2026-12-31) |
+| 2025-06 | **CVE-2025-30360 (webpack-dev-server)** — the Origin check added for CVE-2018-14732 always allowed IP-address `Origin` headers, so a page served from an IP could open the dev WebSocket and steal source on non-Chromium browsers (CVSS 6.5) | webpack-dev-server < 5.2.1 | GHSA-9jgg-88mc-972h (cvelistV5) |
+| 2025-01 | **CVE-2025-24010 (Vite)** — no Origin validation on the dev server's WebSocket plus permissive default CORS let any site send requests and read responses | Vite < 4.5.6, 5.0.0 to < 5.4.12, 6.0.0 to < 6.0.9 | cvelistV5 record |
+| 2025-02 | **CVE-2025-24964 (Vitest)** — the `api` WebSocket server (enabled by Vitest UI) checked no Origin and had no auth → CSWSH → **RCE** | Vitest < 1.6.1, 2.0.0 to < 2.1.9, 3.0.0 to < 3.0.5 | GHSA-9crc-q9x8-hgqq (cvelistV5) |
+| 2025–26 | **Unconditional `CheckOrigin`/early-return bypasses** — WS upgraders returning `true` for any origin or short-circuiting the check (MeshCentral 1.1.21 CVE-2026-66420: unconditional early return in `CheckWebServerOriginName()` with self-signed certs; Mailpit < 1.28.2 CVE-2026-22689: any origin accepted; Traccar ≤ 6.11.1 `/api/socket` CVE-2025-68930: no Origin check). Grep server code for `CheckOrigin: func(...) bool { return true }` | gorilla/websocket & similar servers | cvelistV5 records (checked 2026-12-31) |
 | ongoing | **CSWSH via missing Origin validation + cookie auth** (CWE-1385) | cookie-auth WS without per-handshake CSRF token | PortSwigger CSWSH; MITRE CWE-1385 |
 | ongoing | **SameSite as the modern mitigation** — `SameSite=Lax/Strict` on the session cookie breaks most CSWSH; `SameSite=None` (or token-not-cookie auth being absent) re-opens it | browser-delivered handshakes | OWASP WebSocket Cheat Sheet |
 | ongoing | **WAF-blind message injection** — XSS/SQLi/command payloads over WS frames bypass HTTP-body WAFs | apps parsing WS frames into sinks | HackTricks WebSocket Attacks |
@@ -363,7 +374,7 @@ Cookie: session=<victim session>
 
 ## Key References
 
-- CWE-1385 (missing origin validation in WebSockets), CWE-352 (CSRF), CWE-346 (origin validation error), CWE-79 (XSS), CWE-89 (SQLi); OWASP WSTG-CLNT-10; CAPEC-62 (CSRF), CAPEC-384; ATT&CK T1190, T1557.
+- CWE-1385 (missing origin validation in WebSockets), CWE-352 (CSRF), CWE-346 (origin validation error), CWE-79 (XSS), CWE-89 (SQLi); OWASP WSTG-CLNT-10, A01:2025, A07:2025, API2:2023, API8:2023; CAPEC-62 (CSRF), CAPEC-384; ATT&CK T1190, T1557.
 - PortSwigger — Testing for WebSockets vulnerabilities & CSWSH — https://portswigger.net/web-security/websockets and https://portswigger.net/web-security/websockets/cross-site-websocket-hijacking
 - OWASP WSTG — Testing WebSockets (WSTG-CLNT-10) — https://owasp.org/www-project-web-security-testing-guide/
 - OWASP — WebSocket Security Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html
@@ -371,3 +382,4 @@ Cookie: session=<victim session>
 - Doyensec — wsrepl — https://github.com/doyensec/wsrepl
 - HackTricks — WebSocket Attacks — https://book.hacktricks.xyz/pentesting-web/websocket-attacks
 - RFC 6455 — The WebSocket Protocol — https://datatracker.ietf.org/doc/html/rfc6455
+- Dev-server CSWSH advisories — Next.js GHSA-jcc7-9wpm-mj36 (CVE-2026-27977), webpack-dev-server GHSA-9jgg-88mc-972h (CVE-2025-30360), Vitest GHSA-9crc-q9x8-hgqq (CVE-2025-24964); Vite CVE-2025-24010 — https://www.cve.org/CVERecord?id=CVE-2025-24010

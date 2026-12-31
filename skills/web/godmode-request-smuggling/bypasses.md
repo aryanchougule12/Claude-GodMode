@@ -23,6 +23,9 @@ Desync is a premier bypass primitive: the front-end WAF/proxy inspects the *visi
 | both `Content-Length` and `Transfer-Encoding` present | a tier that "best-effort parses" instead of rejecting |
 | duplicate `Content-Length` with different values | last/first-wins divergence |
 | `Content-Length: +34` / leading zeros / whitespace | lenient numeric parsing |
+| two **identical** valid `Content-Length` headers | tiers that de-duplicate vs tiers that fall back to length 0 (CL.0; Kettle, HTTP Terminator, 2026-08-05) |
+| `Content-Type: multipart/byteranges` on a request | parsers that share response code and treat the body as self-delimiting (CL.0; same source) |
+| HTTP/1.0 request line + `Transfer-Encoding: chunked` or `gzip` | tiers that ignore TE on 1.0 vs tiers that honour it (CL.0; same source) |
 
 ## 3. Chunk-framing mutations
 
@@ -59,6 +62,17 @@ Many WAFs don't model the 100-continue dance; the front/back disagreement forwar
 uninspected body as the next request.
 ```
 
+## 6b. CRLF in the path at an Nginx-family proxy
+
+```text
+proxy_pass http://backend$uri;  ($uri is URL-decoded, so %0d%0a becomes a real CRLF upstream)
+GET /%20HTTP/1.1%0d%0aTransfer-Encoding:%20chunked%0d%0aFoo:%20bar HTTP/1.1  -> header injection upstream
+```
+Defeats: front-end header normalisation and WAF rules that only inspect real request headers; the injected
+`Transfer-Encoding` or `Expect` exists only on the upstream hop. Same patterns in OpenResty and Tengine.
+Source: Stacey and Righi, "CRLF-powered desync attacks", 2026-08-05. Fix: no `$uri`/`$document_uri` in
+`proxy_pass` or `return`.
+
 ## 7. Request tunnelling (carry a blocked payload to the back-end)
 
 ```text
@@ -70,4 +84,4 @@ Combine with a reflecting endpoint to also capture the victim's Cookie/Authoriza
 ---
 
 ## Detection note (for the report)
-Tells: a request carrying both `Content-Length` and `Transfer-Encoding`; obfuscated/duplicate/space-folded TE headers; CRLF bytes inside HTTP/2 header values post-downgrade; smuggled method/path lines that appear only in origin logs, never the edge's; back-end socket-timeout spikes; and one user's response served to another. The finding is the **front/back parsing disagreement** itself — name the exact tier and mutation. Remediation: HTTP/2 end-to-end (kill the downgrade), reject ambiguous framing at every tier rather than best-effort parsing, strip CRLF before downgrade, and verify body consumption on "bodyless" routes to close CL.0/0.CL.
+Tells: a request carrying both `Content-Length` and `Transfer-Encoding`; duplicate `Content-Length` headers (even identical); request-side `multipart/byteranges`; `%0d%0a` in paths at an Nginx tier; obfuscated/duplicate/space-folded TE headers; CRLF bytes inside HTTP/2 header values post-downgrade; smuggled method/path lines that appear only in origin logs, never the edge's; back-end socket-timeout spikes; and one user's response served to another. The finding is the **front/back parsing disagreement** itself — name the exact tier and mutation. Remediation: HTTP/2 end-to-end (kill the downgrade), reject ambiguous framing at every tier rather than best-effort parsing, strip CRLF before downgrade, and verify body consumption on "bodyless" routes to close CL.0/0.CL.

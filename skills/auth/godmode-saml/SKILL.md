@@ -1,7 +1,7 @@
 ---
 name: godmode-saml
-description: "SAML SSO attacks for authorized testing: XML Signature Wrapping (XSW1-8), signature exclusion/stripping, XML comment and canonicalization injection to truncate NameID, parser-differential bypass (REXML vs Nokogiri, ruby-saml CVE-2024-45409 / CVE-2025-25291/25292), XXE in SAML messages, assertion/response replay, recipient/audience/InResponseTo confusion, and IdP/SP metadata spoofing. Covers decoding SAMLRequest/Response (deflate+base64), SAML Raider and manual assertion forging, and signature-validation triage. Load when testing SAML SSO, an ACS endpoint, SAMLResponse/SAMLRequest parameters, or IdP-initiated login."
-version: "1.1.0"
+description: "SAML SSO attacks for authorized testing: XML Signature Wrapping (XSW1-8), signature exclusion/stripping, XML comment and canonicalization injection to truncate NameID, parser-differential bypass (REXML vs Nokogiri, ruby-saml CVE-2024-45409 / CVE-2025-25291/25292 / CVE-2025-66567/66568), XXE in SAML messages, assertion/response replay, recipient/audience/InResponseTo confusion, and IdP/SP metadata spoofing. Covers decoding SAMLRequest/Response (deflate+base64), SAML Raider and manual assertion forging, and signature-validation triage. Load when testing SAML SSO, an ACS endpoint, SAMLResponse/SAMLRequest parameters, or IdP-initiated login."
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: auth
 surface: "SAML 2.0 single sign-on (SP/IdP)"
@@ -33,7 +33,9 @@ cwe:
   - CWE-611
 owasp:
   - "A07:2021"
+  - "A07:2025"
   - "A02:2021"
+  - "A04:2025"
 capec:
   - CAPEC-473
 tools:
@@ -70,14 +72,26 @@ sources:
   - title: "OWASP — SAML Security Cheat Sheet"
     url: "https://cheatsheetseries.owasp.org/cheatsheets/SAML_Security_Cheat_Sheet.html"
     kind: standard
-  - title: "PortSwigger Research — SAML roulette: the hacker always wins"
+  - title: "PortSwigger Research — SAML roulette: the hacker always wins (Gareth Heyes)"
     url: "https://portswigger.net/research/saml-roulette-the-hacker-always-wins"
-    date: "2025"
+    date: "2025-03-18"
     kind: research
-  - title: "PortSwigger Research — The Fragile Lock: Novel Bypasses for SAML Authentication (Zak Fedotkin, Black Hat EU 2025)"
+  - title: "PortSwigger Research — The Fragile Lock: Novel Bypasses For SAML Authentication (Zakhar Fedotkin; BH EU 2025 slides)"
     url: "https://portswigger.net/research/the-fragile-lock"
-    date: "2025-12"
-    kind: talk
+    date: "2025-12-10"
+    kind: research
+  - title: "GitHub Advisory — ruby-saml CVE-2025-66568 void canonicalization (GHSA-x4h9-gwv3-r4m4)"
+    url: "https://github.com/SAML-Toolkits/ruby-saml/security/advisories/GHSA-x4h9-gwv3-r4m4"
+    date: "2025-12-09"
+    kind: advisory
+  - title: "GitHub Advisory — ruby-saml CVE-2025-66567 incomplete fix for CVE-2025-25292 (GHSA-9v8j-x534-2fx3)"
+    url: "https://github.com/SAML-Toolkits/ruby-saml/security/advisories/GHSA-9v8j-x534-2fx3"
+    date: "2025-12-09"
+    kind: advisory
+  - title: "GitHub Advisory — ruby-saml CVE-2025-54572 DoS (Base64 check before size limit) (GHSA-rrqh-93c8-j966)"
+    url: "https://github.com/SAML-Toolkits/ruby-saml/security/advisories/GHSA-rrqh-93c8-j966"
+    date: "2025-07-30"
+    kind: advisory
   - title: "GitLab Advisory DB — ruby-saml CVE-2025-66567 / CVE-2025-66568"
     url: "https://advisories.gitlab.com/gem/ruby-saml/CVE-2025-66567/"
     date: "2025-12"
@@ -155,8 +169,8 @@ Identify the signature scope precisely:
 #   canonicalization, namespace confusion). A known-vulnerable version is often the fastest win.
 
 # TRIAGE 6 — comment / canonicalization
-#   Inject <!----> into NameID; test C14N edge cases (CVE-2025-66568-class) that let a wrapped,
-#   unsigned node slip past verification.
+#   Inject <!----> into NameID; test canonicalization failure (CVE-2025-66568 void C14N: a relative
+#   namespace URI such as xmlns:ns="1" inside the signed node) that lets a wrapped node pass.
 ```
 
 Decision tree (cheapest structural win first):
@@ -222,8 +236,12 @@ When signature verification and assertion extraction use **two different XML par
 ```text
 # ruby-saml used REXML (verify) and Nokogiri (read), which returned different nodes
 # for the same XPath -> full SSO auth bypass. (GitHub Security Lab, 2025)
-#   CVE-2024-45409  — incorrect XPath selector / signature not properly verified (<=1.16.0; fix 1.17.0, 1.12.3)
-#   CVE-2025-25291 / CVE-2025-25292 — REXML vs Nokogiri parser differential (<=1.17.0)
+#   CVE-2024-45409  — Response signature not properly verified (fix 1.12.3 / 1.17.0)
+#   CVE-2025-25291 / CVE-2025-25292 — REXML vs Nokogiri parser differential (fix 1.12.4 / 1.18.0)
+#   CVE-2025-66567 — incomplete fix of 25292 (1.12.4 still bypassable; fix 1.18.0)
+#   CVE-2025-66568 — void canonicalization: libxml2 C14N returns "" and the digest is taken over it (fix 1.18.0)
+# Signature source for these: any XML the IdP already signs (metadata, ?sign=true metadata,
+#   signed error responses, WS-Fed metadata), not only a captured login response ("The Fragile Lock").
 # Test any SAML library for: does it verify and read with the same parser & the same node?
 ```
 
@@ -282,17 +300,19 @@ Verify every CVE and version against the vendor advisory before reporting.
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
-| 2025-12 | **CVE-2025-66568 (ruby-saml) "The Fragile Lock"** — libxml2 **canonicalization** flaw enables signature wrapping; CVSS ~9.3 | ruby-saml ≤1.18.0 (upgrade 1.18.1+) | PortSwigger (Zak Fedotkin, Black Hat EU); GitLab advisory |
-| 2025-12 | **CVE-2025-66567 (ruby-saml)** — namespace-handling auth bypass; **incomplete fix for CVE-2025-25292** | ruby-saml ≤1.12.4 | PortSwigger "The Fragile Lock"; advisory published 2025-12-08 |
-| 2025 | **CVE-2025-54572 (ruby-saml)** — further bypass; fixed 1.18.1 | ruby-saml <1.18.1 | upgrade target is 1.18.1+, not just 1.18.0 |
-| 2025 | **"SAML roulette"** — namespace confusion + XML round-trip; unauthenticated access to any app using ruby-saml | ruby-saml-based SPs | PortSwigger Research |
-| 2025-03 | **CVE-2025-25291 / CVE-2025-25292 (ruby-saml)** — REXML vs Nokogiri parser differential | ruby-saml ≤1.17.0 (fix 1.12.4 / 1.18.0) | GitHub Security Lab "Sign in as anyone" |
-| 2024-09 | **CVE-2024-45409 (ruby-saml)** — signature not properly verified via incorrect XPath selector | ruby-saml ≤1.16.0 (fix 1.17.0 / 1.12.3), CVSS 9.8 | NVD; enabled full SSO bypass |
+| 2025-12 | **"The Fragile Lock"** (Zakhar Fedotkin, PortSwigger, 2025-12-10; BH EU 2025 slides) — attribute pollution (`ID` vs `samlp:ID` resolved differently by libxml2 and REXML), namespace confusion (REXML treats `xmlns`/`xml` as plain attributes), **void canonicalization** (a relative namespace URI such as `xmlns:ns="1"` makes libxml2 C14N fail, Nokogiri returns `""`, the digest is computed over the empty string -> "Golden SAML Response"), and reuse of any IdP-signed XML (signed metadata, signed error responses, WS-Fed metadata) as the signature source | ruby-saml < 1.18.0, php-saml, xmlseclibs < 3.1.4; XMLSec Library and Shibboleth xmlsectool not affected | PortSwigger Research; Burp extension d0ge/XSW |
+| 2025-12 | **CVE-2025-66568 (ruby-saml)** — libxml2 canonicalization returns an empty string on invalid input and ruby-saml digests it as if C14N succeeded -> signature wrapping. CVSS 4.0 9.3 | ruby-saml < 1.18.0 (1.12.4 still affected); fixed **1.18.0** | GHSA-x4h9-gwv3-r4m4; cited by "The Fragile Lock" |
+| 2025-12 | **CVE-2025-66567 (ruby-saml)** — incomplete fix for CVE-2025-25292: REXML vs Nokogiri differential still allows signature wrapping. CVSS 4.0 9.3 | ruby-saml < 1.18.0 (1.12.4 still affected); fixed **1.18.0** | GHSA-9v8j-x534-2fx3 |
+| 2025-03 | **CVE-2025-25291 / CVE-2025-25292 (ruby-saml)** — REXML vs Nokogiri parser differential -> signature wrapping. CVSS 4.0 9.3 | ruby-saml < 1.12.4 and 1.13.0 to < 1.18.0; fixed 1.12.4 / 1.18.0 | GitHub Security Lab "Sign in as anyone" (GHSA-4vc4-m8qh-g8jm, GHSA-754f-8gm6-c4r2) |
+| 2025-03 | **"SAML roulette"** (Gareth Heyes, PortSwigger, 2025-03-18) — XML round-trip (parse, serialize, re-parse mutations via comments/CDATA in a DOCTYPE SYSTEM id) plus namespace confusion through a duplicated DOCTYPE `!ATTLIST`; signature reused from public WS-Federation metadata. Same bug family as CVE-2025-25291/25292 (found independently by GitHub) | ruby-saml SPs; GitLab fixed in 17.9.2 / 17.8.5 / 17.7.7 | PortSwigger Research |
+| 2024-09 | **CVE-2024-45409 (ruby-saml)** — signature of the Response not properly verified (XPath selector): anyone holding any IdP-signed document can forge assertions. CVSS 3.1 10.0 | ruby-saml < 1.12.3 and 1.13.0 to < 1.17.0; fixed 1.12.3 / 1.17.0 | NVD; GHSA-jw9c-mfg7-9rx2 |
 | 2012 | **XML Signature Wrapping (XSW1–8)** — foundational, still effective where sig/app resolve different nodes | any SP with naive sig validation | Somorovsky et al., USENIX |
 | ongoing | **XML comment NameID truncation** | SPs whose text extraction mishandles comment nodes | HackTricks / historical Duo/Uber-class bugs |
 | ongoing | **Cross-SP assertion replay** (missing Audience/Recipient/one-time-use) | multi-SP IdPs | OWASP SAML Cheat Sheet |
 
-The ruby-saml chain (CVE-2024-45409 -> 25291/25292 -> 66567/66568 -> 54572) is the clearest modern lesson: **incremental fixes to signature validation keep failing**. Always check the exact library version against the vendor advisory, and re-test even "patched" SPs for the next wrapping/canonicalization variant.
+Not a bypass: **CVE-2025-54572 (ruby-saml) is a denial of service** — the response is Base64-validated before `message_max_bytesize` is checked, so an oversized message exhausts resources (CVSS 4.0 6.9, affected <= 1.18.0, fixed 1.18.1, GHSA-rrqh-93c8-j966). Upgrade to 1.18.1+ to close it, but do not report it as an authentication bypass, and never send an oversized message to production to "prove" it.
+
+The ruby-saml bypass chain (CVE-2024-45409 -> 25291/25292 -> 66567/66568) is the clearest modern lesson: **incremental fixes to signature validation keep failing**. Always check the exact library version against the vendor advisory, and re-test even "patched" SPs for the next wrapping/canonicalization variant.
 
 ---
 
@@ -315,7 +335,8 @@ The ruby-saml chain (CVE-2024-45409 -> 25291/25292 -> 66567/66568 -> 54572) is t
 - **Use one hardened parser** for both verification and data extraction; resolve the assertion by the same reference the signature covers; reject documents with multiple matching IDs or multiple assertions (this is the CVE-2024-45409 / parser-differential fix).
 - **Disable DTDs/external entities** (XXE-safe parsing).
 - **Enforce replay protection:** one-time-use assertion IDs, `NotOnOrAfter`, `InResponseTo` matching a request you issued, and strict `Recipient`/`AudienceRestriction` checks.
-- Keep SAML libraries patched (ruby-saml ≥ fixed versions; follow the OWASP SAML Cheat Sheet).
+- Keep SAML libraries patched (ruby-saml >= 1.18.1 covers the bypasses above and the CVE-2025-54572 DoS; xmlseclibs >= 3.1.4); follow the OWASP SAML Cheat Sheet.
+- Validate against a strict schema with few extension points, process only the elements the signature covers, and treat a failed or empty canonicalization as a hard error ("The Fragile Lock").
 
 ## Engagement Cheatsheet
 
@@ -341,14 +362,16 @@ The ruby-saml chain (CVE-2024-45409 -> 25291/25292 -> 66567/66568 -> 54572) is t
 
 ## Key References
 
-- CWE-347 (improper signature verification), CWE-287, CWE-611 (XXE); OWASP A07:2021, A02:2021; CAPEC-473; ATT&CK T1606.002, T1550.001.
+- CWE-347 (improper signature verification), CWE-287, CWE-611 (XXE); OWASP A07:2021/A07:2025, A02:2021/A04:2025; CAPEC-473; ATT&CK T1606.002, T1550.001.
 - Somorovsky et al., "On Breaking SAML" (USENIX Security 2012) — https://www.usenix.org/conference/usenixsecurity12/technical-sessions/presentation/somorovsky
 - GitHub Security Lab — "Sign in as anyone" parser differentials (2025) — https://github.blog/security/vulnerability-research/sign-in-as-anyone-bypassing-saml-sso-authentication-with-parser-differentials/
 - NVD — CVE-2024-45409 — https://nvd.nist.gov/vuln/detail/CVE-2024-45409
 - SAML Raider (Compass Security) — https://github.com/CompassSecurity/SAMLRaider
 - OWASP SAML Security Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/SAML_Security_Cheat_Sheet.html
 - PortSwigger Research — SAML roulette: the hacker always wins — https://portswigger.net/research/saml-roulette-the-hacker-always-wins
-- PortSwigger Research — The Fragile Lock (ruby-saml CVE-2025-66567/66568) — https://portswigger.net/research/the-fragile-lock
+- PortSwigger Research — The Fragile Lock (Fedotkin, 2025-12-10) — https://portswigger.net/research/the-fragile-lock
+- PortSwigger Research — SAML roulette (Heyes, 2025-03-18) — https://portswigger.net/research/saml-roulette-the-hacker-always-wins
+- ruby-saml advisories: GHSA-x4h9-gwv3-r4m4 (CVE-2025-66568), GHSA-9v8j-x534-2fx3 (CVE-2025-66567), GHSA-rrqh-93c8-j966 (CVE-2025-54572, DoS) — https://github.com/SAML-Toolkits/ruby-saml/security/advisories
 - GitLab Advisory DB — ruby-saml CVE-2025-66567/66568 — https://advisories.gitlab.com/gem/ruby-saml/CVE-2025-66567/
 - HackTricks — SAML Attacks — https://book.hacktricks.xyz/pentesting-web/saml-attacks
 - Companion files: [`arsenal.md`](arsenal.md) (full attack set), [`bypasses.md`](bypasses.md) (signature-validation bypass playbook).

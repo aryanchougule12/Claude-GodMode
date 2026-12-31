@@ -15,7 +15,7 @@ Transports: JSON POST ; GET ?query= ; application/x-www-form-urlencoded POST ; w
 curl -s https://t.example/graphql -H 'Content-Type: application/json' -d '{"query":"{__typename}"}'
 # GET transport (enables CSRF + cache tricks):
 curl -s 'https://t.example/graphql?query=%7B__typename%7D'
-graphw00f -d -f -t https://t.example/graphql     # engine fingerprint -> predicts defaults/CVEs
+python3 main.py -d -f -t https://t.example/graphql     # engine fingerprint -> predicts defaults/CVEs
 ```
 
 ## 2. Introspection (full schema)
@@ -129,10 +129,10 @@ Move payloads into `variables` to dodge inline-literal WAF signatures:
 ## 9. Tooling
 
 ```bash
-graphw00f -d -f -t https://t.example/graphql                  # engine fingerprint
+python3 main.py -d -f -t https://t.example/graphql                  # engine fingerprint
 clairvoyance -o schema.json https://t.example/graphql -w w.txt # schema w/o introspection
-graphql-cop -t https://t.example/graphql -o json              # batching/introspection/suggestions/DoS audit
-# InQL (Burp): introspection -> auto-generate queries/mutations ; scan for missing object authz
+python3 graphql-cop.py -t https://t.example/graphql -o json              # batching/introspection/suggestions/DoS audit
+# InQL v6 (Burp): generate operations, Points-of-Interest, Schema Bruteforcer, Batch Queries; authz still tested manually with a second token
 # BatchQL: batching & CSRF checks
 ```
 

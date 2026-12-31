@@ -1,8 +1,8 @@
 ---
 name: godmode-web-cache-poisoning
-description: "Web cache poisoning and web cache deception for authorized testing: identify unkeyed inputs (headers, cookies, query params) with Param Miner, poison shared caches via reflected unkeyed headers (X-Forwarded-Host/Scheme, X-Host), fat-GET and body-in-cache-key gaps, malformed Cache-Control framework bugs, parameter cloaking, cache-key normalization/delimiter discrepancies, and internal cache 'entanglement' (resource import, dynamic content). Also covers web cache deception (path/delimiter confusion to cache victims' private pages) per PortSwigger 'Gotta cache 'em all'. Load when the target is behind a CDN/cache (Age/X-Cache/CF-Cache-Status headers), when a reflected header could be cached, or when private responses might be cached under an attacker-chosen key. Companion arsenal.md (unkeyed-input + gadget set) and bypasses.md (cache-key discrepancy tree)."
-version: "1.1.0"
-last_verified: "2026-12-25"
+description: "Web cache poisoning and web cache deception for authorized testing: identify unkeyed inputs (headers, cookies, query params) with Param Miner, poison shared caches via reflected unkeyed headers (X-Forwarded-Host/Scheme, X-Host), fat-GET and body-in-cache-key gaps, framework internal-cache and data-route bugs (Next.js x-now-route-matches / CVE-2024-46982, Nuxt _payload.json / CVE-2025-27415), parameter cloaking, cache-key normalization/delimiter discrepancies, and internal cache 'entanglement' (resource import, dynamic content). Also covers web cache deception (path/delimiter confusion caching victims' private pages). Load when the target is behind a CDN/cache (Age/X-Cache/CF-Cache-Status headers), when a reflected header could be cached, or when private responses might be cached under an attacker-chosen key. Companion arsenal.md and bypasses.md."
+version: "1.2.0"
+last_verified: "2026-12-31"
 category: web
 surface: "Web application behind a CDN / shared cache"
 severity: high
@@ -32,9 +32,11 @@ cwe:
   - CWE-348
 owasp:
   - "A05:2021"
-  - "WSTG-INPV-16"
+  - "A02:2025"
+  - "WSTG-INPV-15"
 capec:
   - CAPEC-141
+  - CAPEC-33
 tools:
   - burp-suite
   - param-miner
@@ -47,6 +49,8 @@ related:
   - godmode-parameter-pollution
   - godmode-xss
   - godmode-waf-bypass
+  - godmode-edge-misconfiguration
+  - godmode-nextjs-rsc
 authorization: required
 sources:
   - title: "PortSwigger — Web cache poisoning (Web Security Academy)"
@@ -74,13 +78,29 @@ sources:
     url: "https://www.usenix.org/conference/usenixsecurity20/presentation/mirheidari"
     date: "2020"
     kind: research
-  - title: "OWASP WSTG — Testing for HTTP Incoming/Caching issues"
-    url: "https://owasp.org/www-project-web-security-testing-guide/"
+  - title: "OWASP WSTG v4.2 — WSTG-INPV-15 Testing for HTTP Splitting Smuggling (closest WSTG test; covers cache poisoning via splitting)"
+    url: "https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/15-Testing_for_HTTP_Splitting_Smuggling"
     kind: standard
-  - title: "NVD — CVE-2024-46982 (Next.js cache poisoning via malformed cache headers)"
-    url: "https://nvd.nist.gov/vuln/detail/CVE-2024-46982"
-    date: "2024-09"
-    kind: cve
+  - title: "Next.js advisory GHSA-gp8f-8m3g-qvj9 — Cache Poisoning (CVE-2024-46982)"
+    url: "https://github.com/vercel/next.js/security/advisories/GHSA-gp8f-8m3g-qvj9"
+    date: "2024-09-17"
+    kind: advisory
+  - title: "Rachid Allam (zhero) — Next.js, cache, and chains: the stale elixir"
+    url: "https://zhero-web-sec.github.io/research-and-things/nextjs-cache-and-chains-the-stale-elixir"
+    date: "2025-01-21"
+    kind: research
+  - title: "Nuxt advisory GHSA-jvhm-gjrh-3h93 — CDN cache poisoning via /?/_payload.json (CVE-2025-27415)"
+    url: "https://github.com/nuxt/nuxt/security/advisories/GHSA-jvhm-gjrh-3h93"
+    date: "2025-03-19"
+    kind: advisory
+  - title: "PortSwigger Research (Zakhar Fedotkin) — Pwned as intended"
+    url: "https://portswigger.net/research/pwned-as-intended"
+    date: "2026-12-12"
+    kind: research
+  - title: "PortSwigger Research (James Kettle) — Can AI do novel security research? Meet the HTTP Terminator (range cache poisoning lead)"
+    url: "https://portswigger.net/research/can-ai-do-novel-security-research"
+    date: "2026-08-05"
+    kind: research
 ---
 
 # Web Cache Poisoning & Deception — Offensive Testing Methodology
@@ -165,9 +185,9 @@ Some stacks read parameters from a **GET request body** but the cache keys only 
 ```http
 GET /?param=benign&cb=UNIQUE HTTP/1.1
 Host: target.example
-Content-Length: 23
+Content-Length: 45
 
-param=<script>...</script>
+param=<script>alert(document.domain)</script>
 ```
 
 Cache keys on `param=benign`; app uses the body value → poisoned entry under a benign-looking key.
@@ -203,6 +223,14 @@ https://target.example/account/settings/nonexistent.css
 # cache stores it under .../nonexistent.css -> attacker fetches the same URL, gets victim data
 ```
 
+### Edge features "working as intended" (2026)
+
+Fedotkin's "Pwned as intended" (PortSwigger, 2026-12-12) looks at CDN and storage features reachable by external clients: S3 `GetObject` response overrides, Wasabi `response-` headers, Envoy internal headers, Akamai Pragma debug headers, EdgeWorkers and NetStorage. The cache-poisoning case: behind Varnish, the response-override query parameters were left out of the cache key, so an override (for example forcing an asset to render inline as `text/html`) could be cached and served for the original asset URL. Test this by adding the storage backend's documented override parameters with a cache-buster and checking whether the overridden response is served for the clean key. Full edge-feature methodology: `godmode-edge-misconfiguration`. The paper's tooling: `github.com/d0ge/bart` (header wordlist, agent skills, uses the Turbo Intruder MCP server) and Bambda checks in `PortSwigger/bambdas`.
+
+### Range-based cache poisoning (research lead, 2026)
+
+Kettle's HTTP Terminator paper (2026-08-05) notes that some servers answer a multi-range `Range` request with `200` instead of `206`, so a cache may store a partial or multipart body as the full object. The paper lists it as a lead, not a proven attack: on an in-scope cached asset with a cache-buster, send `Range: bytes=0-0,1-1` and check whether a `200` comes back and whether the clean key then serves that body.
+
 ### Internal cache entanglement (2020)
 
 Beyond the HTTP cache: resource-import caches, fragment caches, and key-normalization gaps inside the app ("entanglement") can be poisoned even when the outer CDN looks safe. Look for dynamically-generated content that is cached with a flawed internal key (e.g. language/locale, A/B flags) and a reflection into it.
@@ -211,7 +239,7 @@ Beyond the HTTP cache: resource-import caches, fragment caches, and key-normaliz
 
 ## Payload Arsenal
 
-Curated unkeyed-input probes and poisoning gadgets. The **full set** — the exhaustive unkeyed header/cookie/param list, every gadget class (reflected-host → script/redirect, DoS via oversized/illegal values, fat-GET bodies), cache-deception path/delimiter suffixes, and malformed-`Cache-Control` framework bugs — is in [`arsenal.md`](arsenal.md). **Always cache-bust (`?cb=UNIQUE`) and prove on a self-created key.**
+Curated unkeyed-input probes and poisoning gadgets. The **full set** — the exhaustive unkeyed header/cookie/param list, every gadget class (reflected-host → script/redirect, DoS via oversized/illegal values, fat-GET bodies), cache-deception path/delimiter suffixes, and framework internal-cache / data-route bugs (Next.js, Nuxt) — is in [`arsenal.md`](arsenal.md). **Always cache-bust (`?cb=UNIQUE`) and prove on a self-created key.**
 
 ```http
 # Unkeyed-header poisoning probe set (one per request, with a fresh cache-buster):
@@ -257,10 +285,12 @@ GET /?utm=1;callback=malicious&cb=UNIQUE
 | 2020-08 | **Web cache entanglement** — internal/resource-import caches, key normalization | apps with secondary caches, dynamic content | Param Miner itself can miss unkeyed headers in some cases (PortSwigger) |
 | 2020 | **Web cache deception in the wild** — path confusion caches private pages | sites keying on extension/path pattern | USENIX "Cached and Confused" measurement study |
 | 2018-08 | **Practical cache poisoning** — unkeyed headers (`X-Forwarded-Host`, etc.), fat GET, cloaking | reverse-proxy/CDN caches | the foundational methodology (PortSwigger) |
-| 2024-09 | **CVE-2024-46982** — Next.js: a crafted request with malformed `Cache-Control` on a non-dynamic SSR route poisons the CDN cache (injects `pageProps` JSON), causing DoS and, per some reports, script execution in the site context | Next.js 13.5.1–14.2.9 (pages router) | NVD/Vercel advisory (CVSS 7.5); patch 13.5.7 / 14.2.10; no workaround |
-| 2025 | **CVE-2025-27415** — Nuxt cache poisoning (framework cache-key handling) | Nuxt (verify version range) | vendor advisory (verify) |
+| 2026-12 | **Edge features as intended** — storage response-override parameters left out of the Varnish cache key; S3/Wasabi/Envoy/Akamai debug and EdgeWorkers exposure | CDNs and object-storage origins | Fedotkin, "Pwned as intended" (PortSwigger); see `godmode-edge-misconfiguration` |
+| 2026-08 | **Range cache poisoning (lead)** — multi-range request answered `200` not `206` may be cached as the full object | caches in front of range-capable origins | Kettle, HTTP Terminator paper (PortSwigger) |
+| 2024-09 | **CVE-2024-46982** — Next.js Pages Router: the request header `x-now-route-matches` makes a non-dynamic `getServerSideProps` route pass the internal SSG check, so Next.js caches per-request data and sends `Cache-Control: s-maxage=1, stale-while-revalidate` (which upstream CDNs may also cache). Adding `__nextDataReq` caches the JSON `pageProps` for the HTML route (DoS); a value reflected by `getServerSideProps` (user-agent, locale, etc.) is served as `text/html` to later visitors (stored XSS) | Next.js >= 13.5.1 < 13.5.7, >= 14.0.0 < 14.2.10; Pages Router only, non-dynamic SSR routes (`pages/dashboard.tsx`, not `pages/blog/[slug].tsx`); App Router and Vercel-hosted apps not affected | GHSA-gp8f-8m3g-qvj9 (CVSS 7.5, no workaround); zhero, "the stale elixir" (2025-01-21), which notes the `__nextDataReq` part was not covered by the fix |
+| 2025-03 | **CVE-2025-27415** — Nuxt: `/?/_payload.json` renders the page payload as JSON; a CDN that ignores the query string when caching serves that JSON to later visitors (DoS) | Nuxt >= 3.0.0 < 3.16.0 behind a query-ignoring CDN | GHSA-jvhm-gjrh-3h93 |
 
-Cache poisoning/deception is a methodology; product-specific instances get CVEs — verify any CVE/version against the vendor advisory before citing. The 2024–2025 framework CVEs (Next.js, Nuxt) show the modern twist: **SSR/CDN caches keyed loosely around framework-specific headers/props** — look for `Cache-Control`/`pageProps`/RSC-payload handling gaps on meta-framework targets.
+Cache poisoning/deception is a methodology; product-specific instances get CVEs — verify any CVE/version against the vendor advisory before citing. The 2024–2025 framework CVEs (Next.js, Nuxt) show the modern twist: **SSR/CDN caches keyed loosely around framework-specific headers/props** — look for internal-cache headers (`x-now-route-matches`), data-route switches (`__nextDataReq`, `/_payload.json`) and RSC-payload handling gaps on meta-framework targets. Next.js and RSC specifics: `godmode-nextjs-rsc`.
 
 ## Bypass Playbook
 
@@ -324,7 +354,7 @@ curl -sI 'https://target.example/?cb=rand' | grep -iE 'age|x-cache|cf-cache-stat
 
 ## Key References
 
-- CWE-444 (interpretation inconsistency), CWE-525 (sensitive info in cache), CWE-348 (use of less trusted source); OWASP A05:2021; WSTG-INPV-16; CAPEC-141; ATT&CK T1190, T1557.
+- CWE-444 (interpretation inconsistency), CWE-525 (sensitive info in cache), CWE-348 (use of less trusted source); OWASP A05:2021 / A02:2025; WSTG-INPV-15 (v4.2; the WSTG has no dedicated cache-poisoning test); CAPEC-141, CAPEC-33; ATT&CK T1190, T1557.
 - PortSwigger — Web cache poisoning (Academy) — https://portswigger.net/web-security/web-cache-poisoning
 - PortSwigger Research — Practical Web Cache Poisoning (2018) — https://portswigger.net/research/practical-web-cache-poisoning
 - PortSwigger Research — Web Cache Entanglement (2020) — https://portswigger.net/research/web-cache-entanglement
@@ -332,3 +362,8 @@ curl -sI 'https://target.example/?cb=rand' | grep -iE 'age|x-cache|cf-cache-stat
 - PortSwigger — Web cache deception — https://portswigger.net/web-security/web-cache-deception
 - Param Miner — https://github.com/PortSwigger/param-miner
 - USENIX — Cached and Confused: Web Cache Deception in the Wild (2020) — https://www.usenix.org/conference/usenixsecurity20/presentation/mirheidari
+- Next.js GHSA-gp8f-8m3g-qvj9 / CVE-2024-46982 (2024-09-17) — https://github.com/vercel/next.js/security/advisories/GHSA-gp8f-8m3g-qvj9
+- zhero — Next.js, cache, and chains: the stale elixir (2025-01-21) — https://zhero-web-sec.github.io/research-and-things/nextjs-cache-and-chains-the-stale-elixir
+- Nuxt GHSA-jvhm-gjrh-3h93 / CVE-2025-27415 (2025-03-19) — https://github.com/nuxt/nuxt/security/advisories/GHSA-jvhm-gjrh-3h93
+- PortSwigger Research — Pwned as intended (2026-12-12) — https://portswigger.net/research/pwned-as-intended
+- PortSwigger Research — Meet the HTTP Terminator (2026-08-05) — https://portswigger.net/research/can-ai-do-novel-security-research

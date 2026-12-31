@@ -37,10 +37,11 @@ https://target.example%3F@evil.test              (? before @)
 ## 4. Whitelist substring / prefix / suffix flaws
 
 ```text
-contains("target.example")      -> https://target.example.evil.test   https://evil.test/target.example
+contains("target.example")      -> https://target.example.evil.test   https://eviltarget.example   https://evil.test/target.example
 startsWith("https://target")    -> https://target.evil.test
 startsWith("https://target.example") -> https://target.example.evil.test  https://target.example@evil.test
-endsWith("target.example")      -> (you can't own *.target.example) try userinfo/null instead
+endsWith("target.example")      -> https://eviltarget.example (no leading dot in the check: register a look-alike)
+endsWith(".target.example")     -> not registrable; needs a real subdomain (takeover or a second redirect there)
 ```
 
 ## 5. Scheme tricks
@@ -127,7 +128,8 @@ GET /out?url=//evil.test HTTP/1.1
 ### Case C — weak redirect_uri matching at the authorization server
 
 ```text
-redirect_uri=https://target.example.evil.test/cb      (suffix/contains match)
+redirect_uri=https://target.example.evil.test/cb      (prefix/contains match)
+redirect_uri=https://eviltarget.example/cb             (suffix match without a leading dot)
 redirect_uri=https://target.example@evil.test/cb       (userinfo)
 redirect_uri=https://target.example/cb/../../evil      (path traversal normalized wrong)
 redirect_uri=https://target.example/cb/%2e%2e/evil     (encoded traversal)

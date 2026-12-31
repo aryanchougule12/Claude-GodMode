@@ -10,8 +10,9 @@ Every origin-validation flaw paired with the server logic that causes it, the te
 |---|---|---|
 | `origin == allowlistEntry` (exact) | only exact members | **none — correct control**; pivot to subdomain/null |
 | reflect any `Origin` unconditionally | everything | any domain you own |
-| `origin.endsWith("target.example")` | `https://target.example.evil.test` | subdomain of your domain |
-| `origin.contains("target.example")` | `https://target.example.evil.test`, `https://evil.test/target.example` | yours |
+| `origin.endsWith("target.example")` (no leading dot) | `https://eviltarget.example` | register a look-alike ending in the target's domain |
+| `origin.endsWith(".target.example")` | any real subdomain only | not registrable; chain subdomain XSS/takeover |
+| `origin.contains("target.example")` | `https://target.example.evil.test`, `https://eviltarget.example` (and `https://evil.test/target.example` if a full URL is checked) | yours |
 | `origin.startsWith("https://target.example")` | `https://target.example.evil.test`, `https://target.example@evil.test`* | yours |
 | `origin.startsWith("https://target")` | `https://target.evil.test` | yours |
 | regex `target\.example` (unanchored) | `https://nottarget.example.evil` / `https://sub.target.example.io` | yours |
@@ -76,7 +77,7 @@ Some apps key CORS/trust decisions on a header other than `Origin` (e.g. `Refere
 - `ACAO: *` **without** `ACAC: true` on a public endpoint — low/no impact unless it leaks secrets unauthenticated.
 - Reflection with **no** credentials echoed and the data is already public.
 - A reflection that only appears on the actual response but the preflight blocks the real request.
-- `SameSite=Lax`/`Strict` cookie auth can make a cookie-based CORS read silently fail in modern browsers — but `Authorization`-header/token auth, `SameSite=None`, and non-cookie creds remain fully exposed. Test the target's real auth model and browser.
+- A credentialed cross-site read only works with credentials the browser attaches itself: `SameSite=None; Secure` cookies (blocked or partitioned by default in Safari and Firefox), HTTP Basic/NTLM/Negotiate and TLS client certificates. `Lax`/`Strict` cookies are sent only from a same-site origin (a chained subdomain). Bearer tokens in an `Authorization` header are not attached automatically, so reflection on a token-only API is not a data-theft bug by itself. Test the target's real auth model and browser (MDN third-party cookies; Fetch Standard).
 
 ## 8. Detection note (for the report)
 

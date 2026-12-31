@@ -32,10 +32,10 @@ Resolve the app's behavior empirically (`?p=a&p=b`), then infer the WAF's by put
 
 ```text
 Defeats: signature WAFs that inspect each parameter value in isolation.
-Mechanism: HttpUtility.ParseQueryString() rebuilds ?q=a&q=b as "a,b"; a JS/SQL sink treats the
-           commas as expression/statement separators, reassembling a signature no single value
-           contained.
-Stack requirement: ASP.NET / classic ASP (comma-join). Inert on Go/Zope/array stacks.
+Mechanism: HttpUtility.ParseQueryString() rebuilds ?q=a&q=b as "a,b". The comma must be legal where
+           it lands: a JS comma operator, an SQL select-list separator, inside a comment or a
+           quoted attribute value (validated shapes: arsenal.md section 7).
+Stack requirement: comma-join (ASP.NET / classic ASP) or a Node sink that stringifies an array. Inert where the sink keeps an array (Go, Zope).
 Observable: multiple identical param names whose comma-join forms a suspicious token.
 ```
 
@@ -53,7 +53,7 @@ Observable: same security-relevant name present in two locations with different 
 ```text
 duplicate key      {"role":"user","role":"admin"}      -> WAF validates "user", app uses "admin"
 type coercion      {"filter":["ok","' OR 1=1-- -"]}    -> WAF sees array of strings, app concatenates
-whitespace/dup obj {"a":"ok"}{"a":"<payload>"}          -> lenient parser takes the second
+two objects     {"a":"ok"} {"a":"<payload>"}         -> streaming decoders (Go json.Decoder) read the first and tolerate the rest; strict parsers reject
 comment/trailing   {"a":"<payload>"}//                  -> some parsers tolerate JS-style trailing
 Defeats: WAFs whose JSON model differs from the app's parser (WAFFLED: 1,207 bypasses across
          AWS/Azure/Cloud Armor/Cloudflare/ModSecurity).

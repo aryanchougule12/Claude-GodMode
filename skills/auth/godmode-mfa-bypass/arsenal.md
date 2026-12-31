@@ -1,6 +1,6 @@
 # MFA / 2FA Bypass Arsenal — `godmode-mfa-bypass`
 
-Exhaustive, copy-paste set for authorized MFA testing. `SKILL.md` carries the curated subset and methodology. Use test accounts you control; keep OTP brute within agreed limits. Social-factor items (SIM swap, push fatigue) are methodology for **sanctioned social-engineering engagements only** — never harass real users or carriers.
+Copy-paste set for authorized MFA testing. `SKILL.md` carries the curated subset and methodology. Use test accounts you control; keep OTP brute within agreed limits. Social-factor items (SIM swap, push fatigue) are methodology for **sanctioned social-engineering engagements only** — never harass real users or carriers.
 
 ---
 
@@ -35,14 +35,13 @@ POST /2fa/verify   code=§000000§          # 6-digit numeric = 1,000,000 (often
 # Turbo Intruder: race-single-packet-attack.py to fire many in one HTTP/2 packet (see bypasses.md).
 ```
 
-## 4. Rate-limit / lockout bypass (see bypasses.md for the full ladder)
+## 4. Rate-limit / lockout bypass
 
 ```text
-- rotate X-Forwarded-For / X-Real-IP / True-Client-IP / CF-Connecting-IP per request
+# Generic ladder (headers, identifier/path mutation, batching): godmode-api-abuse.
+# OTP-specific (bypasses.md section 1):
 - re-trigger /2fa/resend to reset the attempt counter (if resend resets it)
-- vary the account identifier casing/format to dodge per-account counters
-- HTTP/2 single-packet / concurrency to beat a non-atomic counter (GHSA-v6pg-v89r-w8wr class:
-  attempts not persisted correctly -> thousands of tries/sec)
+- HTTP/2 single-packet / concurrency to beat a non-atomic counter (GHSA-v6pg-v89r-w8wr class)
 - restart the flow for a fresh attempt budget each time
 ```
 
@@ -89,10 +88,11 @@ POST /2fa/enroll   (with only the password-verified token) -> bind attacker TOTP
 ```text
 # WebAuthn/passkeys resist relay by DESIGN, but a FALLBACK to weaker MFA reopens the relay class.
 # Observed/PoC techniques:
-- AiTM phishlet detects the passkey prompt and steers the user to a weaker method (Tycoon 2FA-style JS).
+- Proofpoint "Don't Phish, Let Me Down" (2025-08-12, research PoC): Evilginx phishlet spoofs a user agent
+  (Safari on Windows) that Entra ID does not support FIDO2 for; the victim picks another enrolled method.
+- Push Security "MFA downgrade attacks" (2025-07-21): the proxy strips the passkey option from the relayed
+  prompt or chooses the SSO password fallback; Tycoon kit JS seen doing this against Google accounts.
 - Offer "use another method" / "can't use your passkey?" -> SMS/TOTP/push, then AiTM-relay that factor.
-- Cross-device (QR / hybrid) flow abuse as a fallback channel.
-# Proofpoint "Don't Phish, Let Me Down" (phishlet downgrade); Push Security MFA-downgrade (Evilginx/commodity kits).
 # If the flow is passkey-ONLY with no weaker fallback, downgrade/relay does NOT apply — report that honestly.
 ```
 

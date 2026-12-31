@@ -34,6 +34,9 @@ https://app/#__proto__[x]=y              (fragment stays in the browser)
 - JSON body when the WAF only parses form bodies (or vice-versa)
 - qs nested keys  a[__proto__][x]=y  that a flat parser overlooks
 # Content-type confusion so body-parser builds objects the WAF didn't inspect
+# Switch the body FORMAT when JSON keys are filtered:
+- multipart field names  name="__proto__[x]"  (CVE-2026-45302, CVE-2026-25754)
+- YAML uploads with a << merge carrying __proto__ (js-yaml CVE-2025-64718)
 ```
 
 ---
@@ -44,6 +47,8 @@ https://app/#__proto__[x]=y              (fragment stays in the browser)
 |---|---|
 | `Object.freeze(Object.prototype)` | Pollute a **different** built-in's prototype that wasn't frozen (`Array.prototype`, `Function.prototype`, `String.prototype`) if the gadget reads from it; or find a gadget that uses an own-property default on a fresh object. Freezing only `Object.prototype` is partial. |
 | `--disable-proto=delete` / `=throw` | Neutralises the `__proto__` *accessor* — pivot to `constructor.prototype`, which is a normal property traversal and is unaffected. |
+| Deno runtime | No `__proto__` accessor by default (GHunter) — only the `constructor.prototype` route applies. |
+| ejs >= 3.1.10 / patched template engines | Inherited options are ignored; move to a library gadget (axios, nodemailer, child_process via `fork`) or another engine, and do not report the template gadget. |
 | Null-prototype maps (`Object.create(null)`) for input | Only protects that one object — find another merge/clone over a normal `{}` that still reaches a prototype. |
 | `structuredClone` / schema-validated input (Ajv `additionalProperties:false`) | These genuinely close the source; look for a *second*, unvalidated input path (headers, a legacy endpoint, a different parser) rather than fighting the hardened one. |
 | RASP freezing prototypes at runtime | As with `Object.freeze` — test other built-ins and own-property-default gadgets; note that the control exists in the report. |
@@ -59,6 +64,9 @@ https://app/#__proto__[x]=y              (fragment stays in the browser)
   a template engine, a logger) does — pollute an option that library reads.
 - Switch impact class: no RCE gadget doesn't mean no finding — try truthy-flag auth gadgets, a query-arg
   gadget (PP->SQLi), or DoS to prove the source is real and reachable.
+- Client-side, non-standard parser syntax: add it as a DOM Invader v3 custom pollution template.
+- Server-side, no RCE gadget: Doyensec Gadgets Finder for OOB library gadgets (axios baseURL/proxy,
+  nodemailer cc/bcc), then neutralise with a null payload.
 ```
 
 ---

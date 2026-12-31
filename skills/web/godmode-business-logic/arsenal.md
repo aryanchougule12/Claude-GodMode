@@ -12,7 +12,7 @@ A per-category tampering playbook. **Authorized testing only.** Business logic h
 unit_price:  19.99 -> 0.01 -> 0 -> -5 -> 0.001 (sub-cent)
 total:       client-supplied total the server echoes into the charge (0.01)
 precision:   amount=100.000001  (rounding/truncation in your favour)
-currency:    USD -> IDR / VND / clabe  (pay "100" of a weaker unit); also mismatched
+currency:    USD -> IDR / VND / JPY / INR  (pay "100" of a weaker unit); also mismatched
              currency vs price-list so a stale FX rate applies
 timing:      add to cart at sale price, check out after sale ends (or vice-versa)
 micro-svc:   intercept the price the SPA POSTs to an internal pricing/quote service
