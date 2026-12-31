@@ -1,6 +1,6 @@
 # Software Supply-Chain Arsenal — `godmode-supply-chain`
 
-**Safe, read-only, detection-oriented.** This file is the exhaustive set for mapping how code enters an org and where trust is misplaced: SBOM + malicious-package scanning, ingestion/trust enumeration, provenance/signature verification, and per-attack-class detection signatures. It contains **no malicious-package publishing**. For most engagements the deliverable is a risk map + SLSA grade; any active PoC stays on the client's own systems with a benign canary, coordinated. For namespace/dependency-confusion detection see `godmode-dependency-confusion`'s `arsenal.md`.
+**Safe, read-only, detection-oriented.** This file is the full set for mapping how code enters an org and where trust is misplaced: SBOM + malicious-package scanning, ingestion/trust enumeration, provenance/signature verification, and per-attack-class detection signatures. It contains **no malicious-package publishing**. For most engagements the deliverable is a risk map + SLSA grade; any active PoC stays on the client's own systems with a benign canary, coordinated. For namespace/dependency-confusion detection see `godmode-dependency-confusion`'s `arsenal.md`.
 
 ---
 
@@ -43,10 +43,17 @@ Trust-boundary checklist (the deliverable): deps hash-pinned in a committed lock
 # SLSA provenance
 slsa-verifier verify-artifact <artifact> --provenance-path <attestation> \
   --source-uri github.com/<org>/<repo> --source-tag <tag>
-# Sigstore / cosign
-cosign verify <image> --certificate-identity-regexp '.*' --certificate-oidc-issuer-regexp '.*'
+# Sigstore / cosign. WARNING: a '.*' identity/issuer regexp accepts ANY signer — it proves only that
+# *some* valid Sigstore cert exists, NOT that the expected party signed. Use '.*' once only to READ the
+# signer, then PIN the real --certificate-identity (or a tight regexp) and --certificate-oidc-issuer.
+cosign verify <image> --certificate-identity-regexp '.*' --certificate-oidc-issuer-regexp '.*'   # recon only: read the signer
+# Real verification (pin to the expected GitHub Actions workflow identity + issuer):
+cosign verify <image> \
+  --certificate-identity 'https://github.com/<org>/<repo>/.github/workflows/release.yml@refs/tags/<tag>' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
 cosign verify-attestation <image> --type slsaprovenance \
-  --certificate-identity-regexp '.*' --certificate-oidc-issuer-regexp '.*' | jq '.payload|@base64d|fromjson'
+  --certificate-identity-regexp '^https://github.com/<org>/<repo>/' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' | jq '.payload|@base64d|fromjson'
 # npm provenance (trusted publishing)
 npm audit signatures
 # A missing/failed verification, or provenance whose source-URI ≠ expected repo, is the finding.

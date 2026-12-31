@@ -41,8 +41,9 @@ spiderfoot -s example.com -t DOMAIN_NAME,EMAILADDR,IP_ADDRESS -o json > sf.json
 
 ```bash
 theHarvester -d example.com -b all
-theHarvester -d example.com -b linkedin,bing,crtsh,duckduckgo,otx,github-code -l 500
-theHarvester -d example.com -b bing -f harvest.html
+theHarvester -d example.com -b emails,people -l 500                  # capability selectors (P0 sources)
+theHarvester -d example.com -b crtsh,duckduckgo,otx,certspotter,github-code -l 500   # github-code needs an API key
+theHarvester -d example.com -b all -f harvest                        # harvest.jsonl/.json/.xml (no HTML, no linkedin/bing source)
 # email-format inference, then validate least-noisy first
 #  1) HIBP / breach data        -> address provably existed
 #  2) hunter.io / verify APIs   -> format + deliverability (3rd-party, no mail to target)

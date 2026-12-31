@@ -28,10 +28,12 @@ gcloud iam service-accounts get-iam-policy <sa_email>          # who can imperso
 gcloud iam service-accounts keys list --iam-account <sa_email>
 gcloud iam roles list --project <project>                      # custom roles (often over-broad)
 gcloud iam roles describe <role> --project <project>
-# Test exactly what YOU can do without needing getIamPolicy:
 gcloud projects get-ancestors <project>                        # project -> folder -> org chain
+# list-testable-permissions = permissions APPLICABLE to the resource (all possible), NOT what you hold:
 gcloud iam list-testable-permissions //cloudresourcemanager.googleapis.com/projects/<project>
-# Programmatic testIamPermissions (the precise "can I?" oracle):
+# testIamPermissions = exactly what YOU can do (the precise "can I?" oracle) — gcloud wrapper:
+gcloud projects test-iam-permissions <project> --permissions=iam.serviceAccounts.actAs,resourcemanager.projects.setIamPolicy
+# or the raw REST call:
 curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" \
   -X POST "https://cloudresourcemanager.googleapis.com/v1/projects/<project>:testIamPermissions" \
   -H "Content-Type: application/json" \

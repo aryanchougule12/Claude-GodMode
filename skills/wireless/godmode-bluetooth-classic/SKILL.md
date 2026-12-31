@@ -1,7 +1,7 @@
 ---
 name: godmode-bluetooth-classic
 description: "Bluetooth Classic (BR/EDR) offensive testing: device discovery and SDP service enumeration, pairing/authentication attacks — KNOB entropy downgrade (CVE-2019-9506), BIAS impersonation (CVE-2020-10135), BLUFFS forward/future-secrecy session-key break (CVE-2023-24023), legacy PIN/SSP Just-Works downgrade — plus the BlueBorne RCE/MitM class (CVE-2017-0781/0782/0783/0785, CVE-2017-1000250/251), BrakTooth fuzzing crashes, unauthenticated HID/keyboard injection (CVE-2023-45866), and RFCOMM/OBEX/PBAP abuse. Covers hcitool/bluetoothctl/sdptool recon, Ubertooth BR/EDR survey, and internalblue/firmware-level LMP control. Load when assessing a BR/EDR device (headset, car infotainment, keyboard, speaker, PoS, legacy peripheral), testing pairing strength/impersonation, or SDP service exposure."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "Bluetooth Classic (BR/EDR) devices"
@@ -91,9 +91,13 @@ sources:
     date: "2023-12"
     kind: cve
   - title: "SkySafe — Hi, My Name Is Keyboard (CVE-2023-45866 write-up, Marc Newlin)"
-    url: "https://github.com/skysafe/reblog"
+    url: "https://github.com/skysafe/reblog/tree/main/cve-2023-45866"
     date: "2023-12"
     kind: writeup
+  - title: "marcnewlin/hi_my_name_is_keyboard (CVE-2023-45866 PoC scripts)"
+    url: "https://github.com/marcnewlin/hi_my_name_is_keyboard"
+    date: "2024-01"
+    kind: tool
 ---
 
 # Bluetooth Classic (BR/EDR) — Offensive Testing
@@ -262,7 +266,7 @@ sudo python3 -m internalblue.cli                # hook LMP: rewrite entropy / se
 #   BLUFFS(CVE-2023-24023) -> force reusable session key   github.com/francozappa/bluffs
 
 # --- unauthenticated HID injection (CVE-2023-45866) — authorized host only ---
-sudo python3 hi_my_name_is_keyboard.py <BDA>    # inject ONE harmless keystroke sequence as PoC
+./keystroke-injection-android-linux.py -i hci1 -t <BDA>   # marcnewlin/hi_my_name_is_keyboard; injects Tab keypresses only
 
 # --- profile abuse ---
 sudo rfcomm connect hci0 <BDA> <CH>             # open vendor SPP/serial
@@ -352,8 +356,9 @@ sudo rfcomm connect hci0 AA:BB:CC:DD:EE:FF 3
 - KNOB — https://knobattack.com/ (CVE-2019-9506); BIAS — https://francozappa.github.io/about-bias/ (CVE-2020-10135)
 - BlueBorne — https://www.armis.com/research/blueborne/ ; BrakTooth — https://asset-group.github.io/disclosures/braktooth/
 - BLUFFS — https://www.eurecom.fr/publication/7516/download/sec-publi-7516.3623066.pdf (CVE-2023-24023); PoC — https://github.com/francozappa/bluffs
-- CVE-2023-45866 — https://nvd.nist.gov/vuln/detail/CVE-2023-45866 ; SkySafe write-up — https://github.com/skysafe/reblog
+- CVE-2023-45866 — https://nvd.nist.gov/vuln/detail/CVE-2023-45866 ; SkySafe write-up — https://github.com/skysafe/reblog/tree/main/cve-2023-45866
 - InternalBlue — https://github.com/seemoo-lab/internalblue ; Ubertooth — https://github.com/greatscottgadgets/ubertooth
 - KNOB/BIAS PoCs — https://github.com/francozappa/knob · https://github.com/francozappa/bias
 - Verify CVE-2023-45866 / CVE-2023-24023 affected builds on the vendor advisory before asserting exploitability.
 - Full command arsenal: [`arsenal.md`](arsenal.md) · Defense bypass & OPSEC: [`bypasses.md`](bypasses.md)
+- marcnewlin/hi_my_name_is_keyboard (CVE-2023-45866 PoC scripts) — https://github.com/marcnewlin/hi_my_name_is_keyboard

@@ -90,7 +90,7 @@ Legend: PoC = minimal safe proof only; exploit-primitive text is for triage/repo
 ### B1. TOCTOU / check-then-use race — CWE-367 / CWE-362
 - **Signature:** `access()` then `open()`; `realpath`/verify then use; double-fetch of a user pointer in a syscall.
 - **Where:** setuid helpers, file utilities, container path resolution, kernel syscall arg copies.
-- **How to find:** grep paired check+use on a path/handle; look for two reads of the same user pointer; `rr` chaos / race-aware fuzzing.
+- **How to find:** grep paired check+use on a path/handle; look for two reads of the same user pointer; `rr` chaos / race-aware fuzzing. Full workflow: `godmode-toctou`.
 - **Primitive:** swap the resource mid-window — symlink swap (privesc), double-fetch (kernel corruption).
 
 ### B2. Signal-handler / async reentrancy — CWE-364 / CWE-362 / CWE-416

@@ -120,14 +120,11 @@ gh secret list ; gh variable list
 
 ## 6. Blast-radius mapping (after every escalation)
 
+Use each provider's own tooling (deep syntax lives in those skills — don't duplicate it here):
 ```bash
-# AWS
-cloudfox aws --profile cur all ; pmapper --profile cur query 'preset privesc *' ; pacu -> run iam__enum_permissions
-# GCP
-gcloud iam list-testable-permissions //cloudresourcemanager.googleapis.com/projects/<p>
-gcloud projects get-ancestors <p>                       # how high does this reach?
-# Azure
-roadrecon gather && roadrecon gui ; az role assignment list --all --include-inherited
+# AWS  (see godmode-aws)   — cloudfox aws --profile cur all-checks ; pmapper query 'preset privesc *' ; pacu iam__enum_permissions
+# GCP  (see godmode-gcp)   — gcloud projects test-iam-permissions <p> --permissions=...  (what you HOLD) ; gcloud projects get-ancestors <p>
+# Azure(see godmode-azure-entra) — roadrecon gather && roadrecon gui ; az role assignment list --all --include-inherited
 # Multi-cloud CNAPP view (if you have read access to the client's tooling): Wiz/Orca/Prisma attack-path graph
 ```
 

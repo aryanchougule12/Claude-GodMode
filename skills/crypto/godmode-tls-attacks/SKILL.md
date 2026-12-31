@@ -1,7 +1,7 @@
 ---
 name: godmode-tls-attacks
 description: "TLS/SSL transport-security testing for authorized pentest and config review: protocol and cipher downgrade (SSLv2/3, TLS 1.0/1.1, EXPORT/anon/RC4/3DES, FREAK/Logjam/DROWN class), historic chosen-plaintext/oracle issues as config checks (POODLE, BEAST, CRIME/BREACH, Heartbleed, ROBOT, Sweet32, Lucky13), certificate-validation flaws (hostname/CN/SAN mismatch, expired/self-signed/weak-key/MD5-SHA1 chains, name-constraint and trust bugs), certificate/public-key pinning bypass on mobile and thick clients, STARTTLS stripping, SSH Terrapin prefix-truncation downgrade (CVE-2023-48795), and TLS 1.3 0-RTT early-data replay. Covers testing with testssl.sh, sslyze, nmap ssl-enum-ciphers, and openssl s_client. Load when assessing an HTTPS/TLS endpoint, MITM posture, mTLS, or a client that pins certificates."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: crypto
 surface: "TLS/SSL transport security (servers, clients, mTLS, mobile pinning)"
@@ -97,6 +97,14 @@ sources:
   - title: "HackTricks — Pentesting SSL/TLS (443) and pinning bypass"
     url: "https://book.hacktricks.wiki/en/network-services-pentesting/pentesting-web/index.html"
     kind: research
+  - title: "Frida 17.0.0 release notes (API removals, bridges split out)"
+    url: "https://frida.re/news/2025/05/17/frida-17-0-0-released/"
+    date: "2025-05-17"
+    kind: docs
+  - title: "objection CLI source (1.12: -n/start replace -g/explore)"
+    url: "https://github.com/sensepost/objection/blob/master/objection/console/cli.py"
+    date: "2025-11"
+    kind: tool
 ---
 
 # TLS/SSL Attacks — Offensive Testing Methodology
@@ -199,9 +207,9 @@ Pinning makes a client reject even a valid CA-signed cert unless it matches a pi
 
 ```bash
 # Android/iOS, dynamic unpinning with Frida (device you control, debuggable build)
-frida -U -f com.target.app -l frida-multiple-unpinning.js --no-pause
+frida -U -f com.target.app -l frida-multiple-unpinning.js
 # objection wraps common bypasses
-objection -g com.target.app explore
+objection -n com.target.app start
 #   android sslpinning disable        # OkHttp/TrustManager/Conscrypt/WebView hooks
 #   ios sslpinning disable
 # static route: patch smali/network_security_config, or repackage with a user-CA trust anchor
@@ -249,8 +257,8 @@ nmap -sV --script ssl-enum-ciphers,ssl-cert,ssl-dh-params -p 443 target
 openssl s_client -connect target:443 -tls1_1 </dev/null              # legacy proto?
 openssl s_client -connect target:443 -cipher 'DEFAULT@SECLEVEL=0:3DES:RC4' </dev/null
 # pinning bypass on an owned device
-objection -g com.target.app explore   # android sslpinning disable
-frida -U -f com.target.app -l frida-multiple-unpinning.js --no-pause
+objection -n com.target.app start   # android sslpinning disable
+frida -U -f com.target.app -l frida-multiple-unpinning.js
 ```
 
 ## Bypass Playbook
@@ -304,7 +312,7 @@ openssl s_client -connect target:443 -tls1 </dev/null
 openssl s_client -connect target:443 -servername target </dev/null | openssl x509 -noout -subject -dates -ext subjectAltName
 # 4. client/mobile interception
 mitmproxy --mode regular        # then on owned device:
-objection -g com.target.app explore   # android sslpinning disable
+objection -n com.target.app start   # android sslpinning disable
 # 5. SSH downgrade
 ./terrapin_scanner -connect target:22
 ```
@@ -327,3 +335,5 @@ objection -g com.target.app explore   # android sslpinning disable
 - OpenSSL advisories: CVE-2024-12797 (RPK MITM) — https://openssl-library.org/news/secadv/20250211.txt ; CVE-2025-66199 (cert-compression DoS) — https://cve.circl.lu/cve/CVE-2025-66199
 - HackTricks TLS/pinning — https://book.hacktricks.wiki/
 - Companion files: [`arsenal.md`](arsenal.md) (full scan/cert/pinning recipes), [`bypasses.md`](bypasses.md) (downgrade/HSTS/pinning/mTLS bypass playbook)
+- Frida 17.0.0 release notes (API removals, bridges split out) — https://frida.re/news/2025/05/17/frida-17-0-0-released/
+- objection CLI source (1.12: -n/start replace -g/explore) — https://github.com/sensepost/objection/blob/master/objection/console/cli.py

@@ -1,7 +1,7 @@
 ---
 name: godmode-phishing
 description: "Sanctioned phishing-simulation methodology for authorized security-awareness and red-team engagements: campaign design and infrastructure with GoPhish, adversary-in-the-middle (AiTM) concepts including Evilginx and the rise of device-code phishing, sender-authentication considerations (SPF/DKIM/DMARC) for deliverability and spoof resistance, pretext and landing-page design, payload-delivery concepts, and metrics/reporting — paired with strong detection and defense (DMARC enforcement, mail security, phishing-resistant MFA, user reporting). Load when scoping or running an AUTHORIZED, consented phishing simulation. No lures impersonating real brands or targeting real individuals."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: social-engineering
 surface: "Email / credential phishing simulation"
@@ -31,7 +31,7 @@ mitre:
   - T1598
   - T1557
   - T1621
-  - T1656
+  - T1684.001
   - T1528
 tools:
   - gophish
@@ -248,7 +248,7 @@ What the client's defenses should catch (and what you measure):
 
 ## Key References
 
-- MITRE ATT&CK — Phishing **T1566** (.001/.002), Phishing for Information **T1598**, Adversary-in-the-Middle **T1557**, MFA Request Generation **T1621**, Impersonation **T1656** — https://attack.mitre.org/techniques/T1566/
+- MITRE ATT&CK — Phishing **T1566** (.001/.002), Phishing for Information **T1598**, Adversary-in-the-Middle **T1557**, MFA Request Generation **T1621**, Impersonation **T1684.001** — https://attack.mitre.org/techniques/T1566/
 - GoPhish docs — https://docs.getgophish.com/ · Evilginx docs — https://help.evilginx.com/
 - Proofpoint — device-code phishing evolution — https://www.proofpoint.com/us/blog/threat-insight/device-code-phishing-evolution-identity-takeover
 - DMARC.org — SPF/DKIM/DMARC — https://dmarc.org/overview/

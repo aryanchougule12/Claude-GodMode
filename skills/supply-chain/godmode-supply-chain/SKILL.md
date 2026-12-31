@@ -1,7 +1,7 @@
 ---
 name: godmode-supply-chain
 description: "Software supply-chain attack classes for AUTHORIZED red-team assessment and threat modeling: typosquatting and starjacking, malicious-maintainer / account-takeover and social-engineering of OSS projects (XZ Utils CVE-2024-3094), build-system compromise and injected build steps, update/release hijack and compromised publishing credentials, install-script (preinstall/postinstall) abuse, self-replicating worms (Shai-Hulud), compromised build/CI actions (tj-actions CVE-2025-30066), and SBOM / provenance gaps. Detection- and defense-heavy: SLSA levels, provenance/signing (Sigstore), lockfiles, and SBOM verification. Load when threat-modeling a build/release pipeline or dependency tree, assessing OSS ingestion risk, or hunting for supply-chain compromise. For namespace attacks see godmode-dependency-confusion."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: supply-chain
 surface: "Software supply chain (build, release, dependencies)"
@@ -146,7 +146,7 @@ No SBOM, no build provenance, or provenance that isn't verified means a swapped 
 Modern campaigns combine several classes above into automated, propagating compromise:
 
 - **Shai-Hulud** (npm, Sep & Nov 2025) — a worm that, on `postinstall`, uses stolen npm tokens to inject itself into the victim's other packages, runs **TruffleHog** to harvest secrets, exfiltrates them by committing to an attacker-created public GitHub repo, and plants a malicious GitHub Actions workflow for persistence. Shai-Hulud **2.0** escalated to ~25k malicious repos across ~350 users and added a **destructive fallback** that wipes the home directory if exfil fails. This is install-script abuse (#6) + account/token takeover (#3) + release hijack (#5) fused into a worm.
-- **tj-actions/changed-files (CVE-2025-30066)** — a build-system compromise (#4): a trusted third-party Action was re-tagged (via a chained reviewdog compromise, CVE-2025-30154) to dump runner secrets into public logs across 23k+ repos. The lesson for threat modeling: every `uses:`/plugin/base-image on a **mutable tag** is an un-vetted trust edge.
+- **tj-actions/changed-files (CVE-2025-30066)** — a build-system compromise (#4): a trusted third-party Action's **version tags were re-pointed** (via a PAT leaked in the chained reviewdog compromise, CVE-2025-30154) to a malicious commit that dumped runner secrets into public logs across 23k+ repos; SHA-pinned consumers were not affected. Canonical write-up: `godmode-cicd-pipeline`. The lesson for threat modeling: every `uses:`/plugin/base-image on a **mutable tag** is an un-vetted trust edge.
 
 Threat-model takeaway: treat install scripts and CI actions/plugins as **executable trust edges**, pin them by digest/SHA, and assume any secret exposed to a compromised one is burned.
 
@@ -166,8 +166,11 @@ cat package.json .npmrc pip.conf requirements*.txt poetry.lock Gemfile.lock go.s
 grep -rEn 'preinstall|postinstall|prepare' package.json                               # install hooks
 grep -rEn 'curl|wget|Invoke-WebRequest' Dockerfile Makefile *.sh                      # build-time fetches
 
-# Provenance / signing present?
+# Provenance / signing present? ('.*' accepts ANY signer — recon only; it is NOT verification)
 cosign verify <image> --certificate-identity-regexp '.*' --certificate-oidc-issuer-regexp '.*' 2>&1 | head
+# Real check: pin the identity + issuer to the expected signer:
+cosign verify <image> --certificate-identity '<expected-workflow-identity>' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' 2>&1 | head
 slsa-verifier verify-artifact <artifact> --provenance-path <att> --source-uri github.com/<org>/<repo>
 ```
 
@@ -242,7 +245,7 @@ Keep this table dated and sourced; refresh on every `last_verified` bump. Verify
 
 - **Pin everything by hash.** Commit lockfiles with integrity hashes; pin base images and GitHub Actions by digest/SHA; disable install scripts in CI by default.
 - **Verify provenance on consume**, not just produce. Adopt SLSA (target L3 for critical builds), generate attestations, and **fail the build if verification fails**.
-- **Sign and verify artifacts** (Sigstore/cosign keyless); require signatures on internal artifacts and critical third-party ones.
+- **Sign and verify artifacts** (Sigstore/cosign keyless); require signatures on internal artifacts and critical third-party ones. When verifying, **pin `--certificate-identity`/`-regexp` and `--certificate-oidc-issuer`** to the expected signer — a `.*` identity regexp accepts any signer and verifies nothing.
 - **Control ingestion.** Pull public deps through a vetting proxy/internal mirror (Artifactory/Nexus) with malicious-package scanning; allowlist registries; scoped private namespaces.
 - **Protect the publishing path.** MFA + short-lived scoped tokens for registry publish; protected release branches/tags; separate build identity from publish identity.
 - **Produce & monitor SBOMs** (CycloneDX/SPDX) for every build; diff them; feed OSV/GHSA continuously.

@@ -61,8 +61,10 @@ cat subs_passive.txt resolved.txt brute.txt permuted.txt | sort -u > subs_all.tx
 
 ```bash
 httpx -l subs_all.txt -silent \
-  -sc -title -td -server -ip -cname -cdn -web-server -location \
-  -favicon -jarm -asn -o httpx.txt -json -o httpx.json
+  -sc -title -td -server -ip -cname -cdn -location \
+  -favicon -jarm -asn -j -o httpx.jsonl
+#  one -o only; -j writes JSON lines. Text view: jq -r '[.url,.status_code,.title]|@tsv' httpx.jsonl
+#  -server and -web-server are the same flag
 #  -sc status  -td tech-detect  -cdn flags CDN/WAF (origin is elsewhere)
 #  -favicon mmh3 hash (pivot)  -jarm TLS fingerprint (cluster stacks)
 ```
@@ -71,33 +73,17 @@ Read as a decision tree: `401/403` → auth surface; `200` on `/admin`/`/.git`/`
 
 ---
 
-## 5. Subdomain-takeover detection + fingerprint reference
+## 5. Takeover leads (handed to godmode-subdomain-takeover)
 
 ```bash
-dnsx -l subs_all.txt -cname -resp -silent -o cnames.txt       # keep CNAME chains
-subzy run --targets subs_all.txt
-subsnipe -l subs_all.txt                                       # 2024 tool, fingerprints from can-i-take-over-xyz
-Subdominator -l subs_all.txt
-nuclei -l subs_all.txt -t http/takeovers/ -o takeover_hits.txt
-# VERIFY by hand against can-i-take-over-xyz before claiming
+dnsx -l subs_all.txt -cname -resp -silent -o cnames.txt                     # keep CNAME chains
+dnsx -l subs_all.txt -ns -resp -silent -o ns.txt                            # delegated subzones
+dnsx -l subs_all.txt -mx -resp -silent -o mx.txt
+dnsx -l subs_all.txt -rcode nxdomain,servfail,refused -silent -o dns_anomalies.txt
+nuclei -l subs_all.txt -tags takeover -o takeover_leads.txt                 # HTTP + DNS takeover templates
 ```
 
-Common dangling-CNAME fingerprints (verify current status at can-i-take-over-xyz — cloud policies drift):
-
-| Service | CNAME points to | Tell-tale unclaimed response |
-|---|---|---|
-| GitHub Pages | `*.github.io` | "There isn't a GitHub Pages site here." |
-| AWS S3 | `*.s3*.amazonaws.com` | "NoSuchBucket" / "The specified bucket does not exist" |
-| Heroku | `*.herokuapp.com` | "No such app" / default Heroku 404 |
-| Azure (various) | `*.azurewebsites.net`, `*.cloudapp.*`, `*.trafficmanager.net` | 404 / NXDOMAIN (Azure fingerprints drift — many false positives) |
-| Fastly | Fastly CNAME | "Fastly error: unknown domain" |
-| Shopify | `*.myshopify.com` | "Sorry, this shop is currently unavailable." |
-| Zendesk | `*.zendesk.com` | "Help Center Closed" |
-| Readthedocs | `*.readthedocs.io` | "Maze Found" / 404 |
-| Surge.sh | `*.surge.sh` | "project not found" |
-| Bitbucket | `*.bitbucket.io` | "Repository not found" |
-
-Proof = register the dangling resource, serve a **benign unique marker**, screenshot, tear down. Never host real content.
+Per-service status (Vulnerable / Edge case / Not vulnerable), fingerprints, NS/MX cases and the benign-file proof procedure are in `godmode-subdomain-takeover`.
 
 ---
 
@@ -106,7 +92,12 @@ Proof = register the dangling resource, serve a **benign unique marker**, screen
 ```bash
 naabu -l live_ips.txt -top-ports 1000 -rate 1000 -silent -o ports.txt
 naabu -l live_ips.txt -p - -rate 1000 -silent -o ports_full.txt        # all 65535 (louder)
-nmap -sVC -Pn -iL live_ips.txt -p "$(cut -d: -f2 ports.txt | paste -sd,)" --open -oA nmap_services
+# naabu output is host:port; nmap -iL cannot parse that. Either let naabu drive nmap:
+naabu -l live_ips.txt -top-ports 1000 -rate 1000 -silent -nmap-cli 'nmap -sV -sC -Pn --open -oA nmap_services'
+# or scan each host with only its own open ports:
+cut -d: -f1 ports.txt | sort -u | while read h; do
+  nmap -sV -sC -Pn --open -p "$(grep "^$h:" ports.txt | cut -d: -f2 | sort -un | paste -sd,)" -oA "nmap_$h" "$h"
+done
 ```
 
 Resolve `-cdn` first and scan the **origin**, not the CDN edge.

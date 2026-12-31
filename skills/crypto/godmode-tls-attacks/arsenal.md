@@ -105,8 +105,8 @@ mitmproxy --mode regular --set confdir=~/.mitmproxy  # reuse your CA for repeat 
 
 ```bash
 # Generic dynamic unpinning
-frida -U -f com.target.app -l frida-multiple-unpinning.js --no-pause
-objection -g com.target.app explore
+frida -U -f com.target.app -l frida-multiple-unpinning.js
+objection -n com.target.app start
 #   android sslpinning disable        # OkHttp/TrustManager/Conscrypt/WebView
 #   ios sslpinning disable
 ```
@@ -132,7 +132,7 @@ Native / Flutter (Java-layer hooks won't work — hook BoringSSL):
 ```bash
 # Flutter apps pin in libflutter.so via BoringSSL ssl_crypto_x509_session_verify_cert_chain
 # Use disable-flutter-tls-verification / reFlutter, or pattern-scan libflutter and patch the verify fn.
-frida -U -f com.target.app -l disable-flutter-tls.js --no-pause
+frida -U -f com.target.app -l disable-flutter-tls.js
 ```
 
 Static routes: patch `smali`/`network_security_config.xml` to trust user CAs, or repackage with a user-CA trust anchor and re-sign.

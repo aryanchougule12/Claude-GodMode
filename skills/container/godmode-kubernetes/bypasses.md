@@ -7,7 +7,7 @@ Authz/policy evasion for authorized cluster assessment. Each lever ties to the c
 ## 1. API-server RBAC & audit bypass via the kubelet
 
 - **Control:** RBAC on the API server, plus API audit logging.
-- **Bypass:** the kubelet's own exec endpoints (`:10250/run`, `:10250/exec`) and the `nodes/proxy` subresource execute commands in pods **without re-evaluating API-server RBAC** and are only partially covered by the API audit log (the kubelet keeps its own logs). A token with `nodes/proxy get` — frequently granted to metrics/monitoring SAs — becomes node-wide pod RCE (Horizon3). Direct `:10250` access (if reachable and anonymous or with a node cert) bypasses the API server entirely.
+- **Bypass:** the kubelet's own exec endpoints (`:10250/run`, `:10250/exec`) and the `nodes/proxy` subresource execute commands in pods **without re-evaluating API-server RBAC** and are only partially covered by the API audit log (the kubelet keeps its own logs). A token with just `nodes/proxy` **get** — frequently granted to metrics/monitoring SAs — becomes node-wide pod RCE via the kubelet **`/exec`** endpoint, which runs over a **WebSocket upgraded from a GET** (Horizon3, "When Read-Only Isn't"). Note `/run` is a **POST** endpoint, so proxying to it needs `nodes/proxy` **create** — the get-only path is `/exec`, not `/run`. Direct `:10250` access (if reachable and anonymous or with a node cert) bypasses the API server entirely.
 - **Observable:** kubelet access logs showing exec/run requests **not** sourced from the API server IP; `:10255` traffic at all; a monitoring SA suddenly exec-ing.
 - **Honest note:** this is a real detection gap — document it as a finding, don't treat it as cover.
 

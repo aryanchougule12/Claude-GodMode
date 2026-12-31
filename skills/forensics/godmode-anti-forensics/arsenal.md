@@ -12,12 +12,12 @@ Legend: **Win** = Windows, **Lin** = Linux/Unix, **mac** = macOS, **X** = cross-
 
 | Technique class | ATT&CK | What it destroys | What survives | How DFIR catches it |
 |---|---|---|---|---|
-| Clear Windows event log (`wevtutil cl`, `Clear-EventLog`, EventLog API, WMI) | T1070.001 | Prior Security/System/App records | **Security 1102** + **System 104** ("log cleared") fire *after* the clear; forwarded copies (WEF/WEC, UF) already off-host; `$MFT`/carving of old `.evtx` in unallocated | SIEM alert on 1102/104 (near-universal high-fidelity rule); forwarded-vs-local divergence; EDR process lineage for `wevtutil.exe`/API caller |
-| Selective `.evtx` record surgery | T1070.001 | Individual records | Chunk CRC/ElfChnk checksums, record-ID gaps, file-size vs record-count mismatch; most commodity tooling just clears instead | EVTX structure validation (record-ID discontinuity), EVTX carving; detect *inability* to parse as tamper |
-| Disable / reconfigure logging before acting (`auditpol /set`, stop EventLog svc, registry) | T1562.002 | Future records | The config-change event itself; Sysmon service-state; forwarded baseline shows audit coverage drop | Alert on `auditpol` changes, EventLog service stop, Sysmon config churn; monitor audit-policy GPO drift |
-| Clear Linux logs / truncate (`: > /var/log/auth.log`, `rm`, `logrotate` abuse) | T1070.002 | auth/syslog/secure history | `journald` binary journals, `auditd` (if on/forwarded), `utmp/wtmp/btmp`, process accounting (`acct`/`pacct`), remote syslog; inode mtime jump on truncate | Remote-syslog local-vs-forwarded diff (the tell); `auditd` watch on `/var/log`; AIDE/Tripwire FIM; `last`/`lastb` from wtmp/btmp |
+| Clear Windows event log (`wevtutil cl`, `Clear-EventLog`, EventLog API, WMI) | T1685.005 | Prior Security/System/App records | **Security 1102** + **System 104** ("log cleared") fire *after* the clear; forwarded copies (WEF/WEC, UF) already off-host; `$MFT`/carving of old `.evtx` in unallocated | SIEM alert on 1102/104 (near-universal high-fidelity rule); forwarded-vs-local divergence; EDR process lineage for `wevtutil.exe`/API caller |
+| Selective `.evtx` record surgery | T1685.005 | Individual records | Chunk CRC/ElfChnk checksums, record-ID gaps, file-size vs record-count mismatch; most commodity tooling just clears instead | EVTX structure validation (record-ID discontinuity), EVTX carving; detect *inability* to parse as tamper |
+| Disable / reconfigure logging before acting (`auditpol /set`, stop EventLog svc, registry) | T1685.001 | Future records | The config-change event itself; Sysmon service-state; forwarded baseline shows audit coverage drop | Alert on `auditpol` changes, EventLog service stop, Sysmon config churn; monitor audit-policy GPO drift |
+| Clear Linux logs / truncate (`: > /var/log/auth.log`, `rm`, `logrotate` abuse) | T1685.006 | auth/syslog/secure history | `journald` binary journals, `auditd` (if on/forwarded), `utmp/wtmp/btmp`, process accounting (`acct`/`pacct`), remote syslog; inode mtime jump on truncate | Remote-syslog local-vs-forwarded diff (the tell); `auditd` watch on `/var/log`; AIDE/Tripwire FIM; `last`/`lastb` from wtmp/btmp |
 | Clear shell history (`unset HISTFILE`, `HISTSIZE=0`, `history -c`, `rm ~/.bash_history`) | T1070.003 | Command history | `auditd`/execve, `journald`, process accounting, other TTY sessions' histories, `.*_history` in backups, memory | Command-line/execve auditing (auditd, Sysmon-for-Linux), shell-history forwarding, EDR process telemetry |
-| Clear cloud / SaaS audit trail (disable CloudTrail, delete log bucket/stream, `StopLogging`) | T1562.008 / T1070 | Cloud API audit records | **CloudTrail records its own `StopLogging`/`DeleteTrail`**; Config timeline; org-trail in a separate account; GuardDuty `Stealth:IAMUser/CloudTrailLoggingDisabled` | Alert on `StopLogging`/`DeleteTrail`/`PutEventSelectors`; multi-account org trail the workload account can't reach; immutable log bucket (Object Lock) |
+| Clear cloud / SaaS audit trail (disable CloudTrail, delete log bucket/stream, `StopLogging`) | T1685.002 / T1070 | Cloud API audit records | **CloudTrail records its own `StopLogging`/`DeleteTrail`**; Config timeline; org-trail in a separate account; GuardDuty `Stealth:IAMUser/CloudTrailLoggingDisabled` | Alert on `StopLogging`/`DeleteTrail`/`PutEventSelectors`; multi-account org trail the workload account can't reach; immutable log bucket (Object Lock) |
 
 ## 2. Timestamp & metadata manipulation
 
@@ -72,7 +72,7 @@ Legend: **Win** = Windows, **Lin** = Linux/Unix, **mac** = macOS, **X** = cross-
 
 | Technique class | ATT&CK | What it reduces | How DFIR catches it |
 |---|---|---|---|
-| Blocking/sinkholing log-forwarding or EDR telemetry egress | T1562.006 | Off-host visibility | Agent heartbeat loss at the collector = incident; WFP/host-firewall rule adds naming security vendors; event-volume cliff |
+| Blocking/sinkholing log-forwarding or EDR telemetry egress | T1685 | Off-host visibility | Agent heartbeat loss at the collector = incident; WFP/host-firewall rule adds naming security vendors; event-volume cliff |
 | Clock skew / NTP manipulation to confuse timelines | T1070.006 | Timeline integrity | Multiple independent clocks (DC, firewall, SIEM ingest time); monotonic sequence IDs; NTP-change events |
 
 ---
@@ -87,7 +87,7 @@ Legend: **Win** = Windows, **Lin** = Linux/Unix, **mac** = macOS, **X** = cross-
 
 ## Key references
 
-- MITRE ATT&CK — Indicator Removal **T1070** (.001/.002/.003/.004/.006), Hide Artifacts **T1564** (.001/.004), Obfuscated Files or Information **T1027**/.003, Impair Defenses **T1562** (.001/.002/.006/.008), Inhibit System Recovery **T1490**, Data Destruction **T1485**, Disk Wipe **T1561**, Reflective Loading **T1620**.
+- MITRE ATT&CK — Indicator Removal **T1070** (.003/.004/.006), Clear Windows Event Logs **T1685.005**, Clear Linux or Mac System Logs **T1685.006**, Hide Artifacts **T1564** (.001/.004), Obfuscated Files or Information **T1027**/.003, Impair Defenses **T1685** (.001/.002/.006/.008), Inhibit System Recovery **T1490**, Data Destruction **T1485**, Disk Wipe **T1561**, Reflective Loading **T1620**.
 - SANS DFIR — Windows forensic artifact posters (SRUM, Amcache/ShimCache, USN/`$LogFile`, `$I30`), `$SI`/`$FN` timestomp detection.
 - Eric Zimmerman tools (MFTECmd, `$J`/`$LogFile` parsers, Registry Explorer), plaso/log2timeline, Velociraptor, Autopsy.
 - SANS ISC — Alternate Data Streams detection (2025); Splunk Research — ADS process-execution analytic.

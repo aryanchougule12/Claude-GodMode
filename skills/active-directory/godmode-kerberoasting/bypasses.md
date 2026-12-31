@@ -54,7 +54,7 @@ Get-DomainUser -SPN | select samaccountname,lastlogontimestamp,whencreated,descr
 ## 5. AES-enforced / Protected-Users realism
 
 On hardened domains the roast may yield nothing crackable:
-- Accounts in **Protected Users** force AES and block RC4 — you get only slow AES blobs.
+- **Protected Users** is *not* a reliable Kerberoasting control: it restricts RC4/DES only for the member's own Kerberos **pre-authentication** (the account acting as a client), and Microsoft says never to add service or computer accounts to it. The encryption type of a service ticket you request for a target is decided by that target's `msDS-SupportedEncryptionTypes`, so a service account can still hand you an **RC4** TGS even if someone added it to Protected Users. Check the target's supported-etypes, not its group membership.
 - **gMSA/dMSA** accounts have 120-char machine-managed passwords — effectively uncrackable; skip them.
 - Domain-wide **AES enforcement** (`msDS-SupportedEncryptionTypes` AES-only) kills RC4 downgrade.
 

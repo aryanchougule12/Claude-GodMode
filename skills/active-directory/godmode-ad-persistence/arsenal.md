@@ -130,7 +130,7 @@ DCShadow writes via replication, so the change does **not** appear in the target
 
 ---
 
-## 11. Certificate-based persistence (ADCS) — survives pw AND **krbtgt rotation**; revoke at CA
+## 11. Certificate-based persistence (ADCS) — survives pw AND **krbtgt rotation**
 
 ```bash
 # Golden certificate: forge with a stolen CA key, or enroll as a privileged principal
@@ -139,7 +139,7 @@ certipy req  -u user@corp.local -p pass -ca 'corp-CA' -template 'User' -upn admi
 # Use the cert for PKINIT for its full validity (often years)
 certipy auth -pfx admin.pfx -dc-ip DC_IP
 ```
-**Teardown:** **revoke the certificate at the CA** (krbtgt rotation does NOT revoke it). Record the cert serial, template, and UPN. Flag prominently — this is the persistence most often missed in remediation.
+**Teardown:** krbtgt rotation does NOT invalidate either kind. **Enrolled** cert (`certipy req`): revoke it at the CA by serial. **Forged** cert (`certipy forge`): it was never issued, so the CA database has no record and revocation cannot evict it; it stays usable while the CA cert is valid and in `NTAuthCertificates`. Eviction = rotate the CA key/certificate, remove the old CA cert from `NTAuthCertificates`, reissue legitimate certs (Certified Pre-Owned, BH USA 2021). In a lab, delete the forged PFX and record that the CA key was handled. Record the cert serial (or forged subject/UPN), template, and UPN. Flag prominently — this is the persistence most often missed in remediation.
 
 ---
 

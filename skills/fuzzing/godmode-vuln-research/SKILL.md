@@ -1,7 +1,7 @@
 ---
 name: godmode-vuln-research
 description: "Manual vulnerability research and bug hunting for authorized security work: target selection, source-and-sink / taint analysis, attack-surface mapping and reduction, static analysis with CodeQL (incl. multi-repo variant analysis), Semgrep, weggli, and joern, variant analysis (find siblings of a known bug), n-day/1-day work via patch diffing with BinDiff/Diaphora/Ghidra and git patch analysis, LLM-assisted code audit (Big Sleep/Naptime-style agents), and responsible disclosure. Covers reading code for bug classes, writing custom queries to scale a single finding across a codebase, spotting insufficient patches, and prioritizing reachable, attacker-controlled sinks. Load when auditing source or binaries for 0-day/n-day, triaging a patch, or turning one bug into many via variant analysis. Companion arsenal.md carries the full query/diffing recipe set."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: fuzzing
 surface: "Source code and compiled binaries under review"
@@ -93,6 +93,9 @@ sources:
   - title: "CISA/CERT — Coordinated Vulnerability Disclosure process"
     url: "https://www.cisa.gov/coordinated-vulnerability-disclosure-process"
     kind: standard
+  - title: "CodeQL TaintedPath.ql (reference TaintTracking::Global path query, C/C++)"
+    url: "https://github.com/github/codeql/blob/main/cpp/ql/src/Security/CWE/CWE-022/TaintedPath.ql"
+    kind: tool
 ---
 
 # Vulnerability Research — Manual Bug Hunting & Variant Analysis
@@ -203,15 +206,35 @@ Run with `semgrep --config auto` for the community ruleset, then iterate your ow
 CodeQL models the codebase as a database you query in a declarative language. It is the strongest tool for precise, whole-program dataflow and for running one query across many repos (multi-repository variant analysis runs a query against up to 1,000 repos).
 
 ```ql
-// CodeQL (C/C++): tainted size reaching memcpy — sketch of a dataflow config
+/**
+ * @name memcpy size derived from remote input
+ * @kind path-problem
+ * @problem.severity warning
+ * @id cpp/custom/memcpy-remote-size
+ */
 import cpp
-import semmle.code.cpp.dataflow.TaintTracking
-from FunctionCall memcpy, Expr sizeArg
-where memcpy.getTarget().hasName("memcpy")
-  and sizeArg = memcpy.getArgument(2)
-  and TaintTracking::localTaint(DataFlow::exprNode(remoteSource()), DataFlow::exprNode(sizeArg))
-select memcpy, "memcpy size is tainted by remote input"
+import semmle.code.cpp.security.FlowSources        // RemoteFlowSource (recv, read on sockets, ...)
+import semmle.code.cpp.ir.dataflow.TaintTracking
+import MemcpySizeFlow::PathGraph
+
+module MemcpySizeConfig implements DataFlow::ConfigSig {
+  predicate isSource(DataFlow::Node source) { source instanceof RemoteFlowSource }
+
+  predicate isSink(DataFlow::Node sink) {
+    exists(FunctionCall fc |
+      fc.getTarget().hasGlobalOrStdName("memcpy") and
+      sink.asExpr() = fc.getArgument(2)
+    )
+  }
+}
+
+module MemcpySizeFlow = TaintTracking::Global<MemcpySizeConfig>;
+
+from MemcpySizeFlow::PathNode source, MemcpySizeFlow::PathNode sink
+where MemcpySizeFlow::flowPath(source, sink)
+select sink.getNode(), source, sink, "memcpy size depends on $@.", source.getNode(), "remote input"
 ```
+Run it from a query pack whose `qlpack.yml` lists `dependencies: {codeql/cpp-all: "*"}` (`codeql pack install` once), then `codeql query run memcpy_size.ql -d db` or `codeql database analyze db memcpy_size.ql --format=sarifv2.1.0 -o res.sarif`. Add a barrier (`isBarrier`) for the project's own bounds-check helper to cut false positives.
 
 ### joern — code property graphs for any language
 
@@ -332,7 +355,7 @@ Verify every CVE number and affected-version range against the vendor advisory b
 
 - **For defenders, run the same tooling inward:** CodeQL/Semgrep in CI, treat new high-severity findings as release blockers, run MRVA (or OSS-Fuzz-Gen / an LLM-agent audit) on your *own* code, and do variant analysis on *your own* fixes before shipping so you don't leave siblings.
 - **Close the patch gap:** attackers diff your patches within hours — minimize the window between patch release and fleet rollout, keep an SBOM so you know which forks/vendored copies carry a fixed bug, and assume n-day exploitation of anything slow to deploy. Backport fixes to all supported branches at once so a diff of one branch doesn't reveal an unpatched sibling.
-- **Make your own patches less diff-friendly where it's cheap:** batch security fixes with refactors, ship stripped binaries, and avoid shipping a lone one-line guard change that hands an attacker the exact bug.
+- **Do not rely on obscuring fixes:** hiding a security fix inside refactors or stripped binaries does not stop binary diffing and slows downstream maintainers and auditors. Publish clear advisories and shorten the rollout window instead.
 - **Telemetry:** VR itself is offline, but exploitation of a researched bug shows as the usual crash/anomaly signatures of its bug class (see `godmode-vuln-classes`). Monitor for probing of recently patched code paths and for scanners enumerating your version to find unpatched hosts.
 
 ## Remediation
@@ -378,3 +401,4 @@ git show <fix_commit> -p       # or BinDiff pre/post binaries → changed funcs
 - OSS-Fuzz-Gen (LLM targets) — https://github.com/google/oss-fuzz-gen
 - Trail of Bits — variant analysis — https://trailofbits.com/skills/variant-analysis/
 - CISA — Coordinated Vulnerability Disclosure — https://www.cisa.gov/coordinated-vulnerability-disclosure-process
+- CodeQL TaintedPath.ql (reference TaintTracking::Global path query, C/C++) — https://github.com/github/codeql/blob/main/cpp/ql/src/Security/CWE/CWE-022/TaintedPath.ql

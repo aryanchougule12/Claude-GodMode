@@ -13,7 +13,7 @@ Hardening-layer evasion for authorized container breakout. Each entry ties a def
 ## 2. AppArmor / SELinux (LSM)
 
 - **AppArmor `docker-default`** confines file paths, mount, and ptrace; **SELinux** (`container_t`) labels confine access to host files.
-- **Bypass:** **CVE-2025-52881 is the documented exception** — it redirects runc's own procfs writes and operates under runc's label, so AppArmor and SELinux explicitly do **not** mitigate it (incomplete fix of CVE-2019-16884). For everything else, LSM holds unless the pod is `unconfined`/`privileged`; privileged containers typically run `unconfined`, which is why privilege is the dominant escape class.
+- **Bypass:** **CVE-2025-52881 is the documented exception** — it redirects runc's own procfs writes, including the writes that apply the container's LSM label; the earlier CVE-2019-19921 mitigation only checked that those writes target procfs files (CVE record), so AppArmor/SELinux cannot be relied on to stop it. For everything else, LSM holds unless the pod is `unconfined`/`privileged`; privileged containers typically run `unconfined`, which is why privilege is the dominant escape class.
 - **Observable:** `dmesg`/`/var/log/audit/audit.log` AppArmor `DENIED` or SELinux `avc: denied` lines. Absence of denials during a 52881 chain is expected — do not treat quiet LSM as "no escape."
 
 ## 3. User namespaces (rootless / userns-remap)

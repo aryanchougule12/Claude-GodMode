@@ -1,7 +1,7 @@
 ---
 name: godmode-osint
 description: "Open-source intelligence tooling for authorized recon: enumerate an organization's people, emails, domains, hosts, credentials and exposed data from public sources. Covers theHarvester, recon-ng, SpiderFoot, Amass intel, Maltego, GitHub/code-leak and dork search, certificate-transparency mining, breach/credential-leak data (HIBP, DeHashed), employee and email-format enumeration (LinkedIn, hunter.io), metadata extraction (exiftool, FOCA-style), Shodan/Censys/FOFA device search, and multi-source evidence corroboration. Load when building a target's external footprint, gathering emails/usernames for an authorized phishing or password-spray list, hunting leaked secrets, or profiling an org before active testing."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: recon
 surface: "Organization external footprint / people & data"
@@ -45,7 +45,6 @@ owasp:
   - "WSTG-INFO-01"
   - "WSTG-INFO-05"
 capec:
-  - CAPEC-118
   - CAPEC-169
 tools:
   - theHarvester
@@ -123,7 +122,7 @@ OSINT turns scattered public data — DNS, certificates, code repos, breach dump
 
 1. **Seed** — start from the authorized root domains, org name(s), ASN(s), and brand/acquisition list.
 2. **Domains & infra** — certificate transparency, passive DNS, Amass/SpiderFoot to expand domains and hosts (hand off deep subdomain work to `godmode-asset-discovery`).
-3. **People & emails** — theHarvester + LinkedIn + email-format inference → a validated list of names/emails/usernames.
+3. **People & emails** — theHarvester (`-b emails,people`) + manual LinkedIn/press review + email-format inference → a validated list of names/emails/usernames.
 4. **Exposed data** — GitHub/code leaks, public buckets, pastebins, breach data, document metadata.
 5. **Devices & services** — Shodan/Censys/FOFA for internet-facing systems tied to the org.
 6. **Corroborate** — every finding verified by ≥2 independent sources before it enters the report; record provenance and timestamp.
@@ -179,12 +178,14 @@ Maltego ties it together visually — transforms pivot from a domain to emails, 
 
 ```bash
 # theHarvester — emails, names, hosts from many passive sources at once
-theHarvester -d example.com -b all                       # all sources
-theHarvester -d example.com -b linkedin,bing,crtsh,duckduckgo,otx -l 500
-theHarvester -d example.com -b bing -f harvest.html      # HTML/JSON/XML report out
+theHarvester -d example.com -b all                       # every P0 passive source
+theHarvester -d example.com -b emails,people -l 500      # capability selectors: all P0 sources for that type
+theHarvester -d example.com -b crtsh,duckduckgo,otx,certspotter -l 500
+theHarvester -d example.com -b all -f harvest            # writes harvest.jsonl + harvest.json + harvest.xml
+# current releases have no linkedin or bing source and no HTML report (see the README source table)
 ```
 
-**Infer the email format, then validate.** Most orgs use one scheme (`first.last@`, `flast@`, `first@`). Derive it from any 2–3 known addresses, generate candidates from a staff-name list (LinkedIn via theHarvester or manual), then validate *without spamming*:
+**Infer the email format, then validate.** Most orgs use one scheme (`first.last@`, `flast@`, `first@`). Derive it from any 2–3 known addresses, generate candidates from a staff-name list (LinkedIn and press pages reviewed manually; theHarvester no longer has a LinkedIn source), then validate *without spamming*:
 
 ```bash
 # Validation ladder, least-noisy first:
@@ -306,7 +307,7 @@ High-signal inline picks:
 curl -s "https://crt.sh/?q=%25.example.com&output=json" | jq -r '.[].name_value' | sed 's/\*\.//' | sort -u
 amass enum -passive -d example.com -silent
 # people/emails
-theHarvester -d example.com -b all -f harvest.html
+theHarvester -d example.com -b all -f harvest            # JSONL/JSON/XML
 # live, verified secret hunt (verified = key still authenticates → high severity, do NOT use)
 trufflehog github --org=example-corp --only-verified --results=verified,unknown
 # breach exposure (account-level)
@@ -342,7 +343,7 @@ amass intel -org "Example Corp"              # ASNs (verify in scope)
 curl -s "https://crt.sh/?q=%25.example.com&output=json" | jq -r '.[].name_value' | sort -u
 amass enum -passive -d example.com -o domains.txt
 # 3. people & emails
-theHarvester -d example.com -b all -f harvest.html
+theHarvester -d example.com -b all -f harvest            # JSONL/JSON/XML
 # 4. leaks
 trufflehog github --org=example-corp --only-verified
 #    GitHub/Google dorks: filename:.env, ext:sql, "AWS_SECRET_ACCESS_KEY"
@@ -365,7 +366,7 @@ shodan search "org:\"Example Corp\""
 ## Key References
 
 - MITRE ATT&CK Reconnaissance — TA0043; T1589 (identity info), T1591 (org info), T1593/.003 (open websites / code repos), T1596/.001/.003 (open technical DBs / DNS / certs) — https://attack.mitre.org/tactics/TA0043/
-- CWE-200 (exposure of sensitive information); CAPEC-118 (collect & analyze info), CAPEC-169 (footprinting)
+- CWE-200 (exposure of sensitive information); CAPEC-169 (Footprinting; CAPEC-118 is a category, not an attack pattern)
 - OWASP WSTG — Information Gathering (WSTG-INFO-01, -05) — https://owasp.org/www-project-web-security-testing-guide/
 - theHarvester — https://github.com/laramies/theHarvester · recon-ng — https://github.com/lanmaster53/recon-ng · SpiderFoot — https://github.com/smicallef/spiderfoot
 - OWASP Amass — https://github.com/owasp-amass/amass · OSINT Framework — https://osintframework.com/

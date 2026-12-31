@@ -1,7 +1,7 @@
 ---
 name: godmode-dependency-confusion
-description: "Dependency-confusion / namespace-substitution testing for authorized assessments across npm, PyPI, NuGet, Maven, and RubyGems: detect internal/private package names leaked in source, lockfiles, CI logs, error messages, and source maps; understand the version-confusion and resolver-ordering root cause; and run a SAFE, coordinated proof-of-concept using a benign non-malicious canary (DNS/HTTP beacon only) published with program authorization. Remediation-heavy: scoped namespaces, private-registry pinning, hash-locked lockfiles, and resolver hardening. Awareness of worm-driven abuse (Shai-Hulud npm worm). Load when you find references to internal packages or are assessing how an org pulls dependencies. Based on Alex Birsan's research."
-version: "1.1.0"
+description: "Dependency-confusion / namespace-substitution testing for authorized assessments across npm, PyPI, NuGet, Maven, and RubyGems: detect internal/private package names leaked in source, lockfiles, CI logs, error messages, and source maps; understand the registry-routing (npm) and multi-index version-confusion (pip) root causes; and run a SAFE, coordinated proof-of-concept using a benign non-malicious canary (DNS/HTTP beacon only) published with program authorization. Remediation-heavy: scoped namespaces, private-registry pinning, hash-locked lockfiles, and resolver hardening. Awareness of worm-driven abuse (Shai-Hulud npm worm). Load when you find references to internal packages or are assessing how an org pulls dependencies. Based on Alex Birsan's research."
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: supply-chain
 surface: "Package registries (npm, PyPI, NuGet, Maven, RubyGems)"
@@ -79,7 +79,7 @@ sources:
 
 # Dependency Confusion — Namespace Substitution (Safe-PoC Methodology)
 
-Dependency confusion (Alex Birsan, 2021) abuses how package managers resolve a name across **multiple sources**. If a build references an internal package name that is *not* registered on the public registry, an attacker who publishes a public package with that exact name — often at a higher version — can get the build to fetch and execute the public (attacker) code instead of the internal one. Birsan used this against 35+ major companies for $130k+ in bounties, all authorized. The technique is high-impact and *easy to get wrong ethically*: the entire discipline here is doing it **safely and coordinated**.
+Dependency confusion (Alex Birsan, 2021) abuses how package managers resolve a name across **multiple sources**. If a build references an internal package name that is *not* registered on the public registry, an attacker who publishes a public package with that exact name can get the build to fetch and execute the public (attacker) code instead of the internal one. (In npm this is because the unscoped name routes to the public registry; in pip, `--extra-index-url` additionally picks the highest version across indexes, so a large version wins.) Birsan used this against 35+ major companies for $130k+ in bounties, all authorized. The technique is high-impact and *easy to get wrong ethically*: the entire discipline here is doing it **safely and coordinated**.
 
 > **Authorization:** Publishing to a public registry affects everyone who might install that name, not just your target. Only publish a PoC package when it is explicitly authorized by the program/client, is strictly benign (a passive DNS/HTTP beacon, no data collection beyond proof-of-execution, no persistence), uses a name the client confirms is theirs, and is coordinated so it can be removed immediately. If in doubt, prove the *leak* and *resolver behavior* without publishing. See `godmode-rules-of-engagement`.
 
@@ -88,7 +88,7 @@ Dependency confusion (Alex Birsan, 2021) abuses how package managers resolve a n
 1. **Find internal package names** leaked in source, lockfiles, CI logs, errors, or JS source maps.
 2. **Confirm they are unregistered** (or claimable) on the relevant public registry.
 3. **Confirm resolver behavior** — does the build actually reach the public registry for these names? (Often you can prove this without publishing.)
-4. **If authorized, publish a benign canary** at a higher version and wait for a coordinated callback.
+4. **If authorized, publish a benign canary** (for pip/proxy cases at a higher version; for npm, on the unscoped/unmapped name) and wait for a coordinated callback.
 5. **Prove impact with the callback metadata only**, then yank the package and report remediation.
 
 ---
@@ -136,16 +136,16 @@ snync                               # Snyk's detector for confusable deps
 
 ## Root Cause — why resolution goes wrong
 
-Two resolver behaviors make this work; know which applies before claiming exploitability:
+Two resolver behaviors make this work; know which applies before claiming exploitability — they differ per ecosystem:
 
-- **Multi-source resolution (no scoping).** When a manager is told to look at both a private feed and the public registry for an *unscoped* name, and the name isn't found privately, it falls back to public. If the attacker owns the public name, it wins.
-- **Version confusion.** Even when the name exists privately, several managers prefer the **highest version** across all configured sources. Publishing the internal name publicly at a huge version (e.g. `99.99.99`) can beat the real internal version.
+- **Registry routing (npm's actual mechanism).** npm resolves each name against a **single** registry: the scope's registry if an `@scope:registry=` mapping exists in `.npmrc`, otherwise the default `registry=` (public by default). npm does **not** query several registries and compare versions. Confusion arises when an **unscoped** internal name (or a scope with no `@scope:registry` mapping) resolves against the public registry — the internal name isn't there, so the attacker's public package of that name is what npm fetches. Fix by scoping internal packages and binding the scope to the private registry (`@org:registry=https://private` in `.npmrc`). A publishing attacker still just needs the real internal version range to be satisfiable; an inflated version is not what makes npm cross registries.
+- **Multi-index version confusion (pip and merged/proxy registries).** pip's `--extra-index-url` queries **all** configured indexes for a name and installs the **highest** version found, so publishing the internal name publicly at a huge version (e.g. `99.99.99`) beats the private one. The same "highest across upstreams" behavior can appear in a virtual/proxy registry (Artifactory/Nexus) that merges a public upstream with the local feed. This cross-source highest-version rule is a pip/proxy property, **not** vanilla npm's.
 
 Ecosystem specifics:
 
 | Ecosystem | Why vulnerable | Hardening that fixes it |
 |---|---|---|
-| **npm** | unscoped names fall back to public; highest version wins | **scopes** (`@org/pkg`) bound to the private registry |
+| **npm** | an unscoped name (or a scope with no `@scope:registry` mapping) resolves against the default/public registry — not a cross-registry version race | **scopes** (`@org/pkg`) bound to the private registry via `@org:registry=` in `.npmrc` |
 | **PyPI/pip** | `--extra-index-url` searches *all* indexes, picks highest version | `--index-url` (single) or hash-pinned lockfile; `--require-hashes` |
 | **NuGet** | package sources searched together | package source mapping (pin name patterns to a feed) |
 | **Maven/Gradle** | repository order / mirror config | lock to internal repo; don't add public for internal groupIds |
@@ -155,7 +155,7 @@ Ecosystem specifics:
 
 ## Command Arsenal
 
-The recon above covers the common path. The **full, copy-paste arsenal** — exhaustive per-ecosystem internal-name harvesting (npm/Yarn/pnpm, PyPI/Poetry/Pipenv, NuGet, Maven/Gradle, RubyGems, Go, Cargo, Composer), claimability checks against each public registry, resolver-config inspection that proves public fallback, and automated detection (`confused`, `snync`, `osv-scanner`) — is in [`arsenal.md`](arsenal.md). **It is detection-only**: no live malicious-publishing recipes; any active proof uses a benign, authorized, short-lived canary on a confirmed-internal name (see below). Load it when mapping how an org resolves dependencies.
+The recon above covers the common path. The **full, copy-paste arsenal** — full per-ecosystem internal-name harvesting (npm/Yarn/pnpm, PyPI/Poetry/Pipenv, NuGet, Maven/Gradle, RubyGems, Go, Cargo, Composer), claimability checks against each public registry, resolver-config inspection that proves public fallback, and automated detection (`confused`, `snync`, `osv-scanner`) — is in [`arsenal.md`](arsenal.md). **It is detection-only**: no live malicious-publishing recipes; any active proof uses a benign, authorized, short-lived canary on a confirmed-internal name (see below). Load it when mapping how an org resolves dependencies.
 
 Minimum high-signal set:
 ```bash
@@ -173,7 +173,7 @@ cat .npmrc pip.conf; grep -rE 'extra-index-url|registry=' . 2>/dev/null
 If (and only if) publishing is explicitly authorized, scoped to a confirmed-internal name, and coordinated:
 
 ```jsonc
-// package.json for the canary — BENIGN beacon only, higher version to win resolution
+// package.json for the canary — BENIGN beacon only (npm routes the unscoped name to public; a high version is not required for npm)
 {
   "name": "<confirmed-internal-name>",
   "version": "99.99.99",
@@ -202,7 +202,7 @@ npm unpublish <name>@99.99.99
 | Date | Technique | Applies to | Notes / Source |
 |---|---|---|---|
 | 2021-02 | **Dependency confusion** — public name shadows unregistered internal name | npm, PyPI, RubyGems (+ NuGet/Maven variants) | Birsan; 35+ orgs, authorized |
-| 2021-02 | **Version confusion** — higher public version beats the internal one even when the name exists | pip `--extra-index-url`, npm highest-wins | Birsan; Microsoft white paper |
+| 2021-02 | **Version confusion** — higher public version beats the internal one even when the name exists | pip `--extra-index-url` (and merged/proxy registries); not vanilla npm | Birsan; Microsoft white paper |
 | ongoing | **Source-map / CI-log name leakage** feeds target discovery | SPA builds, verbose CI, public repos | webpack `.js.map` `sources[]`, 404s in logs |
 | ongoing | **Scope/namespace squatting** — register an org's public scope/prefix before they do | npm scopes, PyPI prefixes | register-and-hold defense recommended |
 | ongoing | **Registry defenses** — many registries now flag/limit mass dependency-confusion publishes | npm/PyPI abuse detection | coordinate to avoid takedowns/noise |
@@ -264,4 +264,4 @@ npm view <name>  (404?) ; curl -s -o /dev/null -w '%{http_code}' https://pypi.or
 - OWASP Top 10 CI/CD Security Risks — https://owasp.org/www-project-top-10-ci-cd-security-risks/
 - Unit 42 — Shai-Hulud npm worm — https://unit42.paloaltonetworks.com/npm-supply-chain-attack/
 - Tools: confused https://github.com/visma-prodsec/confused · snync https://github.com/snyk-labs/snync · osv-scanner https://github.com/google/osv-scanner
-- Companion file in this skill: [`arsenal.md`](arsenal.md) (exhaustive per-ecosystem internal-name detection + claimability + resolver-config checks; detection-only).
+- Companion file in this skill: [`arsenal.md`](arsenal.md) (full per-ecosystem internal-name detection + claimability + resolver-config checks; detection-only).

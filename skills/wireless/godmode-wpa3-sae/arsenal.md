@@ -71,7 +71,7 @@ git clone https://github.com/vanhoefm/dragonblood && cd dragonblood
 #   dragonforce  : offline password-partitioning solver, consumes side-channel signatures
 
 # Typical research-grade flow against YOUR OWN known-vulnerable lab AP:
-#   1. force Brainpool / weak group via repeated group negotiation (CVE-2019-9496 class)
+#   1. force Brainpool / weak group via repeated group negotiation (Dragonblood group downgrade; no CVE)
 #   2. collect many commit timings with dragontime
 #   3. feed the leaked signature to dragonforce for a cheaper offline dictionary attack
 # Reality: against patched (>=2.10) + H2E + PMF, this does NOT recover the password. Demonstrate the CLASS in lab.

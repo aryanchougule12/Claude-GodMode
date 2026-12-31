@@ -93,15 +93,35 @@ codeql database analyze db codeql/cpp-queries --format=sarifv2.1.0 --output=res.
 codeql query run myquery.ql -d db
 ```
 ```ql
-// C/C++: tainted size reaching memcpy (dataflow sketch)
+/**
+ * @name memcpy size derived from remote input
+ * @kind path-problem
+ * @problem.severity warning
+ * @id cpp/custom/memcpy-remote-size
+ */
 import cpp
-import semmle.code.cpp.dataflow.TaintTracking
-from FunctionCall mc, Expr sizeArg
-where mc.getTarget().hasName("memcpy")
-  and sizeArg = mc.getArgument(2)
-  and TaintTracking::localTaint(DataFlow::exprNode(remoteSource()), DataFlow::exprNode(sizeArg))
-select mc, "memcpy size tainted by remote input"
+import semmle.code.cpp.security.FlowSources        // RemoteFlowSource (recv, read on sockets, ...)
+import semmle.code.cpp.ir.dataflow.TaintTracking
+import MemcpySizeFlow::PathGraph
+
+module MemcpySizeConfig implements DataFlow::ConfigSig {
+  predicate isSource(DataFlow::Node source) { source instanceof RemoteFlowSource }
+
+  predicate isSink(DataFlow::Node sink) {
+    exists(FunctionCall fc |
+      fc.getTarget().hasGlobalOrStdName("memcpy") and
+      sink.asExpr() = fc.getArgument(2)
+    )
+  }
+}
+
+module MemcpySizeFlow = TaintTracking::Global<MemcpySizeConfig>;
+
+from MemcpySizeFlow::PathNode source, MemcpySizeFlow::PathNode sink
+where MemcpySizeFlow::flowPath(source, sink)
+select sink.getNode(), source, sink, "memcpy size depends on $@.", source.getNode(), "remote input"
 ```
+Run it from a query pack whose `qlpack.yml` lists `dependencies: {codeql/cpp-all: "*"}` (`codeql pack install` once), then `codeql query run memcpy_size.ql -d db` or `codeql database analyze db memcpy_size.ql --format=sarifv2.1.0 -o res.sarif`. Add a barrier (`isBarrier`) for the project's own bounds-check helper to cut false positives.
 - **MRVA (multi-repository variant analysis):** from the VS Code CodeQL extension, run one query across up to ~1,000 GitHub repos — the scaling move for ecosystem-wide variant hunting (forks, vendored copies).
 - Use the standard query packs (`codeql/cpp-queries`, `codeql/java-queries`, ...) as a baseline, then write a precise query encoding your confirmed root cause.
 

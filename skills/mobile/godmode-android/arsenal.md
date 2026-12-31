@@ -64,12 +64,12 @@ emulator -avd Pixel_API_34 -writable-system
 
 ```bash
 # --- Objection one-liners ---
-objection -g com.target.app explore
+objection -n com.target.app start
 # inside the REPL:
 #   android hooking list classes
-#   android hooking search classes <keyword>
-#   android hooking watch class com.target.app.CryptoManager
-#   android hooking watch class_method com.target.app.Login.doLogin --dump-args --dump-return
+#   android hooking search <keyword>                      # objection 1.12: one 'search' (--only-classes)
+#   android hooking watch com.target.app.CryptoManager    # whole class
+#   android hooking watch com.target.app.Login.doLogin --dump-args --dump-return
 #   android heap search instances com.target.app.SessionManager
 #   android keystore list
 #   android intent launch_activity com.target.app/.SecretActivity
@@ -133,7 +133,7 @@ adb shell ls -R /sdcard/Android/data/com.target.app
 # Live secret leakage in logs during use
 adb logcat | grep -iE 'token|password|authorization|bearer|secret'
 # Keystore review (hardware-backed? auth-bound?)
-objection -g com.target.app explore -s "android keystore list"
+objection -n com.target.app start -s "android keystore list"
 ```
 
 ## 9. Drozer (legacy but still useful for IPC)

@@ -1,7 +1,7 @@
 ---
 name: godmode-zigbee-thread-matter
-description: "802.15.4 mesh IoT offensive testing across Zigbee, Thread, and Matter: capture/analysis with KillerBee (zbdump/zbreplay/zbstumbler/zbdsniff) and a CC2531/ApiMote/RZUSBstick/nRF radio, Zigbee network-key recovery (sniffing the key transport encrypted under the leaked ZLL/Trust-Center link key, zbdsniff), Touchlink commissioning abuse with Z3sec (reset/identify/steal-network-key/hijack ZLL bulbs), ZCL command injection and replay, and the hardened PANA/J-PAKE (Thread) and PASE/CASE SPAKE2+ (Matter) commissioning models with their realistic weak points (onboarding-passcode/QR exposure, install-code handling, downgrade to legacy Zigbee). Load when assessing a Zigbee/Thread/Matter device, hub, or mesh, sniffing 802.15.4, or testing commissioning security."
-version: "1.1.0"
+description: "802.15.4 mesh IoT offensive testing across Zigbee, Thread, and Matter: capture/analysis with KillerBee (zbdump/zbreplay/zbstumbler/zbdsniff) and a CC2531/ApiMote/RZUSBstick/nRF radio, Zigbee network-key recovery (sniffing the key transport encrypted under the leaked ZLL/Trust-Center link key, zbdsniff), Touchlink commissioning abuse with Z3sec (reset/identify/steal-network-key/hijack ZLL bulbs), ZCL command injection and replay, and the hardened DTLS EC-JPAKE (Thread) and PASE/CASE SPAKE2+ (Matter) commissioning models with their realistic weak points (onboarding-passcode/QR exposure, install-code handling, downgrade to legacy Zigbee). Load when assessing a Zigbee/Thread/Matter device, hub, or mesh, sniffing 802.15.4, or testing commissioning security."
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "802.15.4 mesh IoT (Zigbee / Thread / Matter)"
@@ -81,16 +81,26 @@ sources:
     kind: cve
   - title: "NVD — CVE-2025-56361 (Matter SDK Level Control reachable assertion / DoS)"
     url: "https://nvd.nist.gov/vuln/detail/CVE-2025-56361"
-    date: "2025-09"
+    date: "2026-07-14"
     kind: cve
   - title: "Matter SDK / chip-tool (Connected Home over IP)"
     url: "https://github.com/project-chip/connectedhomeip"
     kind: tool
+  - title: "OpenThread MeshCoP secure transport (DTLS with ECJPAKE_WITH_AES_128_CCM_8)"
+    url: "https://github.com/openthread/openthread/blob/main/src/core/meshcop/secure_transport.cpp"
+    kind: tool
+  - title: "CVE-2025-36939 record (OpenThread MLE DoS, Google Nest Wifi)"
+    url: "https://www.cve.org/CVERecord?id=CVE-2025-36939"
+    date: "2026-08-24"
+    kind: cve
+  - title: "connectedhomeip issue 38619 (CVE-2025-56361 Level Control assertion)"
+    url: "https://github.com/project-chip/connectedhomeip/issues/38619"
+    kind: advisory
 ---
 
 # Zigbee / Thread / Matter — 802.15.4 Mesh IoT Testing
 
-These three share the 802.15.4 radio but diverge sharply on security. **Zigbee** (especially ZLL/Touchlink and legacy key transport) is the soft target: its commissioning historically leaks the network key. **Thread** (IPv6/6LoWPAN mesh) and **Matter** (application layer over Thread or Wi-Fi) were designed post-Zigbee and use modern commissioning (J-PAKE/PANA, SPAKE2+ PASE/CASE) — so against them the realistic wins are commissioning-credential exposure, downgrade, and implementation bugs, not protocol-level key theft. Knowing which stack you face decides the whole approach.
+These three share the 802.15.4 radio but diverge sharply on security. **Zigbee** (especially ZLL/Touchlink and legacy key transport) is the soft target: its commissioning historically leaks the network key. **Thread** (IPv6/6LoWPAN mesh) and **Matter** (application layer over Thread or Wi-Fi) were designed post-Zigbee and use modern commissioning (DTLS EC-JPAKE, SPAKE2+ PASE/CASE) — so against them the realistic wins are commissioning-credential exposure, downgrade, and implementation bugs, not protocol-level key theft. Knowing which stack you face decides the whole approach.
 
 > **Authorization:** Sniffing and especially injecting/commissioning on 802.15.4 affects real devices (locks, alarms, lighting) and the 2.4 GHz band shared by Wi-Fi/BLE and bystanders. Touchlink reset/hijack can factory-reset or steal devices. Test only within a written, authorized scope, ideally RF-isolated. See `godmode-rules-of-engagement`.
 
@@ -186,8 +196,8 @@ Thread and Matter deliberately fixed Zigbee's key-distribution flaws. Realistic 
 
 ### Thread (6LoWPAN / IPv6 mesh)
 
-- **Commissioning** uses **PANA + J-PAKE** (a PAKE) with the **Commissioning Credential (PSKc)** derived from a passphrase; the network uses AES-CCM at the MAC. Passive sniffing yields nothing without the credential.
-- **Weak points**: a **weak/guessable commissioning passphrase** (J-PAKE is only as strong as the secret), **exposed PSKc / network credentials** in companion-app traffic or backups, an **out-of-band Commissioner** (e.g., a phone) that can be impersonated if the border-router auth is weak, and **implementation bugs** in border routers / OpenThread. Capture on 802.15.4 to confirm encryption and look for MLE/commissioner traffic, then pivot to the IP layer (the mesh carries real IPv6 — treat it like a network segment).
+- **Commissioning** (MeshCoP) runs over **DTLS with the EC-JPAKE cipher suite** (`TLS_ECJPAKE_WITH_AES_128_CCM_8`): a Commissioner authenticates to the Border Agent with the **PSKc** (derived from the commissioning passphrase), and a Joiner authenticates with its **PSKd** joining credential (the device's printed code). The network uses AES-CCM* at the MAC. Passive sniffing yields nothing without the credential.
+- **Weak points**: a **weak/guessable commissioning passphrase** (EC-JPAKE is only as strong as the secret behind it), **exposed PSKc / network credentials** in companion-app traffic or backups, an **out-of-band Commissioner** (e.g., a phone) that can be impersonated if the border-router auth is weak, and **implementation bugs** in border routers / OpenThread. Capture on 802.15.4 to confirm encryption and look for MLE/commissioner traffic, then pivot to the IP layer (the mesh carries real IPv6 — treat it like a network segment).
 
 ### Matter (over Thread or Wi-Fi)
 
@@ -234,7 +244,7 @@ The stack decides whether a protocol-level win exists; the **full mapping** — 
 | **Zigbee default TC key `ZigBeeAlliance09`** | **Yes** | sniff join → `zbdsniff` → NWK key → decrypt/forge |
 | **ZLL global link key** | **Yes (unrotatable)** | any Touchlink key transport decryptable; `z3sec update` steals NWK key |
 | **Touchlink ~0.2 m proximity** | **Yes** | higher TX/antenna → 30 m+; war-drivable through walls |
-| **Thread AES-CCM* / J-PAKE** | not the crypto | weak PSKc, exposed credential, border-router bugs (CVE-2023-2626) |
+| **Thread AES-CCM* / DTLS EC-JPAKE** | not the crypto | weak PSKc, exposed credential, border-router bugs (CVE-2023-2626) |
 | **Matter SPAKE2+/CASE** | not the crypto | read/sniff setup QR/passcode, open commissioning window, legacy bridge |
 
 **OPSEC:** Touchlink `reset`/`hijack` is destructive (factory-reset/steal) — use `identify`/`scan` for PoC on production; you must catch the join for key recovery; Touchlink/injection/commissioning transmit on 2.4 GHz (regulated, disrupts Wi-Fi/BLE/bystanders — get it in writing); safe-PoC ceiling is a benign lab-device toggle + a decrypted PCAP.
@@ -245,7 +255,7 @@ The stack decides whether a protocol-level win exists; the **full mapping** — 
 
 | Date | Technique / CVE | Applies to | Notes / Source |
 |---|---|---|---|
-| 2025-09 | **CVE-2025-56361** — Matter SDK Level Control reachable assertion | Matter SDK 1.3–1.4 devices | unauthenticated remote **DoS** via crafted Level Control command. Mitigate: restrict fabric to trusted commissioners, disable open commissioning windows, segment Matter/Thread. Verify affected builds |
+| 2026-07 | **CVE-2025-56361** — Matter SDK (connectedhomeip) Level Control reachable assertion | Matter SDK 1.3–1.4 devices | **DoS**: a MoveToLevel followed by a conflicting write to OperationMode (Pump Configuration and Control cluster) trips the `minLevel < currentLevel` invariant and aborts the device. The CVE text says no authentication is needed, but CISA's ADP score is AV:A/PR:L (a session on the fabric); treat it as needing fabric access until shown otherwise. Mitigate: restrict fabric to trusted commissioners, disable open commissioning windows, segment Matter/Thread. Verify affected builds |
 | 2024-06 | **CVE-2024-3017** — Silicon Labs multiprotocol gateway OTBR DoS | SiLabs multiprotocol gateway / RCP | corrupt buffer pointer on the radio co-processor crashes the OpenThread Border Router process (CWE-125) |
 | 2023-05 | **CVE-2023-2626** — OpenThread Border Router auth bypass | OTBR (incl. Google Nest) | static-key mode let an **unauthenticated node forge radio frames** → inject arbitrary IPv6 into the Thread net; mitigated via auto-update on affected Nest devices |
 | 2017 | **Touchlink key theft / reset / hijack** | Zigbee 3.0 (ZLL) devices with Touchlink enabled | Z3sec; range extended to 30m+ (≈130 m passive); ZLL global key leaked & unrotatable |
@@ -296,7 +306,7 @@ python3 z3sec_touchlink scan -c 11 ; python3 z3sec_touchlink identify -c 11 --ta
 - **Injection hardware matters**: many CC2531 firmwares sniff but inject poorly — use an **ApiMote** (or verified firmware) for reliable TX/Touchlink.
 - **You must catch the join**: the network-key transport only appears at (re)join — if the mesh is stable, you may need to force a rejoin (which is disruptive and noisy).
 - **Touchlink reset/hijack is destructive** — it factory-resets or steals devices; use `identify`/`scan` for PoC, not `reset`, on anything production.
-- **Thread/Matter crypto is strong** — don't try to brute SPAKE2+/J-PAKE online; go after credentials and implementation flaws.
+- **Thread/Matter crypto is strong** — don't try to brute SPAKE2+/EC-JPAKE; go after credentials and implementation flaws.
 - **2.4 GHz contention**: Wi-Fi/BLE on overlapping channels cause dropped captures; pick a quiet 802.15.4 channel and retry.
 - **Legality**: Touchlink, injection, and commissioning transmit — regulated; confirm RF/legal scope before any active step.
 
@@ -307,5 +317,8 @@ python3 z3sec_touchlink scan -c 11 ; python3 z3sec_touchlink identify -c 11 --ta
 - Touchlink research — https://www.wim.uni-mannheim.de/media/Lehrstuehle/wim/ths/STAFF/mueller.christian/wisec2017_touchlink.pdf ; "All Your Bulbs" — https://arxiv.org/abs/1608.03732
 - Thread spec — https://www.threadgroup.org/ThreadSpec ; Matter — https://csa-iot.org/all-solutions/matter/
 - OpenThread / ot-ctl — https://github.com/openthread/openthread ; Matter SDK / chip-tool — https://github.com/project-chip/connectedhomeip
-- CVEs: CVE-2023-2626 (OTBR auth bypass), CVE-2024-3017 (OTBR DoS), CVE-2025-56361 (Matter SDK DoS) — verify affected firmware on the vendor/CSA/Thread Group advisory.
+- CVEs: CVE-2023-2626 (OTBR auth bypass), CVE-2024-3017 (OTBR DoS), CVE-2025-56361 (Matter SDK DoS), CVE-2025-36939 (OpenThread MLE DoS, Google Nest Wifi) — verify affected firmware on the vendor/CSA/Thread Group advisory.
 - Full command arsenal: [`arsenal.md`](arsenal.md) · Defense bypass & OPSEC: [`bypasses.md`](bypasses.md)
+- OpenThread MeshCoP secure transport (DTLS with ECJPAKE_WITH_AES_128_CCM_8) — https://github.com/openthread/openthread/blob/main/src/core/meshcop/secure_transport.cpp
+- CVE-2025-36939 record (OpenThread MLE DoS, Google Nest Wifi) — https://www.cve.org/CVERecord?id=CVE-2025-36939
+- connectedhomeip issue 38619 (CVE-2025-56361 Level Control assertion) — https://github.com/project-chip/connectedhomeip/issues/38619

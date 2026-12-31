@@ -1,7 +1,7 @@
 ---
 name: godmode-ad-persistence
 description: "Active Directory domain persistence for authorized red-team operations: forged Kerberos tickets (Golden, Silver, Diamond, Sapphire), krbtgt abuse, DCSync-backed credential persistence, DSRM logon, AdminSDHolder/SDProp backdoors, GPO and scheduled-task footholds, certificate-based persistence (ADCS), skeleton key, and SID-history injection. Load when, during a sanctioned engagement, you have Domain Admin / DC access and need to establish or analyze durable domain persistence, or to understand how each technique is detected and removed."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "Active Directory domain persistence"
@@ -48,6 +48,14 @@ related:
   - godmode-ad-acl-abuse
 authorization: required
 sources:
+  - title: "Schroeder & Christensen — Certified Pre-Owned (Black Hat USA 2021 slides: forged certs can't be revoked)"
+    url: "https://i.blackhat.com/USA21/Wednesday-Handouts/us-21-Certified-Pre-Owned-Abusing-Active-Directory-Certificate-Services.pdf"
+    date: "2021-08"
+    kind: talk
+  - title: "Microsoft — KB5014754 Certificate-based authentication changes on Windows domain controllers"
+    url: "https://support.microsoft.com/kb/5014754"
+    date: "2022-05"
+    kind: advisory
   - title: "The Hacker Recipes — Persistence (Active Directory)"
     url: "https://www.thehacker.recipes/ad/persistence"
     kind: research
@@ -137,7 +145,7 @@ Diamond/Sapphire exist specifically to evade the heuristics that catch golden ti
 
 ## Certificate-Based Persistence (ADCS)
 
-If you control a CA or can enrol as a privileged principal, a stolen/forged certificate authenticates via PKINIT for the cert's full validity (often years) and survives password changes. See `godmode-adcs-abuse` (Certipy `forge`/`ca` / golden-certificate). Rotating krbtgt does **not** revoke these — they must be revoked at the CA.
+If you control a CA or can enrol as a privileged principal, a stolen/forged certificate authenticates via PKINIT for the cert's full validity (often years) and survives password changes. See `godmode-adcs-abuse` (Certipy `forge`/`ca` / golden-certificate). Rotating krbtgt does **not** invalidate these. A certificate the CA actually **issued** (ESC1-style enrollment) can be revoked at the CA. A **forged** golden certificate (signed offline with a stolen CA key) never passes through the CA, so it is not in the CA database and **cannot be revoked**; it works for as long as the CA certificate stays valid and trusted for domain logon (Certified Pre-Owned, Black Hat USA 2021). Evicting it means treating the CA key as compromised: stand up a new CA key/certificate, remove the old CA certificate from `NTAuthCertificates` (and from trusted roots where it is a root), reissue legitimate certificates, and keep strong certificate mapping in Full Enforcement (KB5014754; default since the 2025-02-11 update). Strong mapping alone does not stop a forger who embeds the victim's SID, so it narrows weak-mapping abuse but is not an eviction control by itself.
 
 ## DCShadow (stealthy change delivery)
 
@@ -163,7 +171,7 @@ Keep this table dated and sourced; refresh on every `last_verified` bump.
 | Date | Technique / CVE | Notes / Source |
 |---|---|---|
 | ongoing | **Diamond/Sapphire tickets** over Golden | evade golden-ticket heuristics by basing the PAC on a real ticket (Rubeus `diamond`; impacket `ticketer -request -impersonate`) |
-| ongoing | **Golden certificate** (ADCS) | cert persistence survives krbtgt rotation; **only** revoked at the CA (Certipy `forge`/`ca`) — the most-missed remediation |
+| ongoing | **Golden certificate** (ADCS) | survives krbtgt rotation; a *forged* cert (Certipy `forge`) is not in the CA database, so revocation cannot evict it: rotate the CA key/cert and clean `NTAuthCertificates` — the most-missed remediation |
 | ongoing | **AdminSDHolder / SDProp** ACE | re-grants Tier-0 rights every ~60 min even after group removal (SpecterOps) |
 | ongoing | **DCShadow** delivery of SID-history/ACL changes | writes via replication, bypassing normal object-mod logs; needs DA/replication (The Hacker Recipes) |
 | 2025-05 | **BadSuccessor / dMSA abuse (CVE-2025-53779)** — a writable/creatable `dMSA` with a migration link inherits the linked account's PAC → DA-class access; usable as privesc *and* persistence | Server 2025 DCs; **patched 2025-08-12**, Akamai reports residual variants — verify DCs patched and audit dMSA create/modify rights (Akamai) |
@@ -189,7 +197,7 @@ Verify every CVE and affected version against the vendor advisory before reporti
 - **Rotate krbtgt twice** (with the right interval) to invalidate all golden/diamond tickets; have an incident playbook for it.
 - Audit AdminSDHolder and Tier-0 ACLs; alert on **5136** changes; clear illegitimate `sIDHistory`.
 - Protected Users group + AES-only + enforce Kerberos FAST/armoring; disable RC4 where possible.
-- ADCS: revoke rogue certs, lock down CA roles/templates, monitor enrollment (see `godmode-adcs-abuse`).
+- ADCS: revoke rogue *issued* certs; if the CA private key was exposed, treat every forged cert as unrevocable: rotate the CA key/certificate, remove the old CA cert from `NTAuthCertificates`, reissue legitimate certs, keep strong certificate mapping enforced (KB5014754); lock down CA roles/templates and monitor enrollment (see `godmode-adcs-abuse`).
 - Tier-0 isolation, LAPS, and no DA logons to lower tiers; patch DCs (sAMAccountName/PAC fixes).
 
 ## Engagement Cheatsheet
@@ -219,4 +227,6 @@ Rubeus.exe diamond /krbkey:<krbtgt_aes> /user:low /password:pw /ticketuser:admin
 - Microsoft Defender for Identity — Kerberos ticket guidance — https://learn.microsoft.com/en-us/defender-for-identity/
 - Akamai — BadSuccessor / dMSA (CVE-2025-53779) + post-patch analysis — https://www.akamai.com/blog/security-research/badsuccessor-is-dead-analyzing-badsuccessor-patch.html
 - The Hacker Recipes — DCShadow — https://www.thehacker.recipes/ad/persistence/dcshadow
+- Certified Pre-Owned (Black Hat USA 2021) — forged certificates cannot be revoked — https://i.blackhat.com/USA21/Wednesday-Handouts/us-21-Certified-Pre-Owned-Abusing-Active-Directory-Certificate-Services.pdf
+- Microsoft KB5014754 — strong certificate mapping enforcement timeline — https://support.microsoft.com/kb/5014754
 - Companion files: [`arsenal.md`](arsenal.md) (mechanisms + teardown), [`bypasses.md`](bypasses.md) (ticket hygiene + removal-completeness matrix).

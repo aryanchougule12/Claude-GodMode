@@ -1,7 +1,7 @@
 ---
 name: godmode-ics-ot
 description: "Industrial control system / OT security assessment for authorized, safety-gated engagements: SAFE discovery and enumeration of ICS/SCADA protocols (Modbus/TCP, DNP3, S7comm/S7comm-plus, EtherNet/IP + CIP, OPC-UA, BACnet, Profinet), PLC/RTU/HMI identification, passive-first methodology, throttled nmap NSE + Redpoint/scada-tools scanning, Shodan/Censys exposure mapping, and reading device identity without writing to live process. SAFETY-CRITICAL: active interrogation and any write/control action can disrupt physical processes and endanger people — lab-only for dangerous actions, never test live production control without explicit written sign-off and a control-room abort plan. Load for ICS/OT/SCADA/PLC assessments, OT network recon, or industrial protocol testing."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: iot
 surface: "ICS / OT / SCADA (industrial control networks)"
@@ -27,7 +27,7 @@ tags:
   - safety-critical
 mitre:
   - T0846
-  - T0855
+  - T1692.001
   - T0814
   - T0888
 cwe:
@@ -98,6 +98,8 @@ sources:
 
 # ICS / OT Security Assessment (Safety-Gated)
 
+> **Authorization:** Only test OT/ICS systems inside a written scope signed by the asset owner, with the operator's safety and engineering staff involved, or on your own lab or digital twin. Unauthorized interaction with control systems can cause physical harm and is a crime in most jurisdictions. See `godmode-rules-of-engagement`.
+
 Industrial control systems run physical processes — motors, valves, breakers, pumps, chemical dosing. Unlike IT, the priority order is **Safety → Availability → Integrity → Confidentiality**, and a "harmless" scan can halt a line, trip a safety system, or create a hazard. Many ICS protocols (Modbus, DNP3, S7comm, EtherNet/IP, BACnet) were designed with **no authentication**, so once you reach the OT network the hard part isn't access — it's doing anything without causing harm. This skill is **discovery- and identity-focused**; control/write actions are lab-only.
 
 > ## SAFETY-CRITICAL — READ BEFORE ANY ACTION
@@ -154,22 +156,23 @@ Internet-exposed ICS is itself a critical finding. Enumerate via Shodan/Censys d
 If — and only if — active reads are authorized, in a window, with a control-room contact, throttle hard and use **read-only identity** functions. Rate-limit is a safety control, not an optimization.
 
 ```bash
-# ICS-aware port sweep: SYN, ICS ports only, very low rate, slow timing
-sudo nmap -sS -Pn --max-rate 10 -T1 \
-  -p 102,502,4840,20000,44818,47808,2222,1911,9600 <target>
+# ICS-aware port sweep: TCP SYN + UDP, ICS ports only, very low rate, slow timing
+#   BACnet/IP (47808) and EtherNet/IP implicit I/O (2222) are UDP, so they need -sU
+sudo nmap -sS -sU -Pn --max-rate 10 -T1 \
+  -p T:102,502,1911,4840,9600,20000,44818,U:2222,44818,47808 <target>
 
 # Read-only identity via NSE (Nmap + Redpoint/Digital Bond scripts)
 nmap -sV -p 502  --script modbus-discover <target>     # Modbus device id (FC 43)
 nmap -sV -p 102  --script s7-info        <target>      # Siemens S7 module/firmware
-nmap -sV -p 44818 --script enip-info     <target>      # EtherNet/IP identity (CIP)
-nmap -sV -p 47808 --script bacnet-info   <target>      # BACnet device name/vendor/model
+sudo nmap -sU -p 44818 --script enip-info <target>    # EtherNet/IP identity (CIP); script usage is UDP 44818
+sudo nmap -sU -p 47808 --script bacnet-info <target>  # BACnet device name/vendor/model (UDP)
 ```
 
 Protocol notes (Orange "awesome-industrial-protocols"):
 
 - **Modbus/TCP (502):** `modbus-discover` uses FC 43 (Read Device Identification) — read-only. Never send write coil/register (FC 5/6/15/16) to live gear.
 - **S7comm (102):** `s7-info`/`plcscan` read CPU/firmware; `stop/start CPU` is a control action (lab-only).
-- **EtherNet/IP + CIP (44818/2222):** `enip-info` reads the Identity object; forward-open to I/O affects the process.
+- **EtherNet/IP + CIP (44818 TCP/UDP explicit, 2222/UDP implicit I/O):** `enip-info` reads the Identity object; forward-open to I/O affects the process.
 - **DNP3 (20000):** read-only reads vs. `operate`/`direct operate` which actuate — treat operate as dangerous.
 - **BACnet (47808/UDP):** `bacnet-info` and Who-Is/I-Am are read-only; present-value writes affect building systems.
 - **OPC-UA (4840):** enumerate endpoints/security policies; many deployments allow `SecurityPolicy#None`/anonymous — a read-only browse of the address space is a strong, low-risk finding.
@@ -204,7 +207,7 @@ Control/write and exploit actions belong on a digital twin, spare device, or ven
 - Replay captured OT traffic to show no authentication/anti-replay.
 - Run protocol fuzzers (e.g. with Scapy/`aegis`/vendor test suites) to find crashers.
 
-Capture the lab PoC (pcap + before/after state) and map it to ATT&CK-ICS (e.g. T0855 Unauthorized Command Message, T0831 Manipulation of Control, T0814 Denial of Service) for the report.
+Capture the lab PoC (pcap + before/after state) and map it to ATT&CK-ICS (e.g. T1692.001 Command Message (replaces revoked T0855 Unauthorized Command Message), T0831 Manipulation of Control, T0814 Denial of Service) for the report.
 
 ---
 
@@ -222,11 +225,11 @@ tshark -r ot.pcap -Y 'modbus||s7comm||dnp3||enip||bacnet||opcua' \
        -T fields -e ip.src -e ip.dst -e _ws.col.Protocol | sort -u
 
 # --- READ-ONLY IDENTITY (authorized + throttled + windowed ONLY) ---
-sudo nmap -sS -Pn --max-rate 10 -T1 -p 102,502,4840,20000,44818,47808 <target>
+sudo nmap -sS -sU -Pn --max-rate 10 -T1 -p T:102,502,4840,20000,44818,U:47808 <target>
 nmap -p 502  --script modbus-discover <target>    # FC 43 Read Device ID — read-only
 nmap -p 102  --script s7-info        <target>     # S7 CPU/firmware — read-only
-nmap -p 44818 --script enip-info     <target>     # EtherNet/IP Identity object — read-only
-nmap -p 47808 --script bacnet-info   <target>     # BACnet Who-Is/I-Am — read-only
+sudo nmap -sU -p 44818 --script enip-info <target>     # EtherNet/IP Identity object — read-only
+sudo nmap -sU -p 47808 --script bacnet-info <target>   # BACnet device info (UDP) — read-only
 python3 -m asyncua.tools.uals -u opc.tcp://<target>:4840    # OPC-UA address-space browse (read-only)
 
 # --- EXTERNAL EXPOSURE (recon only, no direct probe) ---
@@ -278,7 +281,7 @@ Always verify the CVE number, affected firmware/model, and advisory URL against 
 tshark -i eth0 -w ot.pcap ; tshark -r ot.pcap -q -z conv,tcp
 # 2. external exposure (Shodan, no direct probe)   port:502 / 102 / 44818 / 47808 / 4840
 # 3. gentle identity reads (authorized + throttled ONLY)
-sudo nmap -sS -Pn --max-rate 10 -T1 -p 102,502,4840,20000,44818,47808 <t>
+sudo nmap -sS -sU -Pn --max-rate 10 -T1 -p T:102,502,4840,20000,44818,U:47808 <t>
 nmap -p 502 --script modbus-discover <t> ; nmap -p 102 --script s7-info <t>
 # 4. map model/firmware -> CISA advisories (report risk; DO NOT exploit live)
 # 5. write/operate/fuzz/RCE PoC -> LAB / digital twin ONLY
@@ -295,10 +298,11 @@ nmap -p 502 --script modbus-discover <t> ; nmap -p 102 --script s7-info <t>
 
 ## Key References
 
-- CWE-306 (missing auth for critical function), CWE-284 (improper access control), CWE-321 (hardcoded key), CWE-1392 (use of default credentials); ATT&CK for ICS T0846/T0855/T0814/T0888; OWASP IoT Top 10 I2/I9.
+- CWE-306 (missing auth for critical function), CWE-284 (improper access control), CWE-321 (hardcoded key), CWE-1392 (use of default credentials); ATT&CK for ICS T0846/T1692.001/T0814/T0888; OWASP IoT Top 10 I2/I9.
 - CISA ICS — https://www.cisa.gov/topics/industrial-control-systems and advisories https://www.cisa.gov/news-events/ics-advisories
 - NIST SP 800-82 Rev.3 — https://csrc.nist.gov/pubs/sp/800/82/r3/final
 - MITRE ATT&CK for ICS — https://attack.mitre.org/matrices/ics/
+- Nmap NSE bacnet-info / enip-info (documented usage `-sU -p 47808` / `-sU -p 44818`) — https://nmap.org/nsedoc/scripts/bacnet-info.html ; https://nmap.org/nsedoc/scripts/enip-info.html
 - Nmap NSE modbus-discover — https://nmap.org/nsedoc/scripts/modbus-discover.html ; Redpoint — https://github.com/digitalbond/Redpoint
 - Orange Cyberdefense — Awesome Industrial Protocols — https://github.com/Orange-Cyberdefense/awesome-industrial-protocols
 - CSA — CODESYS PLC2Shell (CVE-2026-127148) — https://labs.cloudsecurityalliance.org/research/csa-research-note-codesys-plc2shell-cve-2026-127148-20261205/

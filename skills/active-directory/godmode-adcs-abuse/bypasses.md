@@ -33,7 +33,7 @@ Confirm before relaying, or the chain silently fails:
 - **ESC8 (HTTP):** web enrollment accepts **NTLM** and **EPA/channel binding is OFF**. Server 2025 enables EPA by default for new installs; HTTPS endpoints *without* EPA are still relayable.
 - **ESC11 (RPC):** `IF_ENFORCEENCRYPTICERTREQUEST` is **off** (RPC not encryption-enforced).
 - You need a working **coercion** primitive (PetitPotam/PrinterBug/DFSCoerce/Coercer — see `godmode-delegation-abuse`); **SMB signing / LDAP signing** on the path can break the broader relay.
-- **CVE-2025-33073** reflection broadens reach on **unsigned** targets but SMB signing defeats it.
+- **CVE-2025-33073** is an NTLM *reflection* bug (not a relay): the coerced authentication is reflected back to the victim's own SMB client for local SYSTEM. It works only against hosts **without SMB signing**; enforced SMB signing defeats it.
 
 ---
 

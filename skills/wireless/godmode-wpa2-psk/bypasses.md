@@ -47,7 +47,7 @@ WPA2-PSK reduces entirely to passphrase entropy. A true-random 12+ char or multi
 
 - Prefer **PMKID / passive** over deauth: quieter, PMF-proof, no bystander disruption.
 - If you must deauth: **one targeted frame** at a time to a single in-scope client; never broadcast (`-c` always set); never on a PMF-required net (noise only).
-- **Scope `hcxdumptool`** with `--filterlist_ap`/`--filtermode=2` so you don't solicit/attack out-of-scope APs — that is a legal and ethical line.
+- **Scope `hcxdumptool`** with a compiled BPF (`--bpfc=... > scope.bpf`, then `--bpf=scope.bpf`) so you don't solicit/attack out-of-scope APs — that is a legal and ethical line.
 - Crack **offline and off-site** — once captured, no further transmission is needed; the RF phase ends at capture.
 - Randomize adapter MAC per session (`macchanger -r`); log your BSSIDs/timestamps for the purple-team write-up.
 - Handle captured handshakes/hashes per ROE: store encrypted, destroy on schedule, redact SSIDs/BSSIDs in the report as agreed.

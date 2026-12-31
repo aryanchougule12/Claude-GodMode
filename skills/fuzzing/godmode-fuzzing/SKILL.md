@@ -1,7 +1,7 @@
 ---
 name: godmode-fuzzing
 description: "Coverage-guided fuzzing for authorized vulnerability research: build and tune harnesses for libFuzzer, AFL++ (fork/persistent mode, CMPLOG/RedQueen, LAF-INTEL, QEMU/Frida/Nyx modes), honggfuzz, and LibAFL; instrument with ASAN/UBSAN/MSAN/TSAN; write structure-aware grammars with libprotobuf-mutator, FuzzedDataProvider, and Rust arbitrary; build and minimize corpora, extract dictionaries, triage crashes, and integrate with OSS-Fuzz. Covers in-process vs out-of-process, snapshot (Nyx)/kernel (syzkaller)/differential/network fuzzing, LLM-assisted harness generation (OSS-Fuzz-Gen), and Atheris/cargo-fuzz/Jazzer for Python/Rust/Java. Load when fuzzing a parser, library, protocol, file format, or any attacker-reachable input to find memory-safety and logic bugs. Companion arsenal.md carries the full harness/command set."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: fuzzing
 surface: "Native/library/parser code under test"
@@ -109,6 +109,12 @@ sources:
     kind: research
   - title: "google/fuzztest — FuzzTest / Centipede in-process framework"
     url: "https://github.com/google/fuzztest"
+    kind: tool
+  - title: "honggfuzz cmdline.c (-P persistent, -z instrument)"
+    url: "https://github.com/google/honggfuzz/blob/master/cmdline.c"
+    kind: tool
+  - title: "AFL++ afl-fuzz.c usage (-L MOpt, -P strategy, -p schedule)"
+    url: "https://github.com/AFLplusplus/AFLplusplus/blob/stable/src/afl-fuzz.c"
     kind: tool
 ---
 
@@ -220,7 +226,7 @@ Key mechanisms:
 - **LAF-INTEL** (`AFL_LLVM_LAF_ALL=1` at build time) splits multi-byte and string comparisons into nested branches so coverage can "climb" them.
 - **Binary-only targets:** no source? Use `-Q` (QEMU mode) or `-O` (FRIDA mode) to fuzz closed-source binaries, or `AFL_FRIDA_PERSISTENT_ADDR` for persistent binary fuzzing.
 - **Parallel fuzzing:** one main `-M main`, many secondaries `-S sec1 -S sec2`, each optionally with a different mutator/schedule (`-p explore|exploit|fast`). Different builds (ASAN vs non-ASAN, CMPLOG vs not) in the same `-o` dir cross-pollinate finds.
-- **Power schedules & mutators:** `-P` MOpt, custom mutators via `AFL_CUSTOM_MUTATOR_LIBRARY` for protocol-aware mutation.
+- **Power schedules & mutators:** `-p` picks the power schedule (`explore`, `fast`, `exploit`, `rare`, `mmopt`, ...); MOpt is `-L 0` on AFL++ 4.x and plain `-L` on AFL++ 5.x (a trailing number is ignored with a warning); `-P explore|exploit` fixes the mutation strategy; custom mutators via `AFL_CUSTOM_MUTATOR_LIBRARY` for protocol-aware mutation.
 
 Health check: `afl-whatsup out/` and the TUI's **stability** and **map density**. Stalled `paths` + high `pending` = starved; stalled with nothing pending = harness/corpus ceiling.
 
@@ -231,7 +237,7 @@ Health check: `afl-whatsup out/` and the TUI's **stability** and **map density**
 ```bash
 # honggfuzz (hardware-feedback via Intel PT/BTS, or SanitizerCoverage); same harness
 hfuzz-clang -fsanitize=address harness.c parser.c -o hf_target
-honggfuzz -i corpus/ -z -- ./hf_target        # -z = persistent/libFuzzer mode
+honggfuzz -i corpus/ -P -- ./hf_target        # -P/--persistent (auto-detected for LLVMFuzzerTestOneInput builds); -z is compile-time instrumentation, already the default
 
 # libFuzzer runtime directly (in-process, fastest for pure-source targets)
 ./fuzz_parser corpus/ -dict=fmt.dict -max_len=4096 -jobs=8 -workers=8
@@ -457,3 +463,5 @@ afl-fuzz -i corpus -o out -x fmt.dict -c t.cmplog -M main -- ./t @@
 - Atheris — https://github.com/google/atheris ; cargo-fuzz — https://github.com/rust-fuzz/cargo-fuzz ; Jazzer — https://github.com/CodeIntelligenceTesting/jazzer
 - LibAFL — https://github.com/AFLplusplus/LibAFL ; Nyx snapshot fuzzing — https://aflplus.plus/libafl-book/advanced_features/nyx.html
 - syzkaller / syzbot (Linux kernel) — https://github.com/google/syzkaller ; FuzzTest/Centipede — https://github.com/google/fuzztest
+- honggfuzz cmdline.c (-P persistent, -z instrument) — https://github.com/google/honggfuzz/blob/master/cmdline.c
+- AFL++ afl-fuzz.c usage (-L MOpt, -P strategy, -p schedule) — https://github.com/AFLplusplus/AFLplusplus/blob/stable/src/afl-fuzz.c

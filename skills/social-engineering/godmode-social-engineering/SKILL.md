@@ -1,7 +1,7 @@
 ---
 name: godmode-social-engineering
 description: "Human-layer attack methodology for AUTHORIZED red-team engagements: OSINT-driven pretexting, vishing (phone), smishing (SMS), help-desk / MFA-reset social engineering, voice-cloning considerations, and physical intrusion (tailgating, badge cloning concepts, USB drops) — with explicit legal/ethical guardrails and a strong detection/awareness defense section. Load when scoping or running a sanctioned social-engineering assessment of a client's own people and premises. Not phishing-email specifics (see godmode-phishing). No targeting of real individuals or orgs outside an authorized, consented scope."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: social-engineering
 surface: "Human and physical attack surface"
@@ -28,7 +28,7 @@ tags:
 mitre:
   - T1566
   - T1598
-  - T1656
+  - T1684.001
   - T1621
   - T1200
   - T1091
@@ -46,8 +46,8 @@ related:
   - godmode-reporting
 authorization: required
 sources:
-  - title: "MITRE ATT&CK — Phishing (T1566) and Impersonation (T1656)"
-    url: "https://attack.mitre.org/techniques/T1656/"
+  - title: "MITRE ATT&CK — Phishing (T1566) and Impersonation (T1684.001; replaces revoked T1656)"
+    url: "https://attack.mitre.org/techniques/T1684/001/"
     kind: standard
   - title: "Mandiant (Google Cloud) — Technical analysis of vishing threats"
     url: "https://cloud.google.com/blog/topics/threat-intelligence/technical-analysis-vishing-threats/"
@@ -110,7 +110,7 @@ Pretext design principles: **plausible authority** (IT, a known vendor theme, fa
 
 ---
 
-## Vishing (Voice) — T1656 / T1598
+## Vishing (Voice) — T1684.001 / T1598
 
 Phone-based pretexting is the dominant real-world MFA-bypass today: adversaries and red teams call the **help desk** impersonating an employee to get a **password or MFA reset**. Mandiant reports operators frequently convince service desks to reset credentials and alter MFA; Unit 42 found social engineering was the **top initial-access vector (36%)** in its 2024–2025 IR caseload, with MFA resets a recurring pattern.
 
@@ -173,7 +173,7 @@ The human layer evolves with tooling and AI; track what works now.
 | Date | Technique / trend | Tests / exploits | Defense & Source |
 |---|---|---|---|
 | 2025 | **Help-desk vishing for MFA/password reset** remains a top initial-access pattern (Scattered Spider-class, now used across the wider cybercrime ecosystem) | Weak identity verification at service desk | Out-of-band callback, supervisor sign-off, **MFA reset as a privileged action** — CISA/FBI, Mandiant, Unit 42 |
-| 2025 | **Caesars-style outsourced help-desk compromise** — convinced an outsourced desk to reset creds, led to large ransom | Outsourced/third-party help-desk verification gaps | Treat MFA reset as privileged; identity-proofing for high-risk resets — BleepingComputer |
+| 2023-09 | **Caesars / MGM help-desk compromise** (Scattered Spider) — social engineering of IT support (Caesars: an outsourced IT support vendor) to reset credentials, followed by ransom demands; still the reference case for help-desk reset abuse | Outsourced/third-party help-desk verification gaps | Treat MFA reset as privileged; identity-proofing for high-risk resets — BleepingComputer |
 | 2025 | **VoIP/Google Voice vishing numbers** (>70% of one group's 2025 numbers) make caller-ID untrustworthy | Trust in inbound caller-ID | Never trust caller-ID; call back the number on record — Wells Fargo / reporting |
 | 2025 | **AI voice-cloning** makes exec/IT impersonation highly convincing | Trust in a familiar voice | Code words, out-of-band confirmation — Mandiant / case studies |
 | 2025 | **ClickFix-style caller-assisted "run this to fix"** reaches endpoint via the user | User instinct to follow helpful instructions | "Never run commands a caller gives you"; EDR on paste→shell lineage — Microsoft (ClickFix) |
@@ -234,7 +234,7 @@ Awareness and process controls the engagement measures:
 
 ## Key References
 
-- MITRE ATT&CK — Impersonation **T1656**, Phishing **T1566**, Phishing for Information **T1598**, MFA Request Generation **T1621**, Hardware Additions **T1200**, Replication Through Removable Media **T1091** — https://attack.mitre.org/techniques/T1656/
+- MITRE ATT&CK — Impersonation **T1684.001**, Phishing **T1566**, Phishing for Information **T1598**, MFA Request Generation **T1621**, Hardware Additions **T1200**, Replication Through Removable Media **T1091** — https://attack.mitre.org/techniques/T1684/001/
 - Mandiant — technical analysis of vishing threats — https://cloud.google.com/blog/topics/threat-intelligence/technical-analysis-vishing-threats/
 - Unit 42 — 2025 Global IR Report: Social Engineering Edition — https://unit42.paloaltonetworks.com/2025-unit-42-global-incident-response-report-social-engineering-edition/
 - TrustedSec — Social-Engineer Toolkit (SET) — https://github.com/trustedsec/social-engineer-toolkit

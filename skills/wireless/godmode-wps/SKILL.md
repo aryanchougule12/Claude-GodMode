@@ -1,7 +1,7 @@
 ---
 name: godmode-wps
 description: "Attack Wi-Fi Protected Setup (WPS) in authorized assessments to recover the WPA/WPA2 PSK via the 8-digit PIN: the Pixie Dust offline attack (pixiewps via reaver/bully/OneShot) that exploits weak E-S1/E-S2 nonce entropy in vulnerable chipsets, online PIN brute force against the split 7+1-digit checksum keyspace, the null-PIN flaw, and vendor/known-default PIN prediction (ComputePIN/EasyBox/Arcadyan). Covers wash enumeration, WPS lockout handling, clientless OneShot (no monitor mode), and when WPS beats cracking the handshake. Load when wash/airodump shows an AP with WPS enabled (and not permanently locked) and you want the PSK via WPS rather than handshake capture. See arsenal.md and bypasses.md."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "Wi-Fi WPS (WPA/WPA2-Personal)"
@@ -80,6 +80,9 @@ sources:
   - title: "Kali — reaver (wash) tool documentation"
     url: "https://www.kali.org/tools/reaver/"
     kind: docs
+  - title: "reaver-wps-fork-t6x option parser and usage (session, delays)"
+    url: "https://github.com/t6x/reaver-wps-fork-t6x/blob/master/src/argsparser.c"
+    kind: tool
 ---
 
 # Wi-Fi Protected Setup (WPS) — PIN & Pixie Dust Attacks
@@ -235,7 +238,7 @@ Each WPS defense mapped to whether it actually closes the path. Cross-cutting Wi
 
 | Defense | What it blocks | Bypass / reality |
 |---|---|---|
-| **WPS lockout / rate-limit** (fail counter) | online PIN brute | **Pixie Dust** uses a single exchange and often works anyway; try it first. For brute, `-d`/`-l` delays + `reaver --restore` resume; some APs auto-unlock after a timeout, others only on reboot |
+| **WPS lockout / rate-limit** (fail counter) | online PIN brute | **Pixie Dust** uses a single exchange and often works anyway; try it first. For brute, `-d`/`-l`/`-r x:y` pacing, and re-running reaver restores the saved session (`-s <file>`); some APs auto-unlock after a timeout, others only on reboot |
 | **Strong random PSK** | handshake cracking (`godmode-wpa2-psk`) | irrelevant to WPS — the PIN recovers the PSK regardless of its strength. WPS is often the *faster* path precisely here |
 | **CSPRNG nonces (patched firmware)** | Pixie Dust | E-S1/E-S2 no longer predictable → Pixie fails; fall back to null-PIN / prediction / online brute |
 | **PBC-only (push-button), registrar PIN off** | external-registrar PIN method | no PIN to attack — the correct config; report WPS-PIN as disabled |
@@ -293,3 +296,4 @@ sudo reaver -i wlan0mon -b <BSSID> -c <CH> -d 15 -l 300 -vvv
 - Kali — pixiewps — https://www.kali.org/tools/pixiewps/ · reaver/wash — https://www.kali.org/tools/reaver/
 - HackTricks — Pentesting Wifi — https://book.hacktricks.xyz/generic-methodologies-and-resources/pentesting-wifi
 - Full command arsenal: [`arsenal.md`](arsenal.md) · WPS-specific bypass/OPSEC: [`bypasses.md`](bypasses.md)
+- reaver-wps-fork-t6x option parser and usage (session, delays) — https://github.com/t6x/reaver-wps-fork-t6x/blob/master/src/argsparser.c

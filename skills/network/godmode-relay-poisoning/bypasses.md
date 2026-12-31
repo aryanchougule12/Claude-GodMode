@@ -8,7 +8,7 @@ NTLM relay is entirely a game of **what is still relayable once signing and chan
 
 | Target protocol | Relay succeeds unless… | Fallback when blocked |
 |---|---|---|
-| **SMB (445)** | target has **SMB signing required** | relay to a *different* signing-off host; relay to LDAP/ADCS instead |
+| **SMB (445)** | target has **SMB signing required** | relay to a *different* signing-off host; relay to ADCS HTTP (ESC8) instead |
 | **LDAP (389)** | DC enforces **LDAP signing** | try LDAPS (636); try ADCS |
 | **LDAPS (636)** | DC enforces **channel binding (EPA)** | ADCS HTTP (ESC8); SMB if signing off |
 | **ADCS web enrollment (HTTP, ESC8)** | enrollment uses **HTTPS + EPA**, or NTLM disabled on the endpoint, or web enrollment removed | ADCS RPC (ESC11) |
@@ -16,6 +16,8 @@ NTLM relay is entirely a game of **what is still relayable once signing and chan
 | **MSSQL** | server requires encryption/EPA or the login lacks rights | SMB/LDAP/ADCS |
 
 Test **both** LDAP (389) and LDAPS (636): a DC commonly enforces one and not the other. Use `nxc ldap -M ldap-checker` to read the posture before relaying.
+
+**Source protocol matters for LDAP.** NTLM that arrives over **SMB** (Responder SMB, PetitPotam/PrinterBug to a UNC path) carries the client's signing-negotiation flags, protected by the MIC. Relayed to LDAP, those flags make the DC require a signed session that ntlmrelayx cannot provide, so SMB-to-LDAP(S) relay fails on patched hosts. It only works against hosts missing the June 2019 fix for **CVE-2019-1040** ("Drop the MIC", `ntlmrelayx --remove-mic`). For LDAP targets, feed the relay **HTTP-sourced** auth instead: WebClient/WebDAV coercion to an `http@` name or `mitm6` + WPAD (Dirk-jan Mollema, 2019-06-13).
 
 ---
 
@@ -57,7 +59,7 @@ So: in a signed environment, pivot to the HTTP surface rather than concluding "r
 - **Poison only, relay elsewhere:** turn Responder's SMB/HTTP **Off** so you don't consume the auth; this also halves the noise (no rogue-server hashes alongside the relay).
 - **Coercing a DC** causes a **DC→you outbound auth** — a strong, high-fidelity signal. Time it, minimize repeats, and never loop it.
 - **Prefer targeted coercion** of one in-scope host over broad poisoning when detection is in scope.
-- **NetNTLMv1 downgrade** (static challenge `1122334455667788`) is loud (LM/ESS-disabled negotiation) but gives crack.sh→NTLM; use only where v1 is already present.
+- **NetNTLMv1 downgrade** (static challenge `1122334455667788`) is loud (LM/ESS-disabled negotiation) but yields the NT hash (Mandiant 2026 rainbow tables for the no-ESS static-challenge case, or a `hashcat -m 14000` DES search); use only where v1 is already present.
 - **Directory writes** (RBCD, Shadow Creds, new computer, DCSync ACE) are Event **5136** and persistent backdoors — log and revert every one.
 
 ---

@@ -92,7 +92,8 @@ zbdump -c 15 -w thread.pcap               # or nRF 802.15.4 sniffer -> Wireshark
 # Border-router interaction (OpenThread): the mesh carries real IPv6 — treat it as a net segment
 #   pyspinel / wpantund / ot-ctl against an authorized border router:
 ot-ctl                                     # OpenThread CLI: scan, dataset, commissioner
-# attack surface: weak/guessable commissioning passphrase (J-PAKE), exposed PSKc in app/backups,
+# commissioning = DTLS with EC-JPAKE (Commissioner: PSKc from the passphrase; Joiner: PSKd)
+# attack surface: weak/guessable commissioning passphrase or PSKd, exposed PSKc in app/backups,
 #   impersonable out-of-band Commissioner, border-router/OpenThread implementation bugs.
 ```
 

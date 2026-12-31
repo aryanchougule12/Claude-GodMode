@@ -1,7 +1,7 @@
 ---
 name: godmode-z-wave
 description: "Z-Wave (sub-GHz 868/908/916 MHz home-automation mesh) offensive testing: capturing and decoding frames, the S0 security weakness (network key exchanged under the hard-coded all-zero temporary key at inclusion → key recovery), the Z-Shave S2→S0 downgrade attack (coerce a device to include with weak S0), S2 commissioning analysis (DSK/QR-code out-of-band PIN, ECDH authentication) and its realistic weak points, replay of unauthenticated frames, and hub/controller pivots. Covers tooling with EZ-Wave, Z-Force/Scapy-radio, Z-Attack, and SDR (HackRF/RTL-SDR/YARD Stick One) plus the Zniffer/UZB controller. Load when assessing a Z-Wave device, lock, or controller, sniffing 868/908 MHz Z-Wave, or testing inclusion/pairing security."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: wireless
 surface: "Z-Wave sub-GHz home-automation mesh (868/908/916 MHz)"
@@ -55,8 +55,8 @@ sources:
     url: "https://sensepost.com/blog/2013/z-wave-security/"
     date: "2013-08"
     kind: research
-  - title: "EZ-Wave — Z-Wave assessment toolkit (AFITWiSec)"
-    url: "https://github.com/AFITWiSec/EZ-Wave"
+  - title: "EZ-Wave — Z-Wave evaluation tools for SDRs (AFIT, Hall & Ramsey)"
+    url: "https://github.com/cureHsu/EZ-Wave"
     kind: tool
   - title: "scapy-radio — GNU Radio + Scapy for RF (incl. Z-Wave) (Bastille)"
     url: "https://github.com/BastilleResearch/scapy-radio"
@@ -76,6 +76,9 @@ sources:
     kind: docs
   - title: "Z-Wave JS (node-zwave-js) — open-source Z-Wave controller stack"
     url: "https://github.com/zwave-js/node-zwave-js"
+    kind: tool
+  - title: "scapy-radio README (switch_radio_protocol, sniffradio, Z-Wave tools)"
+    url: "https://github.com/BastilleResearch/scapy-radio/blob/master/README.md"
     kind: tool
 ---
 
@@ -101,19 +104,17 @@ Z-Wave runs in the sub-GHz ISM bands (868 MHz EU, 908/916 MHz US) and dominates 
 ```bash
 # SDR capture (HackRF/RTL-SDR) tuned to region frequency; decode with scapy-radio
 # EU 868.42 MHz / US 908.42 MHz. Z-Wave uses FSK/GFSK, multiple data rates (9.6/40/100 kbps).
-# scapy-radio ships a GNU Radio Z-Wave flowgraph:
-#   run the Z-Wave gnuradio-companion flowgraph, then sniff in Scapy:
-python2 - <<'PY'
-from scapy.all import *
-load_module("gnuradio")
-# switch_radio_protocol("Zwave")
-pkts = sniff(radio="Zwave", count=50)
-pkts.summary()
-PY
+# scapy-radio (Python 2 + GNU Radio; stock Z-Wave flowgraph is EU 868 MHz) - launch its shell:
+scapy-radio
+#   >>> switch_radio_protocol("ZWave")
+#   >>> pkts = sniffradio(radio="ZWave", count=50)
+#   >>> pkts.summary(); wrpcap("zwave.pcap", pkts)
 
-# EZ-Wave: survey + command devices using a CC1110/EZ-Wave-supported SDR
-ezstumbler            # discover Z-Wave networks / Home IDs in range
-ezrecon -d <HomeID>   # enumerate nodes + supported command classes
+# EZ-Wave (cureHsu/EZ-Wave; Python 2.7 + GNU Radio 3.7 + scapy-radio, default config = 2x HackRF One)
+ezstumbler.py --passive                      # passive discovery of Home IDs / nodes
+ezstumbler.py --active --homeid=0x1a2b3c4d   # active enumeration of one network
+ezrecon.py 0x1a2b3c4d 20                     # interrogate node 20: vendor, firmware, command classes
+ezfingerprint.py 0x1a2b3c4d 20               # module generation (3rd vs 5th gen) via preamble tricks
 ```
 
 - The **Home ID** (4 bytes, controller-assigned) + **Node ID** identify the network/device; frames carry command classes (BINARY_SWITCH, DOOR_LOCK, ALARM, etc.).
@@ -162,13 +163,14 @@ Note: devices certified after **2 April 2017 must support S2**, but *supporting*
 
 ## Injection, Replay & Unauthenticated Command Classes
 
-- Many Z-Wave command classes are sent **without security** on devices that only secured a subset — enumerate which command classes the node accepts **unencrypted** (EZ-Wave `ezrecon`) and inject those directly (e.g., a basic BINARY_SWITCH on a light).
+- Many Z-Wave command classes are sent **without security** on devices that only secured a subset — compare the command classes `ezrecon.py` reports with those listed under the Security CC, test which ones the node acts on **unencrypted**, and inject those directly (e.g., a basic BINARY_SWITCH on a light).
 - **Replay**: S0 lacked strong per-frame replay protection in some implementations; capture and replay a command frame and observe whether it re-executes. (S2 adds nonce/sequence protection — replay should fail.)
 - Once you hold the S0 network key, **forge** valid commands outright.
 
 ```bash
-# EZ-Wave: send a command to a node (e.g., toggle a benign switch in a lab)
-eztransmit -d <HomeID> -n <NodeID> --class BINARY_SWITCH --value on
+# EZ-Wave has no transmit tool: craft the frame in scapy-radio and send it (srradio/srradio1);
+# scapy-radio's tools/zwave/Automaton_stop_alarm.py is a worked example that sends switch frames.
+# Lab node only (a benign light/switch), never a production lock or alarm.
 ```
 
 ## Hub / Controller Pivots
@@ -183,9 +185,8 @@ Curated subset below. The **exhaustive set** — the hardware→capability map, 
 
 ```bash
 # --- survey + enumerate (which command classes are accepted UNENCRYPTED = high value) ---
-ezstumbler                                        # discover Home IDs / networks
-ezrecon -d <HomeID>                               # nodes + supported command classes
-ezrecon -d <HomeID> --unsecure                    # unsecured classes (inject these directly)
+ezstumbler.py --timeout=30                        # 30 s passive, then active scan
+ezrecon.py 0x1a2b3c4d 20                          # node 20: vendor, firmware, command classes
 
 # --- capture inclusion (the ONLY moment the network key is sent) ---
 #   scapy-radio Z-Wave flowgraph -> join.pcap, OR Silicon Labs Zniffer (UZB + Zniffer fw)
@@ -197,10 +198,10 @@ ezrecon -d <HomeID> --unsecure                    # unsecured classes (inject th
 # --- Z-Shave: deny S2 during inclusion, watch whether it completes over S0 (no warning) ---
 
 # --- inject / replay a BENIGN command to a LAB node (never a production lock) ---
-eztransmit -d <HomeID> -n <NodeID> --class BINARY_SWITCH --value on
+#   scapy-radio: build the frame, srradio1(frame) ; see tools/zwave/Automaton_stop_alarm.py
 ```
 
-**Required hardware:** Zniffer → UZB7 / 500-/700-series stick in **Zniffer firmware** (most reliable, decodes S2 with network key + SPAN); EZ-Wave → TI CC1110-class SDR (injection); scapy-radio → HackRF/RTL-SDR + GNU Radio Z-Wave flowgraph (Python2, expect setup friction); hub pivot → Z-Wave JS controller stick. **Zniffer v4.65+** supports Z-Wave Long Range.
+**Required hardware:** Zniffer → UZB7 / 500-/700-series stick in **Zniffer firmware** (most reliable, decodes S2 with network key + SPAN); EZ-Wave → two HackRF One SDRs by default (other SDRs by editing its GRC flowgraphs), Python 2.7 / GNU Radio 3.7; scapy-radio → HackRF/RTL-SDR + GNU Radio Z-Wave flowgraph (Python2, expect setup friction); hub pivot → Z-Wave JS controller stick. **Zniffer v4.65+** supports Z-Wave Long Range.
 
 ## Bypass Playbook & OPSEC
 
@@ -259,10 +260,10 @@ Verify any specific Z-Wave/Silicon Labs/Z/IP CVE number and affected firmware ag
 # 1. set region + capture (US 908.42 / EU 868.42 MHz)
 #    scapy-radio Z-Wave flowgraph, or Zniffer (UZB + Zniffer fw)
 # 2. survey + enumerate
-ezstumbler ; ezrecon -d <HomeID>
+ezstumbler.py --timeout=30 ; ezrecon.py 0x1a2b3c4d 20
 # 3. capture inclusion; recover S0 key (all-zero temp key); check for S2->S0 downgrade
 # 4. decrypt PCAP; inject a BENIGN command to a lab node
-eztransmit -d <HomeID> -n <NodeID> --class BINARY_SWITCH --value on
+#    (scapy-radio srradio1(frame), or a lab Z-Wave JS controller)
 # 5. consider hub/API as the softer path to keys; report with S2-enforce remediation
 ```
 
@@ -270,7 +271,7 @@ eztransmit -d <HomeID> -n <NodeID> --class BINARY_SWITCH --value on
 
 - **Region/frequency must match** (EU 868 vs US 908/916) or you capture nothing — confirm the device's region first.
 - **You must catch inclusion** to recover the S0/downgraded key — if the mesh is stable you'd have to force a re-include, which is disruptive and may re-key with S2.
-- **Radio choice**: EZ-Wave needs specific CC1110-class hardware; scapy-radio needs a working GNU Radio Z-Wave flowgraph (older Python2 tooling — expect setup friction); a genuine **Zniffer** is the most reliable for confirming S0 vs S2.
+- **Radio choice**: EZ-Wave expects two HackRF One SDRs and a Python 2.7 / GNU Radio 3.7 stack (tested on Ubuntu 14.04); scapy-radio needs a working GNU Radio Z-Wave flowgraph (older Python2 tooling — expect setup friction); a genuine **Zniffer** is the most reliable for confirming S0 vs S2.
 - **Don't operate production security devices** — unlocking a real door/disarming an alarm as "PoC" is both dangerous and often out of scope; use a lab device.
 - **S2 is genuinely strong** — if enforced and no downgrade, pivot to DSK exposure, inclusion windows, and the hub rather than the crypto.
 - **Legality**: transmitting in 868/908 MHz ISM and forcing re-inclusion are regulated/disruptive; confirm RF/legal scope first.
@@ -280,8 +281,9 @@ eztransmit -d <HomeID> -n <NodeID> --class BINARY_SWITCH --value on
 - CWE-321 (hard-coded key), CWE-757 (algorithm downgrade), CWE-294 (capture-replay); ATT&CK T1557 (AiTM), T1040 (Network Sniffing), T1200 (Hardware Additions).
 - Z-Shave — https://www.pentestpartners.com/security-blog/z-shave-exploiting-z-wave-downgrade-attacks/
 - Z-Force / Security Evaluation of Z-Wave — https://sensepost.com/blog/2013/z-wave-security/
-- EZ-Wave — https://github.com/AFITWiSec/EZ-Wave ; scapy-radio — https://github.com/BastilleResearch/scapy-radio
+- EZ-Wave — https://github.com/cureHsu/EZ-Wave ; scapy-radio — https://github.com/BastilleResearch/scapy-radio
 - S2 security (DSK/ECDH) — https://www.silabs.com/wireless/z-wave ; Z-Wave Alliance — https://z-wavealliance.org/
 - CERT/CC VU#142629 (CVE-2020-9057/9058/9059) — https://kb.cert.org/vuls/id/142629
 - Zniffer S2 decryption guide — https://www.silabs.com/documents/public/training/wireless/decrypt-z-wave-rf-frames-using-the-zniffer.pdf ; Z-Wave JS — https://github.com/zwave-js/node-zwave-js
 - Full command arsenal: [`arsenal.md`](arsenal.md) · Defense bypass & OPSEC: [`bypasses.md`](bypasses.md)
+- scapy-radio README (switch_radio_protocol, sniffradio, Z-Wave tools) — https://github.com/BastilleResearch/scapy-radio/blob/master/README.md

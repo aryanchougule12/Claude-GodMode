@@ -41,9 +41,9 @@ The quietest are **Silver** (no DC contact) and **certificate** (looks like norm
 - **Password reset of one user** does NOT remove: golden/diamond/sapphire, DCSync ACE, AdminSDHolder ACE, SID history, certificate, GPO.
 - **krbtgt rotated twice** removes: golden/diamond/sapphire. Does NOT remove: silver (service key), DCSync/ACL, SID history, **certificate**, GPO, DSRM, skeleton key.
 - **Reboot** removes: skeleton key only.
-- **CA certificate revocation** is the ONLY thing that removes ADCS persistence — call this out explicitly; it is the most-missed remediation step.
+- **ADCS persistence** needs its own step, the most-missed one: revoke certificates the CA actually **issued** (by serial); a **forged** golden certificate is not in the CA database and cannot be revoked, so if the CA key was exposed the only eviction is rotating the CA key/certificate and removing the old CA cert from `NTAuthCertificates` (Certified Pre-Owned, BH USA 2021). Keep strong certificate mapping enforced (KB5014754).
 
-A complete eviction therefore needs: krbtgt ×2 **and** ACL audit (AdminSDHolder + domain-head replication + Tier-0 objects) **and** sIDHistory clear **and** CA cert revocation **and** GPO/task review **and** DSRM reset. Hand the blue team this checklist.
+A complete eviction therefore needs: krbtgt ×2 **and** ACL audit (AdminSDHolder + domain-head replication + Tier-0 objects) **and** sIDHistory clear **and** revocation of issued rogue certs plus, if the CA key was exposed, CA key/cert rotation with `NTAuthCertificates` cleanup **and** GPO/task review **and** DSRM reset. Hand the blue team this checklist.
 
 ---
 
@@ -62,6 +62,6 @@ A complete eviction therefore needs: krbtgt ×2 **and** ACL audit (AdminSDHolder
 - **AES-only + Protected Users + Kerberos FAST/armoring** — breaks RC4 forgeries and raises the bar on ticket abuse.
 - **Patch DCs** (PAC validation, sAMAccountName/noPac fixes) — validates forged-ticket assumptions.
 - **Audit & alert on 5136** for AdminSDHolder and Tier-0 ACLs; alert on **4662** replication from non-DCs.
-- **Lock down ADCS** (CA roles/templates, enrollment monitoring, revoke rogue certs) — see `godmode-adcs-abuse`.
+- **Lock down ADCS** (CA key in an HSM, CA roles/templates, enrollment monitoring, revoke rogue issued certs) — see `godmode-adcs-abuse`.
 - **Tier-0 isolation + LAPS + no DA logon to lower tiers** — shrinks the blast radius that makes persistence valuable.
 - **Incident playbook for krbtgt double-rotation** with the correct interval — so eviction is practiced, not improvised.

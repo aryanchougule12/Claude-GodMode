@@ -1,7 +1,7 @@
 ---
 name: godmode-ad-acl-abuse
 description: "Active Directory DACL/ACE abuse for authorized engagements: turn dangerous object permissions into account takeover. Covers GenericAll, GenericWrite, WriteDACL, WriteOwner, Owns, AddMember/WriteSPN, ForceChangePassword, AllExtendedRights, and Shadow Credentials (writing msDS-KeyCredentialLink with Whisker/pyWhisker/Certipy shadow). Includes BloodHound edge-to-exploit mapping, abuse via PowerView/PowerSploit, Impacket (dacledit, owneredit, addcomputer, rbcd), bloodyAD, net rpc, targeted Kerberoast/AS-REP chains, GPO and OU ACL abuse, and cleanup/OPSEC. Load when BloodHound shows an outbound control edge from an account you own to a user, group, computer, GPO, or OU."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: active-directory
 surface: "On-prem Active Directory (DACLs)"
@@ -74,6 +74,12 @@ sources:
   - title: "BloodHound CE — Edges / abuse reference"
     url: "https://bloodhound.specterops.io/resources/edges/overview"
     kind: docs
+  - title: "BloodHound CE — ReadGMSAPassword edge"
+    url: "https://bloodhound.specterops.io/resources/edges/read-gmsa-password"
+    kind: docs
+  - title: "Impacket addcomputer.py (argument parser: -delete, -no-add, -method)"
+    url: "https://github.com/fortra/impacket/blob/master/examples/addcomputer.py"
+    kind: tool
 ---
 
 # Active Directory ACL / DACL Abuse
@@ -103,7 +109,8 @@ Every AD object has a DACL — a list of ACEs granting principals rights over it
 | **WriteOwner / Owns** | set self owner → WriteDACL → control | set self owner → control | set self owner → control | own the object → full control |
 | **ForceChangePassword / User-Force-Change-Password** | reset the user's password | — | — | — |
 | **AddMember / WriteProperty(member)** | — | add yourself to the group | — | — |
-| **AllExtendedRights** | ForceChangePassword + read LAPS/GMSA | — | read LAPS/GMSA pw | DCSync (if DS-Replication rights) |
+| **AllExtendedRights** | ForceChangePassword | — | read legacy LAPS `ms-Mcs-AdmPwd` (confidential attr) | DCSync (if DS-Replication rights) |
+| **ReadGMSAPassword** (listed in `msDS-GroupMSAMembership`) | — | — | read gMSA `msDS-ManagedPassword` → NT hash of the gMSA | — |
 | **AddKeyCredentialLink** | Shadow Credentials | — | Shadow Credentials | — |
 
 **Preference order for user takeover:** Shadow Credentials (stealthiest, no password change, user keeps working) → targeted Kerberoast/AS-REP (offline crack, recover the *real* password) → ForceChangePassword (noisiest, locks the real user out of their password). Choose by OPSEC and whether you need the plaintext.
@@ -325,4 +332,5 @@ targetedKerberoast.py -d domain.local -u attacker -p pass
 - The Hacker Recipes — DACL abuse — https://www.thehacker.recipes/ad/movement/dacl
 - Whisker — https://github.com/eladshamir/Whisker ; pyWhisker — https://github.com/ShutdownRepo/pywhisker
 - bloodyAD — https://github.com/CravateRouge/bloodyAD ; Impacket dacledit/owneredit — https://github.com/fortra/impacket
-- BloodHound CE edges — https://bloodhound.specterops.io/resources/edges/overview
+- BloodHound CE edges — https://bloodhound.specterops.io/resources/edges/overview ; ReadGMSAPassword — https://bloodhound.specterops.io/resources/edges/read-gmsa-password
+- Impacket addcomputer.py (`-delete` removes a machine account) — https://github.com/fortra/impacket/blob/master/examples/addcomputer.py

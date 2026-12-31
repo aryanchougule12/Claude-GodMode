@@ -9,7 +9,7 @@ Each entry ties an 802.15.4-mesh security control to how it fares and the observ
 | Stack | Commissioning | Protocol-level key theft? | Where to attack |
 |---|---|---|---|
 | **Zigbee** (ZCL/ZDO) | key transport under a link key | **Yes** — default/leaked link keys | join capture → `zbdsniff`; Touchlink |
-| **Thread** (6LoWPAN/IPv6) | PANA + J-PAKE (PSKc) | no (AES-CCM*, strong) | PSKc exposure, weak passphrase, border-router bugs |
+| **Thread** (6LoWPAN/IPv6) | DTLS + EC-JPAKE (PSKc for Commissioner, PSKd for Joiner) | no (AES-CCM*, strong) | PSKc exposure, weak passphrase, border-router bugs |
 | **Matter** (over Thread/Wi-Fi) | PASE SPAKE2+ → CASE X.509 | no (strong) | setup passcode/QR, open commissioning windows, bridges |
 
 Knowing the stack is the first bypass decision: Zigbee gives protocol-level key recovery; Thread/Matter force you to credentials, downgrade, and implementation flaws.
@@ -35,10 +35,10 @@ Devices that secure only a *subset* of clusters accept some ZCL commands **unenc
 ## 6. Thread — credential, not crypto
 
 AES-CCM* + J-PAKE are strong; the realistic bypasses:
-- **weak/guessable commissioning passphrase** (J-PAKE is only as strong as the PSKc secret),
+- **weak/guessable commissioning passphrase** (EC-JPAKE is only as strong as the PSKc/PSKd secret),
 - **exposed PSKc / network credentials** in companion-app traffic or backups,
 - **impersonable out-of-band Commissioner** (e.g. a phone) if border-router auth is weak,
-- **implementation bugs** — e.g. **CVE-2023-2626** OpenThread Border Router auth bypass let an unauthenticated node forge radio frames in a static-key mode and inject arbitrary IPv6 (Nest affected); **CVE-2024-3017** / **CVE-2025-36939** border-router DoS. Treat the Thread mesh as an IPv6 segment and pivot at the IP layer.
+- **implementation bugs** — e.g. **CVE-2023-2626** OpenThread Border Router auth bypass let an unauthenticated node forge radio frames in a static-key mode and inject arbitrary IPv6 (Nest affected); **CVE-2024-3017** (Silicon Labs multiprotocol gateway: corrupt RCP buffer pointer crashes the OTBR task, DoS) and **CVE-2025-36939** (OpenThread MLE parsing: assertion failures and a stack buffer overflow, DoS by an attacker already **authenticated on the Thread network**; Google Nest Wifi Pro/Point/Router). Treat the Thread mesh as an IPv6 segment and pivot at the IP layer.
 
 ## 7. Matter — the setup code is the crown jewel
 
@@ -46,7 +46,7 @@ SPAKE2+/CASE resist online guessing, but:
 - **read/sniff the setup passcode / QR / NFC onboarding payload** → commission or impersonate. The manual pairing code space is small; a leaked/observed code is game over.
 - **open commissioning windows** → multi-admin/fabric abuse.
 - **downgrade** to a bridged legacy Zigbee/BLE path with weaker security; the **Matter-over-BLE** commissioning transport is itself attackable (see `godmode-bluetooth-ble`).
-- **implementation bugs** — e.g. **CVE-2025-56361** Matter SDK Level Control reachable assertion → unauthenticated remote DoS (SDK 1.3–1.4). Mitigation: restrict fabric membership to trusted commissioners; disable open commissioning windows when idle; segment Matter/Thread from untrusted clients.
+- **implementation bugs** — e.g. **CVE-2025-56361** Matter SDK Level Control reachable assertion → DoS (SDK 1.3–1.4; MoveToLevel plus a conflicting Pump OperationMode write; CVE text says unauthenticated, CISA ADP scores PR:L). Mitigation: restrict fabric membership to trusted commissioners; disable open commissioning windows when idle; segment Matter/Thread from untrusted clients.
 
 ## 8. OPSEC checklist
 

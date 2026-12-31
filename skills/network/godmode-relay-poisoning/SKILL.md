@@ -1,7 +1,7 @@
 ---
 name: godmode-relay-poisoning
 description: "Name-resolution poisoning and NTLM relay for authorized Active Directory and internal red-team engagements: LLMNR/NBT-NS/mDNS poisoning and WPAD abuse with Responder, capturing NetNTLMv1/v2 for cracking, and relaying authentication with ntlmrelayx to SMB, LDAP/LDAPS, AD CS web enrollment (ESC8), and MSSQL. Covers authentication coercion (PetitPotam/MS-EFSR, PrinterBug/MS-RPRN, DFSCoerce/MS-DFSNM, ShadowCoerce) to force DC/host callbacks, SMB signing and LDAP channel-binding/signing checks that decide what is relayable, and full coercion-to-DCSync and RBCD relay chains. Load when you have an unauthenticated foothold on a Windows/AD network and want initial credentials or domain escalation without a password."
-version: "1.1.0"
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: network
 surface: "On-prem Active Directory / Windows LAN"
@@ -88,6 +88,21 @@ sources:
   - title: "BloodHound docs — Coerce and Relay NTLM to AD CS (ESC8/ESC11)"
     url: "https://bloodhound.specterops.io/resources/edges/coerce-and-relay-ntlm-to-adcs"
     kind: docs
+  - title: "Dirk-jan Mollema — Exploiting CVE-2019-1040 (Drop the MIC; SMB-to-LDAP relay)"
+    url: "https://dirkjanm.io/exploiting-CVE-2019-1040-relay-vulnerabilities-for-rce-and-domain-admin/"
+    date: "2019-06-13"
+    kind: research
+  - title: "Google Cloud / Mandiant — Releasing Net-NTLMv1 rainbow tables"
+    url: "https://cloud.google.com/blog/topics/threat-intelligence/net-ntlmv1-deprecation-rainbow-tables/"
+    date: "2026-01-15"
+    kind: research
+  - title: "OKIOK — An NTLMv1 hash, a hundred dollars and a dream (crack.sh down for years)"
+    url: "https://www.okiok.com/news/an-ntlmv1-hash-a-hundred-dollars-and-a-dream/"
+    date: "2024-04-22"
+    kind: research
+  - title: "evilmog — ntlmv1-multi (NetNTLMv1/MSCHAPv2 to hashcat -m 14000)"
+    url: "https://github.com/evilmog/ntlmv1-multi"
+    kind: tool
   - title: "NetExec — release notes (coerce_plus, modules)"
     url: "https://www.netexec.wiki/"
     kind: docs
@@ -125,7 +140,7 @@ nxc smb 10.0.0.0/24                                       # column shows signing
 
 Decision tree:
 - **SMB signing False on target** → relay to SMB (remote exec, SAM dump).
-- **SMB signing True everywhere** → capture NetNTLMv2 and crack, or relay to a *different* protocol (LDAP/AD CS) that may not enforce binding.
+- **SMB signing True everywhere** → capture NetNTLMv2 and crack, or relay to a *different* protocol: AD CS HTTP enrollment (ESC8) accepts SMB-sourced auth; LDAP/LDAPS needs **HTTP-sourced** auth (WebClient/WebDAV coercion, mitm6 + WPAD), because SMB-sourced NTLM negotiates signing and only relays to LDAP on hosts missing the CVE-2019-1040 fix.
 - **AD CS web enrollment (HTTP) present** → ESC8 relay is often the cleanest DA path.
 - **IPv6 in use** → `mitm6` gives a far more reliable primary-auth capture than LLMNR (see `godmode-ipv6-attacks`).
 
@@ -150,10 +165,10 @@ sudo responder -I eth0 -wd
 #   -d  answer DHCP (optional, noisier)
 # Captured hashes land in /usr/share/responder/logs/ ; feed to hashcat:
 hashcat -m 5600 netntlmv2.txt wordlist.txt -r rules/best64.rule   # NetNTLMv2
-hashcat -m 5500 netntlmv1.txt wordlist.txt                        # NetNTLMv1 (crack or crack.sh -> NTLM)
+hashcat -m 5500 netntlmv1.txt wordlist.txt                        # NetNTLMv1 (wordlist); NT-hash recovery below
 ```
 
-**NetNTLMv1** is especially valuable: if a host still negotiates it (or you can downgrade via Responder's `--lm`/challenge options), the response is effectively crackable to the NTLM hash via rainbow tables (crack.sh), enabling pass-the-hash. NetNTLMv2 must be dictionary/rule-cracked.
+**NetNTLMv1** is especially valuable: if a host still negotiates it (or you can downgrade via Responder's `--lm`/challenge options), the response reduces to DES and yields the NT hash whatever the password, enabling pass-the-hash. The hosted crack.sh service is offline; with no ESS and the static challenge `1122334455667788`, use Mandiant's free Net-NTLMv1 rainbow tables (released 2026-01-15), otherwise a `hashcat -m 14000` DES search after `ntlmv1-multi` (commands in [`arsenal.md`](arsenal.md)). NetNTLMv2 must be dictionary/rule-cracked.
 
 **Critical:** to *relay* instead of capture, turn OFF Responder's SMB/HTTP servers (so they don't grab the auth you want ntlmrelayx to receive). Edit `Responder.conf` → `SMB = Off`, `HTTP = Off`, and let Responder only poison while ntlmrelayx listens.
 
@@ -181,7 +196,7 @@ ntlmrelayx.py -t mssql://10.0.0.60 -smb2support -q "SELECT system_user;"
 
 What is relayable, in one line each:
 - **SMB:** only if target signing is *not required*.
-- **LDAP (389):** blocked if LDAP **signing** is enforced; LDAPS (636) blocked if **channel binding (EPA)** is enforced. Many DCs still don't enforce both.
+- **LDAP (389):** blocked if LDAP **signing** is enforced; LDAPS (636) blocked if **channel binding (EPA)** is enforced. Many DCs still don't enforce both. The auth you relay must come over **HTTP** (WebDAV coercion, mitm6/WPAD): SMB-sourced NTLM negotiates signing and fails against LDAP(S) unless the host lacks the CVE-2019-1040 (Drop the MIC, `--remove-mic`) fix.
 - **AD CS HTTP enrollment:** ESC8 works unless the enrollment web service uses HTTPS **with EPA**; default is HTTP, hence its reliability.
 
 ### Coercion — force a callback on demand
@@ -315,4 +330,8 @@ hashcat -m 5600 netntlmv2.txt wordlist.txt -r rules/best64.rule
 - CrowdStrike — NTLM keeps haunting Microsoft — https://www.crowdstrike.com/en-us/blog/ntlm-keeps-haunting-microsoft/
 - Synacktiv — CVE-2025-33073 SMB NTLM/Kerberos reflection — https://www.synacktiv.com/en/publications/ntlm-reflection-is-dead-long-live-ntlm-reflection-an-in-depth-analysis-of-cve-2025
 - BloodHound docs — Coerce and Relay NTLM to AD CS (ESC8/ESC11) — https://bloodhound.specterops.io/resources/edges/coerce-and-relay-ntlm-to-adcs
+- Dirk-jan Mollema — Exploiting CVE-2019-1040 (SMB-to-LDAP relay needs Drop the MIC) — https://dirkjanm.io/exploiting-CVE-2019-1040-relay-vulnerabilities-for-rce-and-domain-admin/
+- Google Cloud / Mandiant — Net-NTLMv1 rainbow tables (2026-01-15) — https://cloud.google.com/blog/topics/threat-intelligence/net-ntlmv1-deprecation-rainbow-tables/
+- evilmog — ntlmv1-multi — https://github.com/evilmog/ntlmv1-multi
+- OKIOK (2024-04-22), crack.sh offline — https://www.okiok.com/news/an-ntlmv1-hash-a-hundred-dollars-and-a-dream/
 - Companion files: [`arsenal.md`](arsenal.md) (full command set), [`bypasses.md`](bypasses.md) (relayability matrix / OPSEC).

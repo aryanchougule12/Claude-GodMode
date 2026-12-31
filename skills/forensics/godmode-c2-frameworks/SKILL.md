@@ -1,7 +1,7 @@
 ---
 name: godmode-c2-frameworks
-description: "Command-and-control tradecraft for authorized red teams: capabilities, selection, and OPSEC for Cobalt Strike, Sliver, Mythic, and Havoc — listeners and transports (HTTPS/DNS/SMB/TCP), malleable/C2 profiles, beacon jitter and sleep, redirectors, domain fronting and domain categorization/aging, and infrastructure hygiene — paired with the defender view (JA3/JA4/JARM fingerprints, beacon/jitter analysis, and host/network IOCs). Concepts and detection only, no malware build or payload-weaponization steps. Load when planning C2 infrastructure for an engagement or when hunting/detecting C2 for a purple-team report."
-version: "1.1.0"
+description: "The command-and-control layer of an authorized red-team operation, written as much for defenders as operators: selecting and hardening C2 frameworks (Cobalt Strike, Sliver, Mythic, Havoc, Brute Ratel, AdaptixC2), listeners and transports (HTTPS/DNS/SMB/TCP peer-to-peer), C2 profile design, sleep/jitter, tiered redirectors, domain categorization and the current (largely disabled) state of domain fronting, and infrastructure hygiene, each paired with the detection view (JA3/JA4/JARM fingerprints, beacon-interval analysis, host and network IOCs). Concept-level only: no implant builds or payload weaponization. Filed under forensics for its detection content; the end-to-end operating model, ROE and kill-chain map live in godmode-redteam-ops. Load when planning or reviewing C2 infrastructure, or when hunting and detecting C2 for a purple-team report."
+version: "1.2.0"
 last_verified: "2026-12-25"
 category: forensics
 surface: "Command-and-control infrastructure and traffic"
@@ -47,6 +47,7 @@ tools:
 prerequisites:
   - godmode-rules-of-engagement
 related:
+  - godmode-redteam-ops
   - godmode-anti-forensics
   - godmode-engagement-workflow
   - godmode-network-attacks
@@ -177,7 +178,7 @@ Never point implants directly at the team server. Put **disposable redirectors**
 
 ### Domain fronting & categorization (T1090.004)
 
-- **Domain fronting** hides the true C2 host behind a trusted CDN/front domain (SNI shows the front; Host header routes to C2). Many CDNs have curtailed this; treat it as reduced-availability and verify current provider behavior before relying on it.
+- **Domain fronting** hides the true C2 host behind a trusted CDN/front domain (SNI shows the front; Host header routes to C2). The large CDNs have blocked SNI/Host mismatches for years, so treat it as unavailable by default and verify a specific provider's current behaviour before relying on it.
 - **Domain categorization & aging:** register/acquire domains with a benign category and some age/history so proxies don't block "newly registered domain." Front C2 behind categories the target allows (e.g., business tooling).
 - **High-reputation redirectors:** route through reputable cloud/CDN edges so the egress IP/ASN looks normal.
 
