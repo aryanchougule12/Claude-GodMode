@@ -7,26 +7,41 @@ Completeness references: [MITRE ATT&CK](https://attack.mitre.org/), [OWASP WSTG]
 <!-- BEGIN MINDMAP -->
 ```mermaid
 mindmap
-  root((claude-godmode))
+  root((Claude-GodMode))
     Methodology & ROE
+      ai-assisted-hunting
+      bb-program-intake
+      bb-submission-gate
       engagement-workflow
       rules-of-engagement
     Reconnaissance
       asset-discovery
       osint
       osint-methodology
+      subdomain-takeover
     Web Application
       access-control
       business-logic
       clickjacking
       cors
+      crlf-injection
+      cspt
       csrf
       deserialization
+      dom-vulns
+      edge-misconfiguration
       file-upload
       graphql
+      host-header
       idor
+      info-disclosure
+      nextjs-rsc
+      niche-injection
+      nosql-injection
       open-redirect
+      orm-leak
       parameter-pollution
+      path-traversal
       prototype-pollution
       race-condition
       rce
@@ -36,6 +51,7 @@ mindmap
       ssti
       waf-bypass
       web-cache-poisoning
+      xs-leaks
       xss
       xxe
     API Security
@@ -43,6 +59,7 @@ mindmap
       api-security
       websocket-security
     Auth & Identity
+      account-takeover
       auth-bypass
       jwt
       mfa-bypass
@@ -135,10 +152,12 @@ mindmap
       social-engineering
     AI Security
       llm-security
+      mcp-security
       ml-security
     Utility
       fast-checking
       reporting
+      vrt-severity
 ```
 
 <!-- END MINDMAP -->

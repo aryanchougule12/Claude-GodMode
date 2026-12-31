@@ -1,32 +1,47 @@
 {
-  "name": "claude-godmode",
-  "version": "0.2.0",
+  "name": "godmode",
+  "version": "0.3.0",
   "license": "MIT",
-  "homepage": "https://github.com/aryanchougule12/claude-godmode",
-  "skill_count": 107,
+  "homepage": "https://github.com/aryanchougule12/Claude-GodMode",
+  "skill_count": 126,
   "category_count": 24,
   "categories": {
     "methodology": [
+      "godmode-ai-assisted-hunting",
+      "godmode-bb-program-intake",
+      "godmode-bb-submission-gate",
       "godmode-engagement-workflow",
       "godmode-rules-of-engagement"
     ],
     "recon": [
       "godmode-asset-discovery",
       "godmode-osint",
-      "godmode-osint-methodology"
+      "godmode-osint-methodology",
+      "godmode-subdomain-takeover"
     ],
     "web": [
       "godmode-access-control",
       "godmode-business-logic",
       "godmode-clickjacking",
       "godmode-cors",
+      "godmode-crlf-injection",
+      "godmode-cspt",
       "godmode-csrf",
       "godmode-deserialization",
+      "godmode-dom-vulns",
+      "godmode-edge-misconfiguration",
       "godmode-file-upload",
       "godmode-graphql",
+      "godmode-host-header",
       "godmode-idor",
+      "godmode-info-disclosure",
+      "godmode-nextjs-rsc",
+      "godmode-niche-injection",
+      "godmode-nosql-injection",
       "godmode-open-redirect",
+      "godmode-orm-leak",
       "godmode-parameter-pollution",
+      "godmode-path-traversal",
       "godmode-prototype-pollution",
       "godmode-race-condition",
       "godmode-rce",
@@ -36,6 +51,7 @@
       "godmode-ssti",
       "godmode-waf-bypass",
       "godmode-web-cache-poisoning",
+      "godmode-xs-leaks",
       "godmode-xss",
       "godmode-xxe"
     ],
@@ -45,6 +61,7 @@
       "godmode-websocket-security"
     ],
     "auth": [
+      "godmode-account-takeover",
       "godmode-auth-bypass",
       "godmode-jwt",
       "godmode-mfa-bypass",
@@ -155,31 +172,166 @@
     ],
     "ai": [
       "godmode-llm-security",
+      "godmode-mcp-security",
       "godmode-ml-security"
     ],
     "utility": [
       "godmode-fast-checking",
-      "godmode-reporting"
+      "godmode-reporting",
+      "godmode-vrt-severity"
     ]
   },
   "skills": [
+    {
+      "name": "godmode-ai-assisted-hunting",
+      "category": "methodology",
+      "surface": "AI agents in authorized web testing and bug bounty",
+      "severity": "info",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/methodology/godmode-ai-assisted-hunting/SKILL.md",
+      "description": "Using AI agents in authorized web testing and bug bounty without breaking scope or platform rules: Burp AT (/goal, custom skills, per-action approvals, scope enforced outside the model), PortSwigger's Burp MCP server, Turbo Intruder MCP and DOM Invader v3's agent command API from Claude Code; the worker plus validator pattern and deterministic gates before filing; bulk reading of JavaScript, source and API specs; AI-assisted source review (WP2Shell); documented risks of Strix, Shannon, PentAGI and Cairn; HackerOne's ban on fully autonomous hackbots and Bugcrowd's accuracy throttling. Load when planning agent-assisted hunting, wiring Burp to an MCP client, or judging whether an AI finding is ready to report. Do not use for testing a target's AI features (use godmode-llm-security or godmode-mcp-security).",
+      "triggers": [
+        "ai assisted hunting",
+        "burp at",
+        "burp mcp",
+        "turbo intruder mcp",
+        "dom invader agent",
+        "hackbot",
+        "ai pentest agent",
+        "validator agent",
+        "strix shannon pentagi",
+        "use claude for bug bounty",
+        "agentic pentest"
+      ],
+      "tags": [
+        "methodology",
+        "ai",
+        "agents",
+        "mcp",
+        "burp",
+        "bug-bounty",
+        "automation",
+        "triage"
+      ],
+      "mitre": [
+        "TA0043",
+        "T1595"
+      ],
+      "cwe": [],
+      "owasp": [
+        "LLM01:2025",
+        "LLM06:2025"
+      ],
+      "tools": [
+        "burp-suite",
+        "burp-at",
+        "burp-mcp-server",
+        "turbo-intruder",
+        "dom-invader",
+        "claude-code",
+        "bart"
+      ]
+    },
+    {
+      "name": "godmode-bb-program-intake",
+      "category": "methodology",
+      "surface": "Bug bounty program scope and rules",
+      "severity": "info",
+      "difficulty": "beginner",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/methodology/godmode-bb-program-intake/SKILL.md",
+      "description": "Bug bounty program intake for Bugcrowd, HackerOne and Intigriti: reading a brief (in-scope and out-of-scope targets, target groups, wildcards, bounty eligibility and max severity per asset), extracting testing rules (banned tests, automation and rate limits, own accounts only, required headers, test-account aliases, stop if a target degrades), resolving platform terms versus the brief (Bugcrowd Standard Disclosure Terms, HackerOne platform standards), parsing HackerOne tab-separated scope exports with case-sensitive asset types (Url, Wildcard, Cidr), and filling a scope file Claude checks before every active step. Load when starting a program, when a brief changes, or before any tool touches a host. Do not use for deciding whether a bug is worth filing (use godmode-bb-submission-gate) or for pentest contracts (use godmode-rules-of-engagement).",
+      "triggers": [
+        "new bug bounty program",
+        "read this program brief",
+        "parse the scope",
+        "hackerone scope csv",
+        "bugcrowd brief",
+        "what am I allowed to test",
+        "scope file",
+        "program rules"
+      ],
+      "tags": [
+        "bug-bounty",
+        "scope",
+        "bugcrowd",
+        "hackerone",
+        "intigriti",
+        "intake",
+        "methodology"
+      ],
+      "mitre": [],
+      "cwe": [],
+      "owasp": [],
+      "tools": [
+        "Burp Suite target scope",
+        "HackerOne scope export",
+        "Bugcrowd target groups"
+      ]
+    },
+    {
+      "name": "godmode-bb-submission-gate",
+      "category": "methodology",
+      "surface": "Bug bounty submission quality",
+      "severity": "info",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/methodology/godmode-bb-submission-gate/SKILL.md",
+      "description": "Pre-submission gate for bug bounty findings on Bugcrowd, HackerOne and Intigriti: checks the finding against the program scope and target list, the platform non-qualifying and core ineligible lists, an evidence bar (exact request and response, replay steps a triager with no context can follow, impact proven on your own accounts, timestamps, a second independent re-test), anti-overclaim rules, duplicate risk using Bugcrowd's three duplicate principles, one-root-cause-one-report and chaining rules, and the 2026 AI-assisted hunting rules (HackerOne hackbot ban, Bugcrowd accuracy floor and throttling). Load before you click submit, when deciding whether a finding is worth filing, or when a report came back N/A, Informative or Duplicate. Do not use for scoring severity (use godmode-vrt-severity) or writing the report body (use godmode-reporting).",
+      "triggers": [
+        "should I submit this",
+        "is this in scope",
+        "will this be N/A",
+        "duplicate risk",
+        "non-qualifying finding",
+        "core ineligible",
+        "submission checklist",
+        "bugcrowd accuracy",
+        "report got informative"
+      ],
+      "tags": [
+        "bug-bounty",
+        "bugcrowd",
+        "hackerone",
+        "intigriti",
+        "triage",
+        "submission",
+        "methodology"
+      ],
+      "mitre": [],
+      "cwe": [],
+      "owasp": [],
+      "tools": [
+        "Burp Suite",
+        "program brief",
+        "Bugcrowd VRT",
+        "HackerOne core ineligible list"
+      ]
+    },
     {
       "name": "godmode-engagement-workflow",
       "category": "methodology",
       "surface": "Engagement orchestration",
       "severity": "info",
       "difficulty": "beginner",
-      "version": "1.0.0",
-      "last_verified": "2026-12-25",
+      "version": "1.1.0",
+      "last_verified": "2026-12-31",
       "path": "skills/methodology/godmode-engagement-workflow/SKILL.md",
-      "description": "The orchestration map for the whole GodMode library: given a target type (external web/app, internal network/AD, cloud, wireless, mobile, device) and a phase (recon, access, escalation, lateral movement, objectives, reporting), it routes to the right godmode-* skills in the right order. Load at the start of an authorized engagement to plan the kill chain, or mid-engagement to decide what to do next and which skill to pull in. A planning/index skill, not an exploitation skill.",
+      "description": "The orchestration map for the whole GodMode library: given a target type (external web/app and API, bug bounty program, internal network/AD, cloud, red-team operation, wireless, mobile, device, AI) and a phase (scope, recon, access, escalation, lateral movement, objectives, reporting), it routes to the right godmode-* skills in order, and gives a guided web/API bug bounty path from program intake to submission with a findings file Claude keeps and a human approving every active step. Load at the start of an authorized engagement to plan the kill chain, or mid-engagement to decide what to do next. Do not use for exploiting a specific bug (load the technique skill it routes to) or for scope decisions (use godmode-rules-of-engagement or godmode-bb-program-intake).",
       "triggers": [
         "where do I start",
         "engagement plan",
         "which skill should I use",
         "pentest methodology",
         "kill chain",
-        "what next in the engagement"
+        "what next in the engagement",
+        "start bug bounty hunting",
+        "guided web test",
+        "findings file"
       ],
       "tags": [
         "methodology",
@@ -205,10 +357,10 @@
       "surface": "Engagement governance",
       "severity": "info",
       "difficulty": "beginner",
-      "version": "1.0.0",
-      "last_verified": "2026-12-25",
+      "version": "1.1.0",
+      "last_verified": "2026-12-31",
       "path": "skills/methodology/godmode-rules-of-engagement/SKILL.md",
-      "description": "Pre-engagement gate and operating discipline for every offensive task: confirm authorization, scope, and rules of engagement before any active testing, and run engagements safely and professionally. Load this at the start of any pentest, red-team op, bug-bounty session, or CTF, and whenever a request would touch a system the operator may not be authorized to test. Covers scope validation, in/out-of-scope boundaries, destructive-action gating, deconfliction, evidence handling, and emergency stop.",
+      "description": "Pre-engagement gate and operating discipline for every offensive task: confirm authorization, scope, and rules of engagement before any active testing, and run engagements safely and professionally. Load this at the start of any pentest, red-team op, bug-bounty session, or CTF, and whenever a request would touch a system the operator may not be authorized to test. Covers scope validation, in/out-of-scope boundaries, destructive-action gating, deconfliction, evidence handling, emergency stop, and the legal basis for authorized testing (India IT Act 2000 sections 43 and 66, US CFAA and the DOJ 2022 good-faith research policy, UK Computer Misuse Act 1990). Do not use for parsing a bug bounty brief into a scope file (use godmode-bb-program-intake) or as legal advice.",
       "triggers": [
         "rules of engagement",
         "am I authorized",
@@ -229,11 +381,10 @@
         "TA0043"
       ],
       "cwe": [],
-      "owasp": [
-        "WSTG-INFO"
-      ],
+      "owasp": [],
       "tools": [
-        "scope-checklist"
+        "Burp Suite target scope",
+        "nmap --excludefile"
       ]
     },
     {
@@ -242,14 +393,13 @@
       "surface": "External attack surface / web & network assets",
       "severity": "medium",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/recon/godmode-asset-discovery/SKILL.md",
-      "description": "Attack-surface mapping for authorized bug bounty and pentest: expand a scope into the full set of reachable assets. Covers ASN/CIDR enumeration (amass intel, asnmap, mapcidr), passive+active subdomain enumeration (subfinder, amass, assetfinder, dnsx, massdns, puredns, shuffledns), DNS permutation/alterations, subdomain-takeover detection (dnsx CNAME, subzy, nuclei takeovers, can-i-take-over-xyz), live-host probing and tech fingerprinting (httpx, wappalyzer), port/service scanning (naabu, nmap), content/endpoint discovery (ffuf, feroxbuster, katana, hakrawler, gau, waymore, gospider), and JavaScript endpoint/secret mining. Load when turning a root domain, ASN, or org into a deduplicated, prioritised list of live hosts, endpoints and services to test.",
+      "description": "Attack-surface mapping for authorized bug bounty and pentest: expand a scope into the full set of reachable assets. Covers ASN/CIDR enumeration (amass intel, asnmap, mapcidr), passive+active subdomain enumeration (subfinder, amass, assetfinder, dnsx, massdns, puredns, shuffledns), DNS permutation/alterations, flagging dangling CNAME/NS/MX records for takeover triage, live-host probing and tech fingerprinting (httpx, wappalyzer), port/service scanning (naabu, nmap), content/endpoint discovery (ffuf, feroxbuster, katana, hakrawler, gau, waymore, gospider), and JavaScript endpoint/secret mining. Load when turning a root domain, ASN, or org into a deduplicated, prioritised list of live hosts, endpoints and services to test. Do not use for verifying and proving a subdomain takeover (godmode-subdomain-takeover).",
       "triggers": [
         "attack surface mapping",
         "subdomain enumeration",
-        "subdomain takeover",
         "asset discovery",
         "content discovery",
         "port scanning",
@@ -309,7 +459,7 @@
       "surface": "Organization external footprint / people & data",
       "severity": "medium",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/recon/godmode-osint/SKILL.md",
       "description": "Open-source intelligence tooling for authorized recon: enumerate an organization's people, emails, domains, hosts, credentials and exposed data from public sources. Covers theHarvester, recon-ng, SpiderFoot, Amass intel, Maltego, GitHub/code-leak and dork search, certificate-transparency mining, breach/credential-leak data (HIBP, DeHashed), employee and email-format enumeration (LinkedIn, hunter.io), metadata extraction (exiftool, FOCA-style), Shodan/Censys/FOFA device search, and multi-source evidence corroboration. Load when building a target's external footprint, gathering emails/usernames for an authorized phishing or password-spray list, hunting leaked secrets, or profiling an org before active testing.",
@@ -374,7 +524,7 @@
       "surface": "Intelligence collection process / tradecraft",
       "severity": "info",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/recon/godmode-osint-methodology/SKILL.md",
       "description": "Structured intelligence-collection methodology for authorized recon: run OSINT as a disciplined process rather than ad-hoc googling. Covers the intelligence cycle (planning/direction, collection, processing, analysis, dissemination), writing collection requirements and PIRs, the passive->active escalation ladder, pivoting and link analysis, sock-puppet creation and account OPSEC, attribution/infra separation, de-confliction with the client/other teams, evidence provenance and chain-of-custody, and the legal/ethical limits of 'public' data (PII, breach data, GDPR/CFAA). Load before or during any OSINT effort to structure collection, stay OPSEC-clean, and keep findings defensible; pair with godmode-osint for the tooling.",
@@ -417,15 +567,59 @@
       ]
     },
     {
+      "name": "godmode-subdomain-takeover",
+      "category": "recon",
+      "surface": "External DNS / third-party hosted subdomains",
+      "severity": "high",
+      "difficulty": "beginner",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/recon/godmode-subdomain-takeover/SKILL.md",
+      "description": "Subdomain takeover for authorized bug bounty and pentest: find DNS records that still point at deprovisioned third-party resources and prove control without harming users. Covers dangling CNAMEs to cloud and SaaS hosts (S3, Azure, GitHub Pages, Heroku, Netlify, Vercel, Shopify and others), per-service status and fingerprints from can-i-take-over-xyz, NXDOMAIN-style CNAME targets, NS delegation takeover (lame delegations, Sitting Ducks), dangling MX risk, wildcard records, safe proof with a benign file at an unguessable path and prompt release, and tooling (subfinder, dnsx, subzy, Nuclei takeover templates). Load when enumerated subdomains show CNAME, NS or MX records to external providers, or a scanner flags a takeover. Do not use for broad attack-surface mapping (godmode-asset-discovery) or domain registration abuse outside scope.",
+      "triggers": [
+        "subdomain takeover",
+        "dangling cname",
+        "dangling dns",
+        "ns takeover",
+        "can-i-take-over-xyz",
+        "subzy",
+        "nuclei takeover",
+        "s3 bucket takeover"
+      ],
+      "tags": [
+        "recon",
+        "dns",
+        "subdomain-takeover",
+        "cloud",
+        "bug-bounty"
+      ],
+      "mitre": [
+        "T1584.001"
+      ],
+      "cwe": [],
+      "owasp": [
+        "A05:2021",
+        "A02:2025",
+        "WSTG-CONF-10"
+      ],
+      "tools": [
+        "subfinder",
+        "dnsx",
+        "subzy",
+        "nuclei",
+        "dig"
+      ]
+    },
+    {
       "name": "godmode-access-control",
       "category": "web",
       "surface": "Web application / API",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-access-control/SKILL.md",
-      "description": "Broken access control for authorized web and API testing (OWASP A01, the #1 risk): vertical and horizontal privilege escalation, forced browsing to unlinked/admin resources, missing function-level authorization, role/path/method-based bypasses, and client-side-only controls. Covers URL and parameter tampering, HTTP method and header override bypasses (X-Original-URL, X-Forwarded-For, X-HTTP-Method-Override), reverse-proxy/app path-normalization desync (Traefik/Caddy/nginx CVEs), referer/role-flag trust, multi-step flow and state bypasses, and JWT/role-claim tampering overlap. Companion arsenal.md (403/401 bypass + escalation payloads) and bypasses.md. Complements godmode-idor (object-level). Load when testing authorization boundaries, admin panels, role separation, or multi-tenant function access.",
+      "description": "Broken access control for authorized web and API testing (OWASP A01): vertical and horizontal privilege escalation, forced browsing, missing function-level authorization, and client-side-only controls. Covers method and header override bypasses (X-Original-URL, X-Forwarded-For), proxy/app and framework-middleware path-normalization desync (Next.js x-middleware-subrequest, Astro, Nuxt, Fastify, Spring, Apache Confusion, PAN-OS, Traefik/Caddy/nginx), forward-auth header-trust bypasses, role-flag trust, flow/state bypasses, and state-based verification of unauthorized writes. Companion arsenal.md and bypasses.md. Complements godmode-idor (object-level). Load when testing authorization boundaries, admin panels, role separation, 403/401 bypass, or multi-tenant function access.",
       "triggers": [
         "broken access control",
         "privilege escalation",
@@ -435,7 +629,12 @@
         "authorization bypass",
         "vertical privilege escalation",
         "role bypass",
-        "owasp a01"
+        "owasp a01",
+        "403 bypass",
+        "middleware bypass",
+        "x-middleware-subrequest",
+        "path normalization bypass",
+        "forward auth bypass"
       ],
       "tags": [
         "access-control",
@@ -446,27 +645,34 @@
       ],
       "mitre": [
         "T1190",
-        "T1068",
-        "T1548"
+        "T1068"
       ],
       "cwe": [
         "CWE-284",
         "CWE-285",
         "CWE-862",
         "CWE-863",
-        "CWE-425"
+        "CWE-425",
+        "CWE-436",
+        "CWE-647",
+        "CWE-288"
       ],
       "owasp": [
         "A01:2021",
         "A01:2025",
-        "WSTG-ATHZ-02"
+        "API5:2023",
+        "WSTG-ATHZ-02",
+        "WSTG-ATHZ-03"
       ],
       "tools": [
         "burp-suite",
         "autorize",
         "authmatrix",
         "ffuf",
-        "feroxbuster"
+        "feroxbuster",
+        "nomore403",
+        "auth-analyzer",
+        "nuclei"
       ]
     },
     {
@@ -475,10 +681,10 @@
       "surface": "Web application / API business workflows",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/web/godmode-business-logic/SKILL.md",
-      "description": "Business logic and workflow abuse for authorized web/API testing: state-machine and multi-step workflow bypass (skip/replay/reorder steps), price and currency manipulation, coupon/voucher/gift-card and refund abuse, negative and overflow quantities, parameter tampering, excessive trust in client-side controls, race-condition-driven limit overruns (limit-overrun, multi-endpoint, single-packet attack), and anti-fraud/rate-limit defeat. Includes a per-category exploitation playbook (arsenal.md) covering price/qty/coupon/refund/workflow/race. Load when a target has carts, checkout, payments, discounts, tiered access, approvals, transfers, or any multi-request flow whose rules live in code rather than in a single input filter.",
+      "description": "Business logic and workflow abuse for authorized web/API testing: state-machine and multi-step workflow bypass (skip/replay/reorder steps), price and currency manipulation, coupon/voucher/gift-card and refund abuse, negative and overflow quantities, parameter tampering, excessive trust in client-side controls, race-condition-driven limit overruns (limit-overrun, multi-endpoint, single-packet attack), and anti-fraud/rate-limit defeat, mass assignment (framework binders, hidden-field discovery) and fail-open error handling (OWASP A10:2025). Includes a per-category exploitation playbook (arsenal.md) covering price/qty/coupon/refund/workflow/race. Load when a target has carts, checkout, payments, discounts, tiered access, approvals, transfers, or any multi-request flow whose rules live in code rather than in a single input filter.",
       "triggers": [
         "business logic",
         "logic flaw",
@@ -489,7 +695,10 @@
         "negative quantity",
         "parameter tampering",
         "race condition purchase",
-        "limit overrun"
+        "limit overrun",
+        "mass assignment",
+        "fail open",
+        "exception handling"
       ],
       "tags": [
         "business-logic",
@@ -506,19 +715,27 @@
         "CWE-841",
         "CWE-639",
         "CWE-362",
-        "CWE-602"
+        "CWE-602",
+        "CWE-915",
+        "CWE-636",
+        "CWE-755"
       ],
       "owasp": [
         "A04:2021",
+        "A06:2025",
+        "A10:2025",
+        "API3:2023",
         "API6:2023",
         "WSTG-BUSL-01",
-        "WSTG-BUSL-09"
+        "WSTG-BUSL-06"
       ],
       "tools": [
         "burp-suite",
         "turbo-intruder",
         "ffuf",
-        "caido"
+        "caido",
+        "param-miner",
+        "arjun"
       ]
     },
     {
@@ -527,10 +744,10 @@
       "surface": "Web application (browser UI)",
       "severity": "medium",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-clickjacking/SKILL.md",
-      "description": "Clickjacking / UI-redress testing for authorized web engagements: iframe framing attacks and overlays, X-Frame-Options and CSP frame-ancestors detection and bypass (missing/misconfigured headers, precedence quirks, frame-buster defeats), drag-and-drop data exfiltration, XSSI/text-field injection overlays, the 2024 gesture-jacking / Cross-Window Forgery technique (fragment-focus + held keypress) and the 2024/2025 DoubleClickjacking technique (double-click timing to defeat X-Frame-Options, SameSite and framing busters for OAuth-consent / one-click actions). Includes ready-to-use PoC HTML generation. Load when a sensitive action can be triggered by a single interaction and framing/UI-redress protections may be missing or bypassable. Companion arsenal.md (PoC templates) and bypasses.md (framing-header + buster defeat tree).",
+      "description": "Clickjacking / UI-redress testing for authorized web engagements: iframe overlays, X-Frame-Options and CSP frame-ancestors detection and bypass (coverage gaps, precedence quirks, frame-buster defeats), the SameSite/third-party-cookie limits on framed sessions, drag-and-drop exfiltration, 2024 gesture-jacking (fragment focus + held keypress), 2024 DoubleClickjacking (popup decoy closes on mousedown while the opener navigates to the target; no framing), SVG-filter clickjacking (2025), password-manager extension clickjacking (2025) and CSS hotwiring in rendered user CSS (2026). Includes PoC HTML. Load when a sensitive action can be triggered by one interaction and framing/UI-redress protections may be missing or bypassable. Companion arsenal.md (PoC templates) and bypasses.md (framing-header + buster defeat tree).",
       "triggers": [
         "clickjacking",
         "ui redress",
@@ -539,7 +756,10 @@
         "frame-ancestors",
         "iframe overlay",
         "doubleclickjacking",
-        "double click hijack"
+        "double click hijack",
+        "svg clickjacking",
+        "extension clickjacking",
+        "doubletapjacking"
       ],
       "tags": [
         "clickjacking",
@@ -557,6 +777,7 @@
       ],
       "owasp": [
         "A05:2021",
+        "A02:2025",
         "WSTG-CLNT-09"
       ],
       "tools": [
@@ -571,8 +792,8 @@
       "surface": "Web application / API (cross-origin)",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-cors/SKILL.md",
       "description": "CORS misconfiguration testing for authorized web/API engagements: detect and exploit reflected/arbitrary origin reflection, null-origin trust (sandboxed iframe), trusted-subdomain and regex/prefix/suffix allowlist flaws, protocol/port-insensitive matching, wildcard+credentials reflection bugs, and the interplay with Access-Control-Allow-Credentials. Covers credentialed cross-origin data theft, chaining a vulnerable or XSS'd subdomain, CORS-assisted CSRF, Private Network Access / DNS-rebinding to internal services, and the limits SameSite-Lax defaults impose. Load when a response carries Access-Control-Allow-Origin, when an API is read cross-origin with credentials, or when triaging a suspected CORS flaw. Companion arsenal.md (origin-probe + PoC set) and bypasses.md (comparator-flaw tree).",
       "triggers": [
@@ -600,6 +821,7 @@
       ],
       "owasp": [
         "A05:2021",
+        "A02:2025",
         "WSTG-CLNT-07"
       ],
       "tools": [
@@ -610,15 +832,110 @@
       ]
     },
     {
+      "name": "godmode-crlf-injection",
+      "category": "web",
+      "surface": "Web application / HTTP headers / mail-sending features",
+      "severity": "medium",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-crlf-injection/SKILL.md",
+      "description": "CRLF and header injection for authorized web testing: response header injection and HTTP response splitting through redirect targets, cookies, filenames and reflected headers; Set-Cookie session fixation, Clear-Site-Data, CSP and reporting-header (Reporting-Endpoints, NEL) injection, Link-header CSS, No-Vary-Search cache persistence and Content-Encoding escaping bypasses from Heyes 2026; bare-LF and Unicode-folding filter bypasses; request-header injection to upstreams via nginx $uri (CRLF-powered desync, hand-off to godmode-request-smuggling); SMTP command and email header injection (Netty CVE-2025-59419); cpp-httplib null-byte CRLF (CVE-2025-0825); log injection. Tools: Burp Suite, CRLFuzz, Nuclei. Load when user input may land in a response or upstream header or a mail command. Do not use for pure HTTP desync without header injection (godmode-request-smuggling).",
+      "triggers": [
+        "crlf injection",
+        "header injection",
+        "response splitting",
+        "http response splitting",
+        "%0d%0a",
+        "set-cookie injection",
+        "smtp header injection",
+        "crlfuzz"
+      ],
+      "tags": [
+        "injection",
+        "crlf",
+        "http-headers",
+        "response-splitting",
+        "web"
+      ],
+      "mitre": [
+        "T1190"
+      ],
+      "cwe": [
+        "CWE-113",
+        "CWE-93",
+        "CWE-117"
+      ],
+      "owasp": [
+        "A03:2021",
+        "A05:2025",
+        "WSTG-INPV-15",
+        "WSTG-INPV-10"
+      ],
+      "tools": [
+        "burp-suite",
+        "crlfuzz",
+        "nuclei",
+        "interactsh"
+      ]
+    },
+    {
+      "name": "godmode-cspt",
+      "category": "web",
+      "surface": "Web application / Single-page app",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-cspt/SKILL.md",
+      "description": "Client-side path traversal (CSPT) for authorized web testing: attacker input that the front end concatenates into a fetch(), XMLHttpRequest or axios path, so the victim's browser sends an authenticated same-origin request to a different API endpoint. Covers source discovery (path params, query, fragment, stored IDs), router decoding quirks (%2F, %2e%2e, React Router matchPath %252F from the April 2026 eight-framework study), CSPT2CSRF against state-changing sinks with the app's own CSRF token and SameSite cookies, GET-sink chains to open redirect, JSONP or XSS, CSPT via uploaded JSON gadgets and file-type bypasses, and tracing with Doyensec's CSPT Burp extension, CSPTPlayground, DOM Invader v3 and Eval Villain. Maps to WSTG-CLNT-17. Do not use for server-side path traversal, classic CSRF or DOM XSS without a request sink; use godmode-path-traversal, godmode-csrf or godmode-dom-vulns.",
+      "triggers": [
+        "cspt",
+        "client-side path traversal",
+        "cspt2csrf",
+        "cspt2xss",
+        "path traversal in fetch",
+        "on-site request forgery",
+        "fetch diversion",
+        "router param in api path",
+        "WSTG-CLNT-17"
+      ],
+      "tags": [
+        "web",
+        "client-side",
+        "csrf",
+        "path-traversal",
+        "spa"
+      ],
+      "mitre": [],
+      "cwe": [
+        "CWE-22",
+        "CWE-352"
+      ],
+      "owasp": [
+        "A01:2021",
+        "A01:2025",
+        "WSTG-CLNT-17"
+      ],
+      "tools": [
+        "burp-suite",
+        "cspt-burp-extension",
+        "csptplayground",
+        "dom-invader",
+        "eval-villain",
+        "domloggerpp"
+      ]
+    },
+    {
       "name": "godmode-csrf",
       "category": "web",
       "surface": "Web application / API (cookie-authenticated)",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-csrf/SKILL.md",
-      "description": "Cross-site request forgery for authorized web/API testing: classic form-based CSRF, JSON and multipart/text-plain content-type tricks, SameSite nuances (Lax default 2-minute window, Lax-vs-None vs Strict, Strict bypass via client-side redirect gadgets and sibling-domain XSS, Lax bypass via cookie refresh), CSRF-token flaws (missing/removable token, token not tied to session, token in cookie, method/Referer-check weaknesses), CORS-assisted CSRF, login/logout CSRF, gesture-jacking/DoubleClickjacking overlap, and the browser third-party-cookie phase-out context. Load when a state-changing request relies on cookies, when testing a token/anti-CSRF control, or when triaging a suspected CSRF. Companion arsenal.md (PoC templates) and bypasses.md (SameSite/token/Origin bypass trees).",
+      "description": "Cross-site request forgery for authorized web/API testing: classic form-based CSRF, JSON and multipart/text-plain content-type tricks, SameSite nuances (Lax default 2-minute window, Lax-vs-None vs Strict, Strict bypass via client-side redirect gadgets and sibling-domain XSS, Lax bypass via cookie refresh), CSRF-token flaws (missing/removable token, token not tied to session, token in cookie, method/Referer-check weaknesses), CORS-assisted CSRF, login/logout CSRF, gesture-jacking/DoubleClickjacking overlap, Fetch Metadata (Sec-Fetch-Site) defences and their gaps, client-side path traversal to CSRF (CSPT2CSRF), and the browser third-party-cookie context. Load when a state-changing request relies on cookies, when testing a token/anti-CSRF control, or when triaging a suspected CSRF. Companion arsenal.md (PoC templates) and bypasses.md (SameSite/token/Origin bypass trees).",
       "triggers": [
         "csrf",
         "cross site request forgery",
@@ -627,7 +944,9 @@
         "csrf token bypass",
         "json csrf",
         "login csrf",
-        "anti-csrf"
+        "anti-csrf",
+        "sec-fetch-site",
+        "fetch metadata"
       ],
       "tags": [
         "csrf",
@@ -644,6 +963,7 @@
       ],
       "owasp": [
         "A01:2021",
+        "A01:2025",
         "WSTG-SESS-05"
       ],
       "tools": [
@@ -658,10 +978,10 @@
       "surface": "Web application / API",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-deserialization/SKILL.md",
-      "description": "Insecure deserialization / object injection for authorized web and API testing across Java (ysoserial gadget chains, JNDI sinks, Java 17+ restrictions), .NET (ysoserial.net, BinaryFormatter, ViewState + machineKey, Json.NET TypeNameHandling), PHP (POP chains, phpggc, phar:// without unserialize), Python (pickle/PyYAML/jsonpickle), Ruby (Marshal/YAML.load), and Node.js (node-serialize, funcster). Covers sink discovery, magic-byte/format fingerprinting, gadget-chain selection, OAST-based blind confirmation, and RCE paths. Load when you see serialized blobs (base64 rO0AB, AC ED 00 05, 0x7B TypeNameHandling, __VIEWSTATE, PK phar, pickle opcodes), a param reaching readObject/unserialize/pickle.loads/Marshal.load, or when triaging suspected CWE-502.",
+      "description": "Insecure deserialization / object injection for authorized web and API testing across Java (ysoserial gadget chains, JNDI sinks, Java 17+ restrictions), .NET (ysoserial.net, BinaryFormatter, ViewState + machineKey including publicly disclosed keys and Badsecrets checks, Json.NET TypeNameHandling), PHP (POP chains, phpggc, phar:// on PHP <= 7.x, getMetadata() on PHP 8), React Server Components Flight (React2Shell pointer), Python (pickle/PyYAML/jsonpickle), Ruby (Marshal/YAML.load), and Node.js (node-serialize, funcster). Covers sink discovery, magic-byte/format fingerprinting, gadget-chain selection, OAST-based blind confirmation, and RCE paths. Load when you see serialized blobs (base64 rO0AB, AC ED 00 05, 0x7B TypeNameHandling, __VIEWSTATE, PK phar, pickle opcodes), a param reaching readObject/unserialize/pickle.loads/Marshal.load, or when triaging suspected CWE-502.",
       "triggers": [
         "insecure deserialization",
         "object injection",
@@ -672,7 +992,11 @@
         "phar deserialization",
         "pickle rce",
         "marshal.load",
-        "cwe-502"
+        "cwe-502",
+        "machinekey",
+        "badsecrets",
+        "react2shell",
+        "torch.load"
       ],
       "tags": [
         "deserialization",
@@ -691,6 +1015,7 @@
       ],
       "owasp": [
         "A08:2021",
+        "A08:2025",
         "WSTG-INPV-11"
       ],
       "tools": [
@@ -698,9 +1023,129 @@
         "ysoserial.net",
         "phpggc",
         "marshalsec",
+        "badsecrets",
+        "picklescan",
         "gadgetprobe",
         "burp-suite",
         "interactsh"
+      ]
+    },
+    {
+      "name": "godmode-dom-vulns",
+      "category": "web",
+      "surface": "Web application / Single-page app",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-dom-vulns/SKILL.md",
+      "description": "DOM-based vulnerabilities for authorized web testing: tracing attacker-controlled sources (location, referrer, window.name, postMessage, storage, fetched JSON) to dangerous sinks (HTML, script, URL, navigation, request and storage sinks). Covers postMessage listeners with missing or weak origin checks, wildcard targetOrigin token leaks (MSRC 2025, Copilot Studio CVE-2024-49038), event.source vs event.origin mistakes, DOM clobbering gadgets (the 2025 DOMino Effect study), DOMPurify bypasses, fixes and risky options, DOM open redirect and other DOM-data sinks, and tooling: DOM Invader v3, DOMLogger++, Eval Villain, CodeQL postMessage queries. Load when auditing SPA JavaScript, message handlers, embedded widgets or sanitizer use. Do not use for reflected or stored server-side XSS payload crafting, CSP bypass or dangling markup; use godmode-xss, and godmode-cspt for request-path sinks.",
+      "triggers": [
+        "dom-based vulnerability",
+        "dom xss",
+        "source to sink",
+        "postmessage",
+        "web message",
+        "targetorigin wildcard",
+        "origin check bypass",
+        "dom clobbering",
+        "dompurify bypass",
+        "dom invader",
+        "domlogger++",
+        "dom open redirect"
+      ],
+      "tags": [
+        "web",
+        "client-side",
+        "dom",
+        "postmessage",
+        "sanitizer"
+      ],
+      "mitre": [
+        "T1059.007",
+        "T1189"
+      ],
+      "cwe": [
+        "CWE-79",
+        "CWE-346",
+        "CWE-345",
+        "CWE-201"
+      ],
+      "owasp": [
+        "A03:2021",
+        "A05:2025",
+        "WSTG-CLNT-01",
+        "WSTG-CLNT-10",
+        "WSTG-CLNT-15"
+      ],
+      "tools": [
+        "dom-invader",
+        "domloggerpp",
+        "eval-villain",
+        "codeql",
+        "burp-suite"
+      ]
+    },
+    {
+      "name": "godmode-edge-misconfiguration",
+      "category": "web",
+      "surface": "Web application / CDN, edge proxy and object storage",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-edge-misconfiguration/SKILL.md",
+      "description": "Testing documented CDN, edge, proxy and storage features that trust or reveal too much, per PortSwigger's Pwned as intended (Dec 2026): Akamai Pragma debug headers (akamai-x-get-extracted-values leaking variables, cache-key output) and Enhanced Debug, EdgeWorkers failover SSRF and CSP nonce rewrite, S3 GetObject response-* overrides signed by a proxy (content-type swap to XSS) with Varnish keys that ignore them, Wasabi response- headers, Envoy treating external clients as internal so X-Envoy-* headers are honored, X-Forwarded-For trust and origin bypass. Uses Param Miner with large header wordlists and the BART agent loop. Do not use for classic unkeyed-header cache poisoning (use godmode-web-cache-poisoning) or Host header attacks (use godmode-host-header).",
+      "triggers": [
+        "akamai pragma",
+        "akamai debug headers",
+        "edgeworkers",
+        "s3 response-content-type",
+        "response header override",
+        "envoy x-envoy headers",
+        "cdn misconfiguration",
+        "edge misconfiguration",
+        "pwned as intended",
+        "debug header leak",
+        "x-forwarded-for trust"
+      ],
+      "tags": [
+        "web",
+        "cdn",
+        "edge",
+        "misconfiguration",
+        "cache",
+        "debug-headers",
+        "object-storage",
+        "reverse-proxy"
+      ],
+      "mitre": [
+        "T1190",
+        "T1552",
+        "T1595.002"
+      ],
+      "cwe": [
+        "CWE-489",
+        "CWE-215",
+        "CWE-348",
+        "CWE-79",
+        "CWE-918",
+        "CWE-200"
+      ],
+      "owasp": [
+        "A05:2021",
+        "A02:2025",
+        "A01:2021",
+        "A01:2025",
+        "WSTG-CONF-01",
+        "WSTG-CONF-02"
+      ],
+      "tools": [
+        "burp-suite",
+        "param-miner",
+        "bart",
+        "turbo-intruder",
+        "curl"
       ]
     },
     {
@@ -709,7 +1154,7 @@
       "surface": "Web application / API",
       "severity": "critical",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/web/godmode-file-upload/SKILL.md",
       "description": "File upload attacks for authorized web and API testing: bypassing extension allow/deny lists, Content-Type and magic-byte validation, and size/dimension checks to achieve webshell execution, stored XSS, SSRF, and RCE. Covers double/null/trailing-char extensions, case and alternate PHP/ASP/JSP extensions, .htaccess/web.config server-config upload, polyglots (GIF/JPEG/PDF + code), path traversal via filename, zip-slip / symlink archive extraction, SVG XSS/XXE/SSRF, image-parser RCE (ImageMagick/ImageTragick class, Ghostscript), and content-type sniffing abuse. Includes a copy-paste Payload Arsenal (arsenal.md) and a Bypass Playbook matrix (bypasses.md). Load when testing any upload, import, avatar/attachment, or document-processing feature, or triaging CWE-434.",
@@ -742,6 +1187,7 @@
       ],
       "owasp": [
         "A05:2021",
+        "A02:2025",
         "WSTG-BUSL-09"
       ],
       "tools": [
@@ -759,7 +1205,7 @@
       "surface": "GraphQL API",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/web/godmode-graphql/SKILL.md",
       "description": "GraphQL offensive testing for authorized web/API engagements: introspection enumeration and bypass (field-suggestion leakage / Clairvoyance schema recovery), engine fingerprinting (graphw00f), batching and aliasing attacks to defeat rate limits and brute-force OTP/login, deep-recursion / field-duplication / directive-overloading / fragment-reuse DoS (Apollo 2025 CVE cluster), IDOR and access-control flaws via aliases and nested resolvers, injection (SQLi/NoSQL/SSRF/command) through resolver arguments, GraphQL CSRF, and tooling (graphw00f, Clairvoyance, InQL, BatchQL, GraphQL Cop). Companion arsenal.md and bypasses.md. Load when a target exposes /graphql (or GraphQL over GET/POST/websocket), when you see introspection or suggestion responses, or when testing a GraphQL API's auth, rate limits, or resource limits.",
@@ -791,6 +1237,9 @@
         "CWE-200"
       ],
       "owasp": [
+        "A01:2021",
+        "A01:2025",
+        "API1:2023",
         "API8:2023",
         "API4:2023",
         "WSTG-APIT-01"
@@ -805,13 +1254,63 @@
       ]
     },
     {
+      "name": "godmode-host-header",
+      "category": "web",
+      "surface": "Web application / reverse proxy, load balancer and virtual hosting",
+      "severity": "high",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-host-header/SKILL.md",
+      "description": "HTTP Host header attacks for authorized web and bug bounty testing: password reset poisoning (CVE-2025-61132), dangling markup in emails, routing-based SSRF through load balancers and proxies, Host-based access control bypass to internal admin panels, virtual host enumeration (ffuf, Burp Intruder), override headers (X-Forwarded-Host, X-Host, X-Forwarded-Server, X-HTTP-Host-Override, Forwarded), flawed validation (port, suffix, subdomain), duplicate Host, absolute-URL request lines, indented headers, connection-state attacks, cache-assisted persistence and Next.js Server Actions SSRF (CVE-2024-34351). Tools Param Miner, Collaborator Everywhere, ffuf. Load when an app reflects or routes on Host or builds absolute URLs behind a proxy or CDN. Do not use for request smuggling (use godmode-request-smuggling) or cache poisoning via other unkeyed inputs (use godmode-web-cache-poisoning).",
+      "triggers": [
+        "host header injection",
+        "host header attack",
+        "password reset poisoning",
+        "x-forwarded-host",
+        "routing based ssrf",
+        "virtual host enumeration",
+        "vhost fuzzing",
+        "duplicate host header",
+        "absolute url request line",
+        "host header cache poisoning"
+      ],
+      "tags": [
+        "host-header",
+        "ssrf",
+        "password-reset",
+        "web",
+        "bug-bounty"
+      ],
+      "mitre": [
+        "T1190"
+      ],
+      "cwe": [
+        "CWE-20",
+        "CWE-640",
+        "CWE-918"
+      ],
+      "owasp": [
+        "A05:2021",
+        "A02:2025",
+        "WSTG-INPV-17"
+      ],
+      "tools": [
+        "burp-suite",
+        "param-miner",
+        "collaborator-everywhere",
+        "ffuf",
+        "interactsh"
+      ]
+    },
+    {
       "name": "godmode-idor",
       "category": "web",
       "surface": "Web application / API",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-idor/SKILL.md",
       "description": "IDOR / Broken Object Level Authorization (BOLA) for authorized web and API testing: finding and exploiting object references that the server fails to authorize. Covers object-reference discovery (path, query, body, header, GraphQL, nested IDs), enumeration of sequential IDs, UUID/hashid/base64 pitfalls, horizontal vs vertical escalation, blind/write/delete IDOR, HTTP method and parameter-pollution bypasses, mass-assignment overlap, and BOLA across REST/GraphQL APIs. Automation with Burp Autorize, AuthMatrix, Auth Analyzer, and InQL. Companion arsenal.md (enumeration + ID-format + bypass payloads) and bypasses.md. Load when testing any endpoint that takes an object identifier, when checking multi-tenant isolation, or triaging suspected IDOR/BOLA (OWASP API1:2023, A01).",
       "triggers": [
@@ -822,7 +1321,11 @@
         "object id enumeration",
         "horizontal privilege escalation",
         "autorize",
-        "multi-tenant isolation"
+        "multi-tenant isolation",
+        "cross-tenant",
+        "presigned url idor",
+        "uuid predictability",
+        "objectid"
       ],
       "tags": [
         "idor",
@@ -837,10 +1340,15 @@
       ],
       "cwe": [
         "CWE-639",
-        "CWE-284"
+        "CWE-284",
+        "CWE-862",
+        "CWE-863",
+        "CWE-566",
+        "CWE-340"
       ],
       "owasp": [
         "A01:2021",
+        "A01:2025",
         "API1:2023",
         "WSTG-ATHZ-04"
       ],
@@ -854,13 +1362,233 @@
       ]
     },
     {
+      "name": "godmode-info-disclosure",
+      "category": "web",
+      "surface": "Web application / static assets / debug endpoints",
+      "severity": "high",
+      "difficulty": "beginner",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-info-disclosure/SKILL.md",
+      "description": "Information disclosure for authorized web and bug bounty testing: exposed .git directories and backup files (git-dumper), JavaScript source maps (sourcemapper), Spring Boot Actuator heapdump/env and other debug endpoints (Laravel Ignition, Symfony profiler, Werkzeug, phpinfo, server-status), verbose stack traces, JavaScript bundle analysis for hidden endpoints and keys (jsluice, LinkFinder), secrets scanning (TruffleHog, Nuclei exposure templates), CDN and proxy debug headers, and validating a found key safely with read-only identity calls before reporting. Load when hunting leaked source, credentials, tokens, internal hostnames or debug features on a web target. Do not use for OSINT on people or code hosts (use godmode-osint) or for CI/CD secret extraction from pipelines (use godmode-cicd-secrets).",
+      "triggers": [
+        "information disclosure",
+        "exposed .git",
+        "source map leak",
+        "actuator heapdump",
+        "secrets in javascript",
+        "leaked api key",
+        "debug endpoint exposed",
+        "verbose error stack trace",
+        "js bundle analysis",
+        "backup file exposure"
+      ],
+      "tags": [
+        "info-disclosure",
+        "secrets",
+        "recon",
+        "web",
+        "bug-bounty"
+      ],
+      "mitre": [
+        "T1190",
+        "T1552",
+        "T1594"
+      ],
+      "cwe": [
+        "CWE-200",
+        "CWE-527",
+        "CWE-538",
+        "CWE-540",
+        "CWE-209",
+        "CWE-215",
+        "CWE-798"
+      ],
+      "owasp": [
+        "A05:2021",
+        "A02:2025",
+        "WSTG-INFO-05",
+        "WSTG-CONF-04",
+        "WSTG-ERRH-01"
+      ],
+      "tools": [
+        "git-dumper",
+        "sourcemapper",
+        "jsluice",
+        "linkfinder",
+        "trufflehog",
+        "nuclei",
+        "ffuf",
+        "jdumpspider",
+        "burp-suite"
+      ]
+    },
+    {
+      "name": "godmode-nextjs-rsc",
+      "category": "web",
+      "surface": "Web application / Next.js and React Server Components",
+      "severity": "critical",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-nextjs-rsc/SKILL.md",
+      "description": "Next.js and React Server Components (RSC) testing for authorized web work: fingerprint Next.js, App vs Pages Router and patch level (x-powered-by, _next/static build IDs, __NEXT_DATA__, self.__next_f, RSC: 1 / text/x-component, _buildManifest.js), enumerate Server Actions (Next-Action IDs) and source maps, then check framework CVEs: CVE-2025-29927 x-middleware-subrequest auth bypass, React2Shell CVE-2025-55182 RSC RCE (safe side-channel check only), the Dec 2025 RSC DoS and source-exposure follow-ups, CVE-2025-57822 and CVE-2024-34351 SSRF, CVE-2026-64645 rewrites SSRF, Pages Router cache poisoning. Load when a target serves /_next/ assets or RSC payloads. Do not use for generic React SPA client-side bugs (use godmode-xss) or for writing RCE exploit chains.",
+      "triggers": [
+        "next.js",
+        "nextjs",
+        "react server components",
+        "rsc",
+        "react2shell",
+        "cve-2025-55182",
+        "cve-2025-29927",
+        "x-middleware-subrequest",
+        "server actions",
+        "next-action header",
+        "_next/static",
+        "middleware bypass next.js"
+      ],
+      "tags": [
+        "web",
+        "nextjs",
+        "react",
+        "framework",
+        "authorization-bypass",
+        "deserialization",
+        "ssrf",
+        "cache-poisoning",
+        "fingerprinting"
+      ],
+      "mitre": [
+        "T1190",
+        "T1592.002"
+      ],
+      "cwe": [
+        "CWE-285",
+        "CWE-502",
+        "CWE-918",
+        "CWE-200",
+        "CWE-1395"
+      ],
+      "owasp": [
+        "A01:2021",
+        "A01:2025",
+        "A06:2021",
+        "A03:2025",
+        "A08:2021",
+        "A08:2025",
+        "A10:2021",
+        "WSTG-INFO-08",
+        "WSTG-ATHZ-02"
+      ],
+      "tools": [
+        "burp-suite",
+        "nuclei",
+        "react2shell-scanner",
+        "fix-react2shell-next"
+      ]
+    },
+    {
+      "name": "godmode-niche-injection",
+      "category": "web",
+      "surface": "Web application: directory lookups, XML queries, edge caches, data exports",
+      "severity": "medium",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-niche-injection/SKILL.md",
+      "description": "Lower-volume injection classes for authorized web testing, each with detection probes, payloads and a safe proof: LDAP filter injection (auth bypass, wildcard and blind attribute extraction, Mattermost CVE-2025-4573), XPath injection (auth bypass, blind document extraction, XPath 1.0 vs 2.0 functions, smolagents CVE-2025-11844), SSI and Edge Side Include injection (esi:include OAST detection, $(HTTP_COOKIE) exposure, GoSecure per-engine capability matrix), and CSV/formula injection (DDE, HYPERLINK and IMPORTXML exfiltration, UnoPim CVE-2025-55745, bounty eligibility caveats). Load when input may reach an LDAP filter, an XPath query, an ESI/SSI-processing page, or a spreadsheet export. Do not use for SQL (godmode-sqli), NoSQL (godmode-nosql-injection), template injection (godmode-ssti) or email header injection (godmode-crlf-injection).",
+      "triggers": [
+        "ldap injection",
+        "xpath injection",
+        "esi injection",
+        "edge side include",
+        "ssi injection",
+        "csv injection",
+        "formula injection",
+        "dde injection"
+      ],
+      "tags": [
+        "injection",
+        "ldap",
+        "xpath",
+        "esi",
+        "csv-injection",
+        "web"
+      ],
+      "mitre": [
+        "T1190"
+      ],
+      "cwe": [
+        "CWE-90",
+        "CWE-643",
+        "CWE-97",
+        "CWE-1236"
+      ],
+      "owasp": [
+        "A03:2021",
+        "A05:2025",
+        "WSTG-INPV-06",
+        "WSTG-INPV-08",
+        "WSTG-INPV-09"
+      ],
+      "tools": [
+        "burp-suite",
+        "interactsh",
+        "xcat"
+      ]
+    },
+    {
+      "name": "godmode-nosql-injection",
+      "category": "web",
+      "surface": "Web application / API backed by a document store",
+      "severity": "high",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-nosql-injection/SKILL.md",
+      "description": "NoSQL injection for authorized web and API testing, MongoDB first: operator injection in JSON bodies, form and query-string arrays ($ne, $gt, $in, $regex, $where, $expr), syntax injection into string-built filters and $where JavaScript (duplicate-key precondition override, null-byte truncation), login bypass, blind $regex and time-based extraction, field-name discovery, server-side JavaScript sinks, Mongoose populate() $where RCE (CVE-2024-53900, CVE-2025-23061), LangChain/LangGraph MongoDB filter injection (CVE-2026-55253), CouchDB Mango and Elasticsearch query_string checks. Tools: Burp Suite, NoSQLMap. Load when a parameter, JSON field or cookie may reach a MongoDB-style query object. Do not use for SQL databases (godmode-sqli) or ORM field/relation leaks (godmode-orm-leak).",
+      "triggers": [
+        "nosql injection",
+        "nosqli",
+        "mongodb injection",
+        "operator injection",
+        "$ne login bypass",
+        "$where injection",
+        "mongoose populate",
+        "nosqlmap"
+      ],
+      "tags": [
+        "injection",
+        "nosql",
+        "mongodb",
+        "web",
+        "api"
+      ],
+      "mitre": [
+        "T1190"
+      ],
+      "cwe": [
+        "CWE-943"
+      ],
+      "owasp": [
+        "A03:2021",
+        "A05:2025",
+        "WSTG-INPV-05"
+      ],
+      "tools": [
+        "burp-suite",
+        "nosqlmap",
+        "interactsh"
+      ]
+    },
+    {
       "name": "godmode-open-redirect",
       "category": "web",
       "surface": "Web application / OAuth authorization flows",
       "severity": "medium",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-open-redirect/SKILL.md",
       "description": "Open redirect testing for authorized web/API engagements: detect redirect sinks (redirect/return/next/url/callback params, Location headers, meta/JS redirects), bypass URL-validation filters (scheme tricks, @-userinfo, backslashes, protocol-relative //, whitelisted-host substring/prefix/suffix flaws, encoding, CRLF, URL-parser differentials), and escalate — OAuth/OIDC redirect_uri authorization-code/token theft to account takeover, returnTo/next parameter OAuth tampering, SSRF pivots via server-side redirects, and credible phishing in auth flows. Load when a parameter controls a redirect/Location, when auditing an OAuth redirect_uri, or when triaging a suspected open redirect. Companion arsenal.md (filter-bypass + OAuth-chain set) and bypasses.md (parser-differential tree).",
       "triggers": [
@@ -888,6 +1616,7 @@
       ],
       "owasp": [
         "A01:2021",
+        "A01:2025",
         "WSTG-CLNT-04"
       ],
       "tools": [
@@ -898,18 +1627,69 @@
       ]
     },
     {
+      "name": "godmode-orm-leak",
+      "category": "web",
+      "surface": "Web application / API filter, search and sort features",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-orm-leak/SKILL.md",
+      "description": "ORM Leak (ORM filter injection) for authorized web and API testing: user-controlled filter field names, relations and operators that let an attacker filter on hidden columns (password hashes, reset tokens, API keys, TOTP secrets) and leak them character by character. Covers Django kwargs lookups and relation traversal, many-to-many loop-backs that bypass preconditions, Prisma operator and type confusion via JSON, extended query strings and j: cookies, Beego/Harbor q= parsing (CVE-2025-30086), Ransack, Entity Framework and OData $filter/$expand, Directus (CVE-2025-64748), Strapi, length, error (MySQL ReDoS), time and collation oracles, and elttam plormber and semgrep-rules. Load when a search, filter, sort or q parameter maps onto ORM lookups. Do not use for raw SQL syntax injection (godmode-sqli) or MongoDB operator injection (godmode-nosql-injection).",
+      "triggers": [
+        "orm leak",
+        "orm injection",
+        "filter injection",
+        "django filter leak",
+        "prisma injection",
+        "ransack",
+        "odata filter",
+        "plormber"
+      ],
+      "tags": [
+        "injection",
+        "orm",
+        "information-disclosure",
+        "api",
+        "web"
+      ],
+      "mitre": [
+        "T1190"
+      ],
+      "cwe": [
+        "CWE-943",
+        "CWE-202",
+        "CWE-200"
+      ],
+      "owasp": [
+        "A01:2021",
+        "A03:2021",
+        "A01:2025",
+        "A05:2025",
+        "API3:2023"
+      ],
+      "tools": [
+        "burp-suite",
+        "plormber",
+        "semgrep",
+        "codeql"
+      ]
+    },
+    {
       "name": "godmode-parameter-pollution",
       "category": "web",
       "surface": "Web application / API parameter parsing",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/web/godmode-parameter-pollution/SKILL.md",
       "description": "HTTP Parameter Pollution (HPP) and parameter/parser-discrepancy abuse for authorized web testing: exploit server-specific handling of duplicate query/body parameters (first-wins, last-wins, comma-join, array), ASP.NET comma-concatenation to split payloads past a WAF, JSON duplicate-key and array/type-confusion pollution, multipart boundary discrepancies (WAFFLED), and parameter cloaking for cache/auth/logic bypass. Covers per-framework parsing tables, WAF evasion by splitting a signature across polluted params, and tooling (Param Miner, bypass-level counts). Load when a request has duplicable parameters, when a WAF blocks a clean payload, when front-end and back-end may parse params differently, or when testing auth/logic that trusts a single parameter value. Companion arsenal.md (per-stack pollution set) and bypasses.md (parser-differential tree).",
       "triggers": [
         "parameter pollution",
         "hpp",
+        "server-side parameter pollution",
+        "sspp",
         "http parameter pollution",
         "duplicate parameters",
         "json duplicate keys",
@@ -934,6 +1714,7 @@
       ],
       "owasp": [
         "A03:2021",
+        "A05:2025",
         "WSTG-INPV-04"
       ],
       "tools": [
@@ -944,15 +1725,73 @@
       ]
     },
     {
+      "name": "godmode-path-traversal",
+      "category": "web",
+      "surface": "Web application / file read, include and extraction paths",
+      "severity": "high",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-path-traversal/SKILL.md",
+      "description": "Path traversal and local file inclusion (LFI) for authorized web and bug bounty testing: ../ traversal in download, template, language and image parameters; encoding and normalization bypass ladders (double encoding, overlong UTF-8, non-recursive strip, ..;/ on Tomcat); Windows path forms and WorstFit Best-Fit characters; PHP wrappers (php://filter, data://, phar://, zip://), filter chains for LFI to RCE and blind file read (php_filter_chain_generator, error oracle, lightyear, wrapwrap, CNEXT CVE-2024-2961), log poisoning; zip slip and symlink entries (CVE-2025-3445); server path confusion (Apache Confusion Attacks, nginx alias off-by-slash, Spring CVE-2024-38819). Tools ffuf, DotDotPwn, Burp. Load when a parameter, path segment or archive entry names a server file. Do not use for client-side path traversal (use godmode-cspt) or upload validation itself (use godmode-file-upload).",
+      "triggers": [
+        "path traversal",
+        "directory traversal",
+        "lfi",
+        "local file inclusion",
+        "php filter chain",
+        "zip slip",
+        "../ bypass",
+        "file read vulnerability",
+        "apache confusion attack",
+        "nginx alias traversal",
+        "worstfit"
+      ],
+      "tags": [
+        "path-traversal",
+        "lfi",
+        "file-read",
+        "web",
+        "bug-bounty"
+      ],
+      "mitre": [
+        "T1190",
+        "T1083"
+      ],
+      "cwe": [
+        "CWE-22",
+        "CWE-23",
+        "CWE-36",
+        "CWE-73",
+        "CWE-98",
+        "CWE-59"
+      ],
+      "owasp": [
+        "A01:2021",
+        "A01:2025",
+        "WSTG-ATHZ-01",
+        "WSTG-INPV-11"
+      ],
+      "tools": [
+        "ffuf",
+        "dotdotpwn",
+        "burp-suite",
+        "php_filter_chain_generator",
+        "php_filter_chains_oracle_exploit",
+        "lightyear",
+        "wrapwrap"
+      ]
+    },
+    {
       "name": "godmode-prototype-pollution",
       "category": "web",
       "surface": "Web application / API (JavaScript / Node.js)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-prototype-pollution/SKILL.md",
-      "description": "JavaScript prototype pollution for authorized web and API testing: client-side (DOM) and server-side (Node.js) pollution via __proto__, constructor.prototype, and JSON merge/clone/path-set sinks. Covers source discovery (query/hash/JSON body), Object.prototype gadget hunting, and impact chains — PP→DOM XSS, PP→server-side RCE (child_process spawn options, require cache, EJS/Pug/Handlebars template gadgets, NODE_OPTIONS), PP→privilege escalation, and PP→SQLi/command-arg injection. Tooling: Burp DOM Invader, server-side-prototype-pollution scanner, ppmap, ppfuzz, and manual gadget probing. Includes a copy-paste Payload Arsenal (arsenal.md) of source + client/server gadget chains and a Bypass Playbook (bypasses.md). Load when you see object merges, lodash/merge/set, Object.assign-recursive, config/JSON import, or query-string parsers (qs) reaching object keys.",
+      "description": "JavaScript prototype pollution for authorized web and API testing: client-side (DOM) and server-side (Node.js) pollution via __proto__, constructor.prototype, merge/clone/path-set sinks, and YAML, multipart and property-path sources (React2Shell). Covers gadget hunting and impact chains: PP to DOM XSS, PP to server-side RCE (child_process/NODE_OPTIONS, require, version-pinned EJS/Pug/Handlebars gadgets), non-RCE library gadgets (axios, nodemailer), privilege escalation and query-arg injection, plus the Python class-pollution analogue. Tooling: DOM Invader v3 (client-side), PortSwigger Server-Side Prototype Pollution Scanner, Doyensec Gadgets Finder, ppmap, ppfuzz. Companion arsenal.md (sources + gadgets) and bypasses.md. Load when you see object merges, lodash merge/set, config/JSON import, or qs parsers reaching object keys.",
       "triggers": [
         "prototype pollution",
         "__proto__ injection",
@@ -961,7 +1800,10 @@
         "pp to rce",
         "dom invader prototype pollution",
         "lodash merge pollution",
-        "ppmap"
+        "ppmap",
+        "react2shell",
+        "class pollution",
+        "multipart prototype pollution"
       ],
       "tags": [
         "prototype-pollution",
@@ -980,7 +1822,9 @@
       ],
       "owasp": [
         "A03:2021",
-        "A08:2021"
+        "A08:2021",
+        "A05:2025",
+        "A08:2025"
       ],
       "tools": [
         "burp-suite",
@@ -988,6 +1832,7 @@
         "ppmap",
         "ppfuzz",
         "server-side-prototype-pollution-scanner",
+        "pp-gadgets-finder",
         "interactsh"
       ]
     },
@@ -997,7 +1842,7 @@
       "surface": "Web application / API business logic",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/web/godmode-race-condition/SKILL.md",
       "description": "Web race condition / TOCTOU testing for authorized engagements: detect and exploit limit-overrun races (coupon reuse, gift-card/withdrawal double-spend, vote/like inflation), multi-endpoint and single-endpoint collisions, time-sensitive (rate-limit/OTP) bypasses, and partial-construction races. Centers on James Kettle's single-packet attack (HTTP/2), the 2024 ping-frame/connection-warming refinement, last-byte synchronization (HTTP/1.1), and HTTP/3 variants, with Turbo Intruder, h2spacex, and Burp Repeater tab-groups, plus RyotaK's first-sequence-sync for breaking the single-packet size limit. Includes copy-paste Turbo Intruder templates (arsenal.md). Load when an action should only be allowed once or N times, when testing coupon/balance/transfer/OTP logic, or when you suspect a TOCTOU window between check and use.",
@@ -1043,10 +1888,10 @@
       "surface": "Web application / API / Host OS",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-rce/SKILL.md",
-      "description": "Remote code / command execution for authorized web and API testing: detect and exploit OS command injection (in-band, blind, time-based), argument/option injection (CWE-88), and code injection in eval-family sinks (PHP, Python, Node, Ruby, Java, Perl). Covers input-to-shell discovery, separator/metacharacter payloads, blind confirmation via timing and OAST, filter/WAF bypass (quoting, variable expansion, IFS, wildcards, base64/encoding), argument-injection flag abuse when separators are filtered, deserialization and SSTI/SQLi→RCE chaining, and safe reverse-shell/PoC handling. Load when user input may reach a shell, interpreter, or dangerous API — ping/host/convert/export features, file processors, webhooks, or when chaining another bug (SQLi/SSTI/SSRF/XXE/upload) to code execution.",
+      "description": "Remote code / command execution for authorized web and API testing: detect and exploit OS command injection (in-band, blind, time-based), argument/option injection (CWE-88, including Windows Best-Fit 'WorstFit' and BatBadBut batch-file re-parsing), .NET SOAP client-proxy abuse (SOAPwn), and code injection in eval-family sinks (PHP, Python, Node, Ruby, Java, Perl). Covers input-to-shell discovery, separator/metacharacter payloads, blind confirmation via timing and OAST, filter/WAF bypass (quoting, variable expansion, IFS, wildcards, base64/encoding), argument-injection flag abuse when separators are filtered, deserialization and SSTI/SQLi→RCE chaining, and safe PoC handling. Load when user input may reach a shell, interpreter, or dangerous API — ping/host/convert/export features, file processors, webhooks, or when chaining another bug (SQLi/SSTI/SSRF/XXE/upload) to code execution.",
       "triggers": [
         "rce",
         "remote code execution",
@@ -1057,7 +1902,10 @@
         "eval injection",
         "blind command injection",
         "reverse shell",
-        "chain to rce"
+        "chain to rce",
+        "worstfit",
+        "batbadbut",
+        "soapwn"
       ],
       "tags": [
         "injection",
@@ -1078,12 +1926,14 @@
       ],
       "owasp": [
         "A03:2021",
+        "A05:2025",
         "WSTG-INPV-12"
       ],
       "tools": [
         "burp-suite",
         "interactsh",
         "commix",
+        "sstimap",
         "netcat"
       ]
     },
@@ -1093,10 +1943,10 @@
       "surface": "Web application behind a chain of HTTP proxies / CDN / load balancer",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-request-smuggling/SKILL.md",
-      "description": "HTTP request smuggling / desync for authorized web testing: detect and exploit CL.TE, TE.CL, TE.TE, and the modern CL.0 / 0.CL / H2.CL / H2.TE classes, plus HTTP/2-to-HTTP/1.1 downgrade desync, HTTP/2 CRLF/header injection, client-side (browser-powered) desync, Expect-header desync, and early-response gadgets (James Kettle, 'HTTP/1.1 Must Die', 2025). Covers safe timing and differential detection, response-queue poisoning, request tunnelling, front-end auth bypass, cache poisoning via desync, and the Burp HTTP Request Smuggler v3 / Turbo Intruder / http1mustdie workflow. Companion arsenal.md (every probe + exploit body per class) and bypasses.md. Load when a target sits behind a reverse proxy, CDN, or load balancer and you want to test for desync, or when triaging odd 4xx/timeouts, cross-user response bleed, or front-end/back-end header disagreement.",
+      "description": "HTTP request smuggling / desync for authorized web testing: detect and exploit CL.TE, TE.CL, TE.TE, and the modern CL.0 / 0.CL / H2.CL / H2.TE classes, plus HTTP/2-to-HTTP/1.1 downgrade desync, HTTP/2 CRLF/header injection, client-side (browser-powered) desync, Expect-header desync, early-response gadgets (Kettle 2025) and the 2026 triggers (duplicate Content-Length, request-side multipart/byteranges, dangling-byte queue poisoning, Nginx $uri CRLF desync). Covers timing and differential detection, response-queue poisoning, tunnelling, front-end auth bypass, cache poisoning via desync, and HTTP Request Smuggler / Turbo Intruder. Companion arsenal.md and bypasses.md. Load when a target sits behind a reverse proxy, CDN, or load balancer and you want to test for desync, or when triaging odd 4xx/timeouts, cross-user response bleed, or front-end/back-end header disagreement.",
       "triggers": [
         "request smuggling",
         "http desync",
@@ -1106,7 +1956,10 @@
         "h2.te",
         "client-side desync",
         "http/2 downgrade smuggling",
-        "response queue poisoning"
+        "response queue poisoning",
+        "crlf desync",
+        "0.cl",
+        "cl.0"
       ],
       "tags": [
         "request-smuggling",
@@ -1125,14 +1978,17 @@
       ],
       "owasp": [
         "A04:2021",
-        "WSTG-INPV-16"
+        "A06:2025",
+        "WSTG-INPV-15"
       ],
       "tools": [
         "burp-suite",
         "http-request-smuggler",
         "turbo-intruder",
         "smuggler-py",
-        "h2csmuggler"
+        "h2csmuggler",
+        "param-miner",
+        "crlf-powered-desync-scanner"
       ]
     },
     {
@@ -1141,8 +1997,8 @@
       "surface": "Web application / API",
       "severity": "critical",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-sqli/SKILL.md",
       "description": "SQL injection for authorized web and API testing: detect and exploit error-based, UNION, boolean/time-based blind, out-of-band (OAST), second-order, and stacked-query SQLi across MySQL/MariaDB, PostgreSQL, MSSQL, Oracle, and SQLite, plus NoSQL, ORM, GraphQL, and JSON-operator injection. Covers input-vector mapping, DBMS fingerprinting, schema/data extraction, authentication bypass, privilege escalation and RCE paths, WAF/filter bypass, and sqlmap/ghauri automation. Load when testing a parameter, header, cookie, JSON field, or API filter that may reach a database, or when triaging a suspected SQLi.",
       "triggers": [
@@ -1170,6 +2026,7 @@
       ],
       "owasp": [
         "A03:2021",
+        "A05:2025",
         "WSTG-INPV-05"
       ],
       "tools": [
@@ -1177,7 +2034,8 @@
         "ghauri",
         "burp-suite",
         "interactsh",
-        "hashcat"
+        "hashcat",
+        "plormber"
       ]
     },
     {
@@ -1186,8 +2044,8 @@
       "surface": "Web application / API / Cloud workload",
       "severity": "critical",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-ssrf/SKILL.md",
       "description": "Server-side request forgery for authorized web and API testing: detect and exploit full-read, blind, and semi-blind SSRF to reach internal services and cloud metadata. Covers cloud IMDS looting (AWS IMDSv1 and IMDSv2 token dance, GCP, Azure, DigitalOcean, Alibaba), allowlist/denylist bypass (IP encoding, decimal/octal/IPv6, DNS rebinding, redirect chains, URL-parser confusion), alternative schemes (gopher, file, dict, ftp, ldap), blind SSRF via OAST, and SSRF→RCE pivots (Redis/gopher, internal admin panels, unauth internal APIs). Load when any user-controllable value becomes a server-side request — URLs, webhooks, PDF/SVG/image fetchers, file imports, link previews, XML/SAML parsers, or API callbacks.",
       "triggers": [
@@ -1219,6 +2077,7 @@
       ],
       "owasp": [
         "A10:2021",
+        "A01:2025",
         "API7:2023",
         "WSTG-INPV-19"
       ],
@@ -1237,8 +2096,8 @@
       "surface": "Web application / Template engine",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-ssti/SKILL.md",
       "description": "Server-side template injection for authorized web testing: detect, fingerprint, and exploit SSTI to RCE across Jinja2, Twig, Freemarker, Velocity, Pebble, Smarty, Mako, ERB/Slim, Thymeleaf+SpEL, Handlebars, and Expression Language engines. Covers the polyglot detection funnel, per-engine fingerprinting via differential math/error output, engine-specific RCE primitives, sandbox escapes (Jinja2 attr/str.format, Twig filter/map, Freemarker Execute/ObjectConstructor), blind SSTI via OAST and timing, and the line between CSTI (client) and SSTI (server). Load when a user-controlled value is rendered by a server-side template — name/profile fields, email/PDF/report templates, subject lines, error pages, filename rendering, or any `{{ }}`/`${ }`/`#{ }`/`<%= %>` reflection.",
       "triggers": [
@@ -1270,12 +2129,13 @@
       ],
       "owasp": [
         "A03:2021",
+        "A05:2025",
         "WSTG-INPV-18"
       ],
       "tools": [
         "burp-suite",
-        "tplmap",
         "sstimap",
+        "tinja",
         "interactsh"
       ]
     },
@@ -1285,10 +2145,10 @@
       "surface": "Web application behind a WAF / CDN",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-waf-bypass/SKILL.md",
-      "description": "Web Application Firewall evasion for authorized testing: fingerprint the WAF (wafw00f), then bypass it via encoding/normalization gaps (URL/double-URL/unicode/overlong UTF-8), case and inline-comment mutation, keyword fragmentation, chunked transfer-encoding and HTTP/2 header/body-timing desync, JSON/XML/multipart parser discrepancies (WAFFLED), JSON-wrapped SQLi (Team82), request-size padding, TLS (JA3/JA4) fingerprint evasion, and origin-IP discovery to skip the WAF entirely. Includes per-WAF (Cloudflare/AWS/Akamai/Azure/F5/ModSecurity) fingerprints and tactics, and companion arsenal.md / bypasses.md. Load when a payload that should work is blocked (403/406/429/challenge), when confirming a WAF sits in front of the target, or when you need to tune SQLi/XSS/RCE payloads past a filter.",
+      "description": "Web Application Firewall and input-filter bypass for authorized testing: fingerprint the WAF, isolate the trigger, then bypass via documented request-body inspection limits (Cloudflare, AWS WAF, Azure, Cloud Armor, Akamai), Unicode normalization and code-point tricks (Lost in Translation 2025, REcollapse), parser differentials in JSON/multipart/XML/URL (joernchen 2025, WAFFLED), content-type and charset confusion (CRS/ModSecurity CVEs), JSON-in-SQL (Team82), multipart boundary and filename parsing, chunked and HTTP/2 transport, path normalization (/;/, /..;/, double encoding), method override, case/comment/keyword mutation, sqlmap tampers and origin-IP discovery. Canonical bypass reference for the library. Load when a payload that should work is blocked (403/406/challenge), when confirming a WAF in front of a target, or when tuning SQLi/XSS/SSTI/RCE payloads past a filter.",
       "triggers": [
         "waf bypass",
         "bypass web application firewall",
@@ -1297,14 +2157,17 @@
         "403 blocked payload",
         "wafw00f",
         "origin ip discovery",
-        "filter evasion"
+        "filter evasion",
+        "unicode normalization bypass",
+        "request body size limit waf"
       ],
       "tags": [
         "waf-bypass",
         "evasion",
         "encoding",
         "web",
-        "filter-evasion"
+        "filter-evasion",
+        "parser-differential"
       ],
       "mitre": [
         "T1190",
@@ -1312,18 +2175,22 @@
       ],
       "cwe": [
         "CWE-693",
-        "CWE-436"
+        "CWE-436",
+        "CWE-180"
       ],
       "owasp": [
         "A03:2021",
-        "WSTG-INPV-01"
+        "A05:2025",
+        "A05:2021",
+        "A02:2025"
       ],
       "tools": [
         "wafw00f",
         "burp-suite",
+        "recollapse",
+        "sqlmap",
         "nuclei",
-        "ffuf",
-        "sqlmap"
+        "ffuf"
       ]
     },
     {
@@ -1332,10 +2199,10 @@
       "surface": "Web application behind a CDN / shared cache",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-web-cache-poisoning/SKILL.md",
-      "description": "Web cache poisoning and web cache deception for authorized testing: identify unkeyed inputs (headers, cookies, query params) with Param Miner, poison shared caches via reflected unkeyed headers (X-Forwarded-Host/Scheme, X-Host), fat-GET and body-in-cache-key gaps, malformed Cache-Control framework bugs, parameter cloaking, cache-key normalization/delimiter discrepancies, and internal cache 'entanglement' (resource import, dynamic content). Also covers web cache deception (path/delimiter confusion to cache victims' private pages) per PortSwigger 'Gotta cache 'em all'. Load when the target is behind a CDN/cache (Age/X-Cache/CF-Cache-Status headers), when a reflected header could be cached, or when private responses might be cached under an attacker-chosen key. Companion arsenal.md (unkeyed-input + gadget set) and bypasses.md (cache-key discrepancy tree).",
+      "description": "Web cache poisoning and web cache deception for authorized testing: identify unkeyed inputs (headers, cookies, query params) with Param Miner, poison shared caches via reflected unkeyed headers (X-Forwarded-Host/Scheme, X-Host), fat-GET and body-in-cache-key gaps, framework internal-cache and data-route bugs (Next.js x-now-route-matches / CVE-2024-46982, Nuxt _payload.json / CVE-2025-27415), parameter cloaking, cache-key normalization/delimiter discrepancies, and internal cache 'entanglement' (resource import, dynamic content). Also covers web cache deception (path/delimiter confusion caching victims' private pages). Load when the target is behind a CDN/cache (Age/X-Cache/CF-Cache-Status headers), when a reflected header could be cached, or when private responses might be cached under an attacker-chosen key. Companion arsenal.md and bypasses.md.",
       "triggers": [
         "web cache poisoning",
         "cache poisoning",
@@ -1365,7 +2232,8 @@
       ],
       "owasp": [
         "A05:2021",
-        "WSTG-INPV-16"
+        "A02:2025",
+        "WSTG-INPV-15"
       ],
       "tools": [
         "burp-suite",
@@ -1375,15 +2243,63 @@
       ]
     },
     {
+      "name": "godmode-xs-leaks",
+      "category": "web",
+      "surface": "Web application / Browser side channels",
+      "severity": "medium",
+      "difficulty": "expert",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/web/godmode-xs-leaks/SKILL.md",
+      "description": "Cross-site leaks (XS-Leaks) for authorized web testing: infer a victim's cross-origin state from an attacker page via browser side channels. Covers the oracle model (state-dependent response, cross-site trigger, observable), frame counting via window.length, history.length and navigation detection, error-event and CSP-violation oracles, cache probing and what HTTP cache partitioning still leaves, timing and connection-pool attacks (the 2025 redirect-host leak), the 2025 ETag length leak, ID-attribute focus leaks, postMessage broadcasts and scroll-to-text. Maps each leak to the defence that kills it (SameSite, COOP, CORP, Fetch Metadata, framing protection) and when a leak is worth reporting. Tools: XSinator, xsleaks.dev, Burp. Load for WSTG-CLNT-16 or XS-Search on search and account pages. Do not use for XSS, CORS or CSRF bugs; use godmode-xss, godmode-cors or godmode-csrf.",
+      "triggers": [
+        "xs-leaks",
+        "xs leak",
+        "cross-site leak",
+        "xs-search",
+        "frame counting",
+        "history.length oracle",
+        "cache probing",
+        "connection pool leak",
+        "etag length leak",
+        "cross-site search timing",
+        "WSTG-CLNT-16"
+      ],
+      "tags": [
+        "web",
+        "client-side",
+        "side-channel",
+        "privacy",
+        "browser"
+      ],
+      "mitre": [],
+      "cwe": [
+        "CWE-203",
+        "CWE-208",
+        "CWE-200"
+      ],
+      "owasp": [
+        "A01:2021",
+        "A01:2025",
+        "WSTG-CLNT-16"
+      ],
+      "tools": [
+        "xsinator",
+        "burp-suite",
+        "chromium",
+        "firefox"
+      ]
+    },
+    {
       "name": "godmode-xss",
       "category": "web",
       "surface": "Web application / Single-page app",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-xss/SKILL.md",
-      "description": "Cross-site scripting for authorized web testing: detect and exploit reflected, stored, DOM-based, and mutation (mXSS) XSS across classic and SPA stacks. Covers context-aware payload crafting (HTML, attribute, JS, URL, CSS), DOM source→sink tracing, framework-specific sinks and bypasses (Angular sandbox/CSTI, React dangerouslySetInnerHTML, Vue v-html), sanitizer bypass (DOMPurify mXSS), CSP bypass (JSONP, strict-dynamic, DOM clobbering), dangling markup, WAF/filter evasion, and real post-exploitation beyond alert(1): cookie/token theft, session riding, and full account takeover. Load when testing any parameter, header, path, DOM sink, postMessage, or stored field that renders into a page, or when triaging suspected XSS or a sanitizer/CSP bypass.",
+      "description": "Cross-site scripting for authorized web testing: detect and exploit reflected, stored, DOM-based, and mutation (mXSS) XSS across classic and SPA stacks. Covers context-aware payload crafting (HTML, attribute, JS, URL, CSS), DOM source→sink tracing, framework-specific sinks and bypasses (Angular sandbox/CSTI, React dangerouslySetInnerHTML, Vue v-html), sanitizer bypass (DOMPurify mXSS), CSP bypass (JSONP/allowlisted-CDN gadgets, base-uri, nonce reuse, strict-dynamic script gadgets, Trusted Types gaps), dangling markup, CSS injection in sanitized HTML (CSS exfiltration, hotwiring), WAF/filter evasion, and real post-exploitation beyond alert(1): cookie/token theft, session riding, and full account takeover. Load when testing any parameter, header, path, DOM sink, postMessage, or stored field that renders into a page, or when triaging suspected XSS or a sanitizer/CSP bypass.",
       "triggers": [
         "xss",
         "cross-site scripting",
@@ -1395,7 +2311,10 @@
         "csp bypass",
         "dompurify bypass",
         "html injection",
-        "account takeover via xss"
+        "account takeover via xss",
+        "dangling markup",
+        "css injection",
+        "trusted types"
       ],
       "tags": [
         "injection",
@@ -1414,8 +2333,11 @@
       ],
       "owasp": [
         "A03:2021",
+        "A05:2025",
         "WSTG-CLNT-01",
-        "WSTG-INPV-01"
+        "WSTG-INPV-01",
+        "WSTG-INPV-02",
+        "WSTG-CONF-12"
       ],
       "tools": [
         "burp-suite",
@@ -1432,8 +2354,8 @@
       "surface": "Web application / API / XML parser",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/web/godmode-xxe/SKILL.md",
       "description": "XML external entity injection for authorized web and API testing: detect and exploit classic in-band, error-based, blind, and out-of-band (OOB) XXE for file read, SSRF, and data exfiltration. Covers general vs parameter entities, external DTD exfiltration, OOB over DNS/HTTP (OAST), error-based leakage, XInclude (when you don't control the DOCTYPE), and XXE in file/document formats — SVG, DOCX/XLSX/office OOXML, SOAP, SAML/SSO responses, RSS, and SVG uploads. Includes billion-laughs/DoS notes (gated) and local DTD reuse for exfil when outbound is blocked. Load whenever the app parses XML you influence — API bodies (XML/SOAP), SAML/SSO assertions, file uploads (SVG/DOCX/XLSX), config imports, or any `Content-Type: application/xml`/`text/xml` endpoint.",
       "triggers": [
@@ -1464,13 +2386,15 @@
       ],
       "owasp": [
         "A05:2021",
+        "A02:2025",
         "WSTG-INPV-07"
       ],
       "tools": [
         "burp-suite",
         "interactsh",
         "xxeinjector",
-        "oxml-xxe"
+        "oxml-xxe",
+        "docem"
       ]
     },
     {
@@ -1479,7 +2403,7 @@
       "surface": "REST / JSON API business logic",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/api/godmode-api-abuse/SKILL.md",
       "description": "API business-logic and automation abuse for authorized engagements: endpoint chaining and state-machine skipping, mass assignment / parameter pollution, request batching and alias/array abuse on REST (GraphQL-style brute from one request), rate-limit bypass (IP rotation, race windows, batching, casing/path tricks), webhook hijacking and SSRF via callback URLs, promo/coupon and currency/quantity logic flaws, replay and idempotency-key abuse, and versioned/shadow/zombie-endpoint discovery. Load when testing API business logic, bypassing rate limits or anti-automation, abusing a multi-step flow (checkout, signup, transfer, OTP), or chaining endpoints for impact beyond a single bug.",
@@ -1491,6 +2415,8 @@
         "request batching abuse",
         "parameter pollution api",
         "otp brute force bypass",
+        "rate limit bypass ladder",
+        "brute force protection bypass",
         "coupon logic flaw",
         "replay attack api",
         "shadow zombie endpoint"
@@ -1518,7 +2444,9 @@
         "API6:2023",
         "API3:2023",
         "API4:2023",
-        "API10:2023"
+        "API10:2023",
+        "A06:2025",
+        "A07:2025"
       ],
       "tools": [
         "burp-suite",
@@ -1534,7 +2462,7 @@
       "surface": "REST / gRPC API",
       "severity": "critical",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/api/godmode-api-security/SKILL.md",
       "description": "OWASP API Security Top 10 (2023) testing for authorized engagements: BOLA/object-level authz (API1), broken authentication (API2), BOPLA / mass assignment / excessive data exposure (API3), unrestricted resource consumption (API4), BFLA / function-level authz (API5), unrestricted access to sensitive business flows (API6), server-side request forgery (API7), security misconfiguration (API8), improper inventory / shadow-zombie endpoints (API9), and unsafe consumption of upstream APIs (API10). Covers REST, gRPC, GraphQL and JSON APIs, Swagger/OpenAPI spec discovery and parsing, auth-token handling, and tooling (Postman, kiterunner/kr, Burp, ffuf, mitmproxy, arjun). Load when testing any REST/gRPC/JSON API, parsing an OpenAPI/Swagger spec, or triaging a suspected authorization, auth, or data-exposure flaw in an API.",
@@ -1580,7 +2508,9 @@
         "API7:2023",
         "API8:2023",
         "API9:2023",
-        "API10:2023"
+        "API10:2023",
+        "A01:2025",
+        "A07:2025"
       ],
       "tools": [
         "postman",
@@ -1597,7 +2527,7 @@
       "surface": "WebSocket (ws/wss) application",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/api/godmode-websocket-security/SKILL.md",
       "description": "WebSocket (ws/wss) security testing for authorized engagements: handshake and authentication flaws, cross-site WebSocket hijacking (CSWSH) from missing Origin validation plus cookie-based auth, origin-validation bypass, message injection (XSS, SQLi, command injection, and other sinks delivered over WS frames), input tampering of real-time/chat/trading/notification channels, token-in-URL leakage, and lack of message-rate limiting. Covers the Upgrade handshake, Sec-WebSocket-* headers, and tooling (Burp WebSocket tooling / repeater, wsrepl, websocat, browser PoC pages). Load when testing any WebSocket endpoint, a real-time feature, or triaging a suspected CSWSH or WS message-injection flaw.",
@@ -1632,6 +2562,8 @@
       ],
       "owasp": [
         "WSTG-CLNT-10",
+        "A01:2025",
+        "A07:2025",
         "API2:2023",
         "API8:2023"
       ],
@@ -1643,13 +2575,67 @@
       ]
     },
     {
+      "name": "godmode-account-takeover",
+      "category": "auth",
+      "surface": "Web application / identity, recovery and account-linking flows",
+      "severity": "critical",
+      "difficulty": "intermediate",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/auth/godmode-account-takeover/SKILL.md",
+      "description": "Chain-first account takeover (ATO) for authorized web and bug bounty testing: reset token flaws (weak PRNG, unbound, reusable, leaked), reset email parameter pollution (CVE-2023-7028), Host header reset poisoning, email parser differentials (RFC 2047 encoded-word, Unicode overflow, malformed Punycode), Unicode normalization and case-mapping collisions of identifiers, pre-account takeover (classic-federated merge, unexpired email change, non-verifying IdP), OAuth/SSO auto-linking by unverified email (nOAuth), cookie tossing into linking, IDOR on email or phone change, and sessions that survive reset. Load when the goal is taking over another user's account or proving that impact from a lower bug. Do not use for credential brute force or 2FA-only bypass (use godmode-auth-bypass, godmode-mfa-bypass) or general OAuth protocol testing (use godmode-oauth).",
+      "triggers": [
+        "account takeover",
+        "ato",
+        "password reset token",
+        "reset email parameter pollution",
+        "pre-account takeover",
+        "email change idor",
+        "unicode normalization username",
+        "email parser differential",
+        "oauth account linking takeover",
+        "chain to account takeover"
+      ],
+      "tags": [
+        "ato",
+        "authentication",
+        "password-reset",
+        "account-linking",
+        "bug-bounty"
+      ],
+      "mitre": [
+        "T1190",
+        "T1078"
+      ],
+      "cwe": [
+        "CWE-640",
+        "CWE-287",
+        "CWE-338",
+        "CWE-1289",
+        "CWE-613"
+      ],
+      "owasp": [
+        "A07:2021",
+        "A07:2025",
+        "WSTG-ATHN-09",
+        "WSTG-IDNT-04"
+      ],
+      "tools": [
+        "burp-suite",
+        "hackvertor",
+        "turbo-intruder",
+        "autorize",
+        "interactsh"
+      ]
+    },
+    {
       "name": "godmode-auth-bypass",
       "category": "auth",
       "surface": "Web / API authentication flows",
       "severity": "critical",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/auth/godmode-auth-bypass/SKILL.md",
       "description": "Broad authentication bypass for authorized web/API testing: logic flaws (skipping steps, forced browsing to post-auth pages, response/status manipulation, mass-assignment of role/verified flags), default and weak credentials, credential stuffing and password spraying (rate-limit/lockout bypass), username enumeration, password-reset flaws (host-header poisoning, token leakage/predictability, reset-link reuse), registration flaws (email verification bypass, pre-account takeover), and multi-step/2FA step skipping. Covers mapping the auth state machine, intercepting each step in Burp, and safe PoC. Load when testing a login, signup, password-reset, or any gated endpoint for bypassable authentication.",
       "triggers": [
@@ -1684,14 +2670,15 @@
       ],
       "owasp": [
         "A07:2021",
+        "A07:2025",
         "A01:2021",
+        "A01:2025",
         "WSTG-ATHN-04"
       ],
       "tools": [
         "burp-suite",
         "ffuf",
-        "hydra",
-        "kerbrute"
+        "hydra"
       ]
     },
     {
@@ -1700,8 +2687,8 @@
       "surface": "Web / API / mobile token-based authentication",
       "severity": "critical",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/auth/godmode-jwt/SKILL.md",
       "description": "JSON Web Token attacks for authorized web/API/mobile testing: forge and tamper with JWTs via alg:none, RS256->HS256 algorithm confusion (public key as HMAC secret), weak HMAC-secret cracking (hashcat/jwt_tool), kid header injection (path traversal, SQLi, command), jku/x5u header SSRF to attacker JWKS, JWKS spoofing, claim tampering (sub/role/admin), expiry and replay, and ES256 psychic-signature (CVE-2022-21449) issues. Covers token discovery, header/claim decoding, key sourcing, jwt_tool automation and Burp JWT Editor. Load when a session, bearer, access, id, or refresh token is a JWT (eyJ...), or when triaging a suspected JWT auth flaw.",
       "triggers": [
@@ -1735,7 +2722,9 @@
       ],
       "owasp": [
         "A07:2021",
+        "A07:2025",
         "A02:2021",
+        "A04:2025",
         "WSTG-SESS-10"
       ],
       "tools": [
@@ -1752,7 +2741,7 @@
       "surface": "Multi-factor / two-factor authentication",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/auth/godmode-mfa-bypass/SKILL.md",
       "description": "Multi-factor / 2FA bypass for authorized web/API testing: OTP brute-force and rate-limit/lockout bypass, response and status manipulation to skip the factor, flow/step skipping and forced browsing past 2FA, backup/recovery-code abuse, remember-device and trust-token flaws, OTP reuse/non-expiry/lack-of-binding, enrollment bypass and attacker-controlled factor enrollment, and (for sanctioned testing only, described as methodology) SIM-swap and push-fatigue/MFA-bombing plus AiTM OTP-relay. Notes WebAuthn/FIDO2 as the phishing-resistant control. Covers mapping the 2FA state machine, Burp Intruder/Turbo Intruder OTP attacks, and safe PoC. Load when testing OTP/TOTP/SMS/email codes, authenticator apps, push approval, or any second-factor step.",
@@ -1787,6 +2776,7 @@
       ],
       "owasp": [
         "A07:2021",
+        "A07:2025",
         "WSTG-ATHN-11"
       ],
       "tools": [
@@ -1801,7 +2791,7 @@
       "surface": "OAuth 2.0 / OpenID Connect SSO",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/auth/godmode-oauth/SKILL.md",
       "description": "OAuth 2.0 / OpenID Connect attacks for authorized testing: redirect_uri validation bypass (path confusion, parameter pollution, suffix/subdomain tricks, open-redirect chaining), authorization-code and token leakage via Referer/redirect, missing/weak state leading to login CSRF and account takeover, PKCE downgrade, implicit-flow token theft, 'Sign in with X' account linking takeover, OIDC id_token flaws (missing iss/aud/nonce validation, alg confusion), and scope/consent abuse. Covers mapping the flow, intercepting authorization/token/userinfo requests, and Burp-driven PoC. Load when testing SSO, 'Login with Google/Facebook/GitHub', authorization endpoints, or any OAuth/OIDC callback.",
@@ -1836,8 +2826,10 @@
       ],
       "owasp": [
         "A07:2021",
+        "A07:2025",
         "A01:2021",
-        "WSTG-ATHZ-01"
+        "A01:2025",
+        "WSTG-ATHZ-05"
       ],
       "tools": [
         "burp-suite",
@@ -1851,10 +2843,10 @@
       "surface": "SAML 2.0 single sign-on (SP/IdP)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/auth/godmode-saml/SKILL.md",
-      "description": "SAML SSO attacks for authorized testing: XML Signature Wrapping (XSW1-8), signature exclusion/stripping, XML comment and canonicalization injection to truncate NameID, parser-differential bypass (REXML vs Nokogiri, ruby-saml CVE-2024-45409 / CVE-2025-25291/25292), XXE in SAML messages, assertion/response replay, recipient/audience/InResponseTo confusion, and IdP/SP metadata spoofing. Covers decoding SAMLRequest/Response (deflate+base64), SAML Raider and manual assertion forging, and signature-validation triage. Load when testing SAML SSO, an ACS endpoint, SAMLResponse/SAMLRequest parameters, or IdP-initiated login.",
+      "description": "SAML SSO attacks for authorized testing: XML Signature Wrapping (XSW1-8), signature exclusion/stripping, XML comment and canonicalization injection to truncate NameID, parser-differential bypass (REXML vs Nokogiri, ruby-saml CVE-2024-45409 / CVE-2025-25291/25292 / CVE-2025-66567/66568), XXE in SAML messages, assertion/response replay, recipient/audience/InResponseTo confusion, and IdP/SP metadata spoofing. Covers decoding SAMLRequest/Response (deflate+base64), SAML Raider and manual assertion forging, and signature-validation triage. Load when testing SAML SSO, an ACS endpoint, SAMLResponse/SAMLRequest parameters, or IdP-initiated login.",
       "triggers": [
         "saml",
         "saml sso",
@@ -1885,7 +2877,9 @@
       ],
       "owasp": [
         "A07:2021",
-        "A02:2021"
+        "A07:2025",
+        "A02:2021",
+        "A04:2025"
       ],
       "tools": [
         "saml-raider",
@@ -1899,7 +2893,7 @@
       "surface": "Web / API session management",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/auth/godmode-session-attacks/SKILL.md",
       "description": "Session management attacks for authorized web/API testing: session fixation, weak/predictable session-ID entropy and analysis (Burp Sequencer), missing cookie flags (HttpOnly, Secure, SameSite) and the XSS/CSRF impact, session puzzling (variable overloading), broken logout and server-side invalidation, concurrent-session and session-not-rotated-on-privilege-change flaws, token-in-URL leakage, and session hijacking/replay. Covers cookie and token lifecycle mapping, entropy testing, and safe PoC. Overlaps JWT session tokens and CSRF. Load when testing cookies, session IDs, 'remember me' tokens, logout behavior, or any server-managed session state.",
@@ -1934,7 +2928,9 @@
       ],
       "owasp": [
         "A07:2021",
-        "WSTG-SESS-03"
+        "A07:2025",
+        "WSTG-SESS-03",
+        "WSTG-SESS-02"
       ],
       "tools": [
         "burp-suite",
@@ -1948,7 +2944,7 @@
       "surface": "On-prem Active Directory (DACLs)",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/active-directory/godmode-ad-acl-abuse/SKILL.md",
       "description": "Active Directory DACL/ACE abuse for authorized engagements: turn dangerous object permissions into account takeover. Covers GenericAll, GenericWrite, WriteDACL, WriteOwner, Owns, AddMember/WriteSPN, ForceChangePassword, AllExtendedRights, and Shadow Credentials (writing msDS-KeyCredentialLink with Whisker/pyWhisker/Certipy shadow). Includes BloodHound edge-to-exploit mapping, abuse via PowerView/PowerSploit, Impacket (dacledit, owneredit, addcomputer, rbcd), bloodyAD, net rpc, targeted Kerberoast/AS-REP chains, GPO and OU ACL abuse, and cleanup/OPSEC. Load when BloodHound shows an outbound control edge from an account you own to a user, group, computer, GPO, or OU.",
@@ -1996,7 +2992,7 @@
       "surface": "Active Directory domain persistence",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/active-directory/godmode-ad-persistence/SKILL.md",
       "description": "Active Directory domain persistence for authorized red-team operations: forged Kerberos tickets (Golden, Silver, Diamond, Sapphire), krbtgt abuse, DCSync-backed credential persistence, DSRM logon, AdminSDHolder/SDProp backdoors, GPO and scheduled-task footholds, certificate-based persistence (ADCS), skeleton key, and SID-history injection. Load when, during a sanctioned engagement, you have Domain Admin / DC access and need to establish or analyze durable domain persistence, or to understand how each technique is detected and removed.",
@@ -2042,7 +3038,7 @@
       "surface": "On-prem Active Directory",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/active-directory/godmode-ad-recon/SKILL.md",
       "description": "Active Directory domain enumeration and attack-path analysis for authorized internal engagements: collect the graph with BloodHound CE / SharpHound / bloodhound-python / RustHound, enumerate with PowerView, ldapsearch, ldapdomaindump, ADExplorer, and NetExec, then map users, groups, computers, ACLs, GPOs, trusts, sessions, LAPS, gMSA/dMSA, SPNs, and delegation. Covers authenticated and unauthenticated LDAP, SYSVOL/GPP, null/guest sessions, Cypher attack-path queries, and OPSEC-aware collection. Load when you have a foothold or any domain credential and need to understand the domain, find privilege-escalation paths, or pick the next AD technique.",
@@ -2093,7 +3089,7 @@
       "surface": "AD Certificate Services (PKI)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/active-directory/godmode-adcs-abuse/SKILL.md",
       "description": "Active Directory Certificate Services (AD CS) abuse for authorized engagements: enumerate vulnerable CAs and templates with Certipy and Certify, then exploit the full ESC catalog (ESC1-ESC16) — enrollee-supplied SAN (ESC1), Any-Purpose/Enrollment-Agent EKU (ESC2/ESC3), template/PKI-object/CA-ACL abuse (ESC4/ESC5/ESC7), EDITF_ATTRIBUTESUBJECTALTNAME2 (ESC6), NTLM relay to web enrollment and ICPR RPC (ESC8/ESC11), weak/no security-extension and Schannel mapping (ESC9/ESC10), issuance-policy-to-group (ESC13), weak explicit mapping (ESC14), EKUwu application-policy injection CVE-2024-49019 (ESC15), and CA-wide security-extension disable (ESC16). Covers certificate theft/persistence, PKINIT, golden certificates, and 2025 enforcement. Load when AD CS is in scope or certipy find shows a vulnerable template.",
@@ -2142,7 +3138,7 @@
       "surface": "On-prem Active Directory (Kerberos)",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/active-directory/godmode-asreproasting/SKILL.md",
       "description": "AS-REP roasting for authorized AD engagements: find accounts with Kerberos pre-authentication disabled (DONT_REQ_PREAUTH / userAccountControl 0x400000), request AS-REP responses and extract the encrypted blob (Rubeus, GetNPUsers.py, NetExec), then crack offline with hashcat mode 18200 ($krb5asrep$). Covers credential-less roasting from a username list, targeted AS-REP roasting via GenericWrite/GenericAll (flip DONT_REQ_PREAUTH), RC4 vs AES AS-REPs, user-enumeration via Kerberos error codes, OPSEC, and honeypot awareness. Load when you have (or can build) a domain user list and want passwords without needing valid credentials first.",
@@ -2186,7 +3182,7 @@
       "surface": "On-prem Active Directory (directory replication)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/active-directory/godmode-dcsync-dcshadow/SKILL.md",
       "description": "DCSync and DCShadow for authorized AD engagements: abuse directory replication (MS-DRSR DRSGetNCChanges) to extract krbtgt, Administrator, and any account's NT hash / Kerberos keys / supplemental credentials with secretsdump.py or mimikatz lsadump::dcsync, without running code on a DC. Covers the replication rights required (DS-Replication-Get-Changes / -All / -In-Filtered-Set), granting them via WriteDACL at the domain root, targeted single-account sync, DCShadow (register a rogue DC to push stealthy directory changes / SID history / primaryGroupID), and the krbtgt-to-golden-ticket handoff. Load when you have Domain Admin-equivalent or replication rights and need domain credentials.",
@@ -2231,7 +3227,7 @@
       "surface": "On-prem Active Directory (Kerberos delegation)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/active-directory/godmode-delegation-abuse/SKILL.md",
       "description": "Kerberos delegation abuse for authorized AD engagements: exploit unconstrained delegation (TGT capture + coercion), constrained delegation (S4U2self/S4U2proxy, protocol transition, alternate-service-name trick), and resource-based constrained delegation (RBCD via writable msDS-AllowedToActOnBehalfOfOtherIdentity + machine-account creation). Covers authentication coercion (PetitPotam/MS-EFSRPC, PrinterBug/MS-RPRN, DFSCoerce, ShadowCoerce, Coercer), NTLM/Kerberos relay chains (ntlmrelayx, krbrelayx), CVE-2025-33073 Kerberos reflection, and Rubeus/impacket getST workflows. Load when BloodHound shows delegation flags, you can write RBCD attributes, or you can coerce a DC/host to authenticate.",
@@ -2279,7 +3275,7 @@
       "surface": "On-prem Active Directory (Kerberos)",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/active-directory/godmode-kerberoasting/SKILL.md",
       "description": "Kerberoasting for authorized AD engagements: enumerate accounts with SPNs, request TGS-REP tickets and extract the encrypted service-ticket blob (Rubeus, GetUserSPNs.py, NetExec), then crack offline with hashcat (mode 13100 for RC4/etype 23, 19600/19700 for AES etype 17/18). Covers targeted Kerberoasting via write access to servicePrincipalName, RC4-downgrade (encryption downgrade) tradecraft, AES-only accounts, machine vs user SPNs, roasting without credentials where possible, OPSEC-aware ticket requests, and honeypot/decoy-SPN awareness. Load when the domain has service accounts with SPNs and you need to crack their passwords to escalate.",
@@ -2323,7 +3319,7 @@
       "surface": "Internal network / Active Directory",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/active-directory/godmode-netexec/SKILL.md",
       "description": "NetExec (nxc, the maintained successor to CrackMapExec) for authorized internal network and Active Directory assessment: sweep and authenticate across SMB, LDAP, WinRM, MSSQL, RDP, SSH, FTP, VNC and WMI; validate credentials and spray safely, enumerate hosts/shares/users/groups/policies, find signing-disabled relay targets, dump SAM/LSA/NTDS, and run post-exploitation modules. Load when triaging an internal subnet, validating a credential set, spraying within lockout policy, hunting for SMB-signing-off relay targets, or dumping secrets with NetExec/CrackMapExec.",
@@ -2369,7 +3365,7 @@
       "surface": "Dual-stack IPv6 Windows/AD network",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/network/godmode-ipv6-attacks/SKILL.md",
       "description": "IPv6 attacks against dual-stack Windows/Active Directory networks for authorized red-team engagements: mitm6 rogue DHCPv6 + rogue DNS to become clients' primary DNS server, Router Advertisement (RA) spoofing and SLAAC-based address injection, WPAD delivery over IPv6, and relaying captured IPv6/NTLM authentication to LDAP/LDAPS for RBCD, Shadow Credentials, or directory dump. Covers why IPv6 is the frequent blind spot (DHCP snooping/DAI/RA Guard rarely deployed), dual-stack pivoting, and the mitm6+ntlmrelayx chain to domain compromise. Load when a Windows LAN is dual-stack or IPv6-enabled-by-default and IPv4 L2 defenses are hardened, or when LLMNR poisoning is too quiet/ineffective.",
@@ -2419,7 +3415,7 @@
       "surface": "Switched/routed LAN (Layer 2 / Layer 3)",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/network/godmode-network-attacks/SKILL.md",
       "description": "Layer 2 / Layer 3 attacks for authorized internal network and red-team engagements: ARP cache poisoning and man-in-the-middle, MAC/CAM table flooding, STP root hijacking, VLAN hopping (DTP switch spoofing and 802.1Q double tagging), DHCP starvation and rogue-DHCP, DNS spoofing, and the real-world limits of SSL/TLS stripping against HSTS/HTTP-2. Covers bettercap/ettercap/Responder/Yersinia/scapy workflows, traffic interception, credential capture, and pivoting from a switch port to intra-segment traffic. Load when you have a wired foothold (drop box, NAC bypass, rogue laptop) on a LAN and need to intercept, redirect, or escalate within the broadcast/switched domain.",
@@ -2478,7 +3474,7 @@
       "surface": "On-prem Active Directory / Windows LAN",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/network/godmode-relay-poisoning/SKILL.md",
       "description": "Name-resolution poisoning and NTLM relay for authorized Active Directory and internal red-team engagements: LLMNR/NBT-NS/mDNS poisoning and WPAD abuse with Responder, capturing NetNTLMv1/v2 for cracking, and relaying authentication with ntlmrelayx to SMB, LDAP/LDAPS, AD CS web enrollment (ESC8), and MSSQL. Covers authentication coercion (PetitPotam/MS-EFSR, PrinterBug/MS-RPRN, DFSCoerce/MS-DFSNM, ShadowCoerce) to force DC/host callbacks, SMB signing and LDAP channel-binding/signing checks that decide what is relayable, and full coercion-to-DCSync and RBCD relay chains. Load when you have an unauthenticated foothold on a Windows/AD network and want initial credentials or domain escalation without a password.",
@@ -2534,7 +3530,7 @@
       "surface": "Bluetooth Low Energy (BLE) peripherals and central apps",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-bluetooth-ble/SKILL.md",
       "description": "Bluetooth Low Energy (BLE/4.x–5.x) offensive testing: GATT service/characteristic enumeration, pairing/bonding security-mode analysis and Just-Works/legacy downgrade, passive and active connection sniffing (Sniffle on TI CC1352/CC26x2, nRF52840 nRF Sniffer, Ubertooth, btlejack on nRF51/micro:bit), MitM relay and GATT proxying (gattacker/btlejack), replay of unencrypted writes, known/weak-key (TK=000000, LE Legacy) decryption, and link-layer fuzzing (SweynTooth class). Covers address/RPA handling, IRK, and reconnection (BLESA) spoofing. Load when assessing a BLE peripheral (lock, wearable, medical/IoT device, beacon) or app's GATT security, sniffing a BLE link, or MitM-ing a BLE device.",
@@ -2586,7 +3582,7 @@
       "surface": "Bluetooth Classic (BR/EDR) devices",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-bluetooth-classic/SKILL.md",
       "description": "Bluetooth Classic (BR/EDR) offensive testing: device discovery and SDP service enumeration, pairing/authentication attacks — KNOB entropy downgrade (CVE-2019-9506), BIAS impersonation (CVE-2020-10135), BLUFFS forward/future-secrecy session-key break (CVE-2023-24023), legacy PIN/SSP Just-Works downgrade — plus the BlueBorne RCE/MitM class (CVE-2017-0781/0782/0783/0785, CVE-2017-1000250/251), BrakTooth fuzzing crashes, unauthenticated HID/keyboard injection (CVE-2023-45866), and RFCOMM/OBEX/PBAP abuse. Covers hcitool/bluetoothctl/sdptool recon, Ubertooth BR/EDR survey, and internalblue/firmware-level LMP control. Load when assessing a BR/EDR device (headset, car infotainment, keyboard, speaker, PoS, legacy peripheral), testing pairing strength/impersonation, or SDP service exposure.",
@@ -2637,7 +3633,7 @@
       "surface": "Wi-Fi (802.11) management frames — clients and access points",
       "severity": "medium",
       "difficulty": "beginner",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-deauth-disassoc/SKILL.md",
       "description": "802.11 deauthentication and disassociation attacks for authorized Wi-Fi testing: targeted and broadcast deauth/disassoc frame injection to force client disconnects, drive WPA/WPA2 4-way handshake capture for offline cracking, enable evil-twin/karma reconnects, and stress-test availability. Covers aireplay-ng, mdk4, bettercap, and hostapd-mana workflows; how 802.11w Protected Management Frames (PMF/MFP) and WPA3 defeat classic deauth and the residual beacon/CSA/SA-Query and unprotected-frame tricks; plus SSID-confusion (CVE-2023-52424) as a reconnect lure. Load when you need to deauth a client, capture a handshake, test PMF enforcement, or assess Wi-Fi availability/DoS resilience within scope.",
@@ -2687,7 +3683,7 @@
       "surface": "Wi-Fi clients / rogue access point",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-evil-twin/SKILL.md",
       "description": "Rogue-AP and evil-twin attacks for authorized wireless assessments: stand up a look-alike AP (hostapd/hostapd-mana/eaphammer/wifiphisher), run KARMA and MANA to answer clients' probe requests, use the Known Beacons attack to broadcast a dictionary of likely SSIDs, drive deauth-assisted client migration from the real AP to yours, and harvest credentials via captive portals or upstream MITM. Covers open/OWE network cloning, PSK-handshake and WPA3 transition downgrade capture, PMF constraints, and karma/mana selective probe responses. Load for rogue AP, evil twin, captive-portal phishing, KARMA/MANA, or forcing clients onto your AP.",
@@ -2739,7 +3735,7 @@
       "surface": "Wi-Fi (802.11) WPA/WPA2/WPA3 clients and access points",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-krack-fragattacks/SKILL.md",
       "description": "Wi-Fi protocol attacks against WPA/WPA2/WPA3 clients and APs: KRACK key-reinstallation (4-way, group, FT, TDLS, PeerKey, WNM-sleep handshakes), and FragAttacks fragmentation/aggregation design flaws (mixed-key, fragment-cache, A-MSDU injection) plus the plaintext/EAPOL-forwarding implementation bugs. Covers building a rogue-channel-based MitM, nonce/IV reuse to decrypt or replay frames, plaintext-frame and aggregation injection to exfiltrate data or punch packets into a protected network, supplicant/driver testing with Vanhoef's test suites, and mapping affected stacks (wpa_supplicant, hostap, Linux/Android/iOS/macOS/Windows, embedded). Load when assessing a WPA2/WPA3 network's resistance to key reinstallation or frame-fragmentation injection, or when testing a client supplicant/driver for these classes.",
@@ -2789,7 +3785,7 @@
       "surface": "LoRaWAN IoT + generic sub-GHz ISM RF (433/868/915 MHz)",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-lorawan-sub-ghz/SKILL.md",
       "description": "LoRaWAN and generic sub-GHz (433/868/915 MHz ISM) RF offensive testing: LoRaWAN key/join attacks (ABP frame-counter replay, OTAA DevNonce/join-request replay, DevNonce-saturation and join-flood DoS, MIC brute-force and default/weak AppKey recovery, bit-flipping), analysis with the LoRaWAN Auditing Framework (LAF: PacketParser/BruteForcer/PacketCrafter/UdpSender), ChirpOTLE, LoRaPWN, Loracrack, and gr-lora; plus fixed-code and rolling-code remote attacks — simple replay of fixed-code (OOK/ASK) remotes, RollJam and RollBack against rolling-code (KeeLoq/Hitag) keyfobs/garages, and TPMS sniffing/spoofing — with rtl_433, Universal Radio Hacker (urh_cli), rfcat/YARD Stick One, HackRF/LimeSDR and Flipper Zero. Load when assessing a LoRaWAN sensor/gateway, or any sub-GHz remote, sensor, keyfob, garage, or TPMS, or decoding/replaying an unknown sub-GHz signal.",
@@ -2841,7 +3837,7 @@
       "surface": "802.11 wireless networks",
       "severity": "high",
       "difficulty": "beginner",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-wifi/SKILL.md",
       "description": "802.11 Wi-Fi attack-surface overview and entrypoint for authorized wireless assessments: standards (802.11a/b/g/n/ac/ax/be), 2.4/5/6 GHz bands and channels, security modes (Open/OWE, WEP, WPA/WPA2-PSK, WPA3-SAE, WPA/WPA2/WPA3-Enterprise 802.1X, WPS), frame types, and how MFP/802.11w changes the game. Routes you to the right godmode-wifi-* skill for recon, WPA2-PSK handshake/PMKID cracking, WPA3-SAE/Dragonblood, WPA-Enterprise evil-twin RADIUS, WPS Pixie Dust, or evil-twin/rogue-AP. Load this first when scoping any Wi-Fi/wireless engagement or when you need to pick the correct wireless sub-skill.",
@@ -2883,7 +3879,7 @@
       "surface": "802.11 wireless networks",
       "severity": "medium",
       "difficulty": "beginner",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-wifi-recon/SKILL.md",
       "description": "Wireless reconnaissance for authorized 802.11 assessments: choose the right USB adapter/chipset for monitor mode and packet injection, enable monitor mode with airmon-ng (and kill interfering processes), scan 2.4/5/6 GHz with airodump-ng and kismet, war-drive with GPS, map APs to their clients, read RSN/security capabilities (PMF/MFP, WPS, cipher/auth), and plan channel hopping vs. locking. Load this before any Wi-Fi attack to enumerate targets, pick BSSIDs/channels, and decide which godmode-wifi-* attack applies. Covers hidden SSID discovery, client probe-request harvesting, and signal/location mapping.",
@@ -2930,10 +3926,10 @@
       "surface": "WPA2/WPA3-Enterprise (802.1X/EAP) Wi-Fi",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-wpa-enterprise/SKILL.md",
-      "description": "Attack WPA2/WPA3-Enterprise (802.1X/EAP) in authorized assessments: stand up an evil-twin RADIUS with hostapd-wpe or eaphammer to harvest EAP identities and MSCHAPv2 challenge/response (crack with hashcat -m 5500 / asleap / crack.sh), exploit missing or misconfigured server-certificate validation in PEAP and EAP-TTLS (incl. CVE-2023-52160 wpa_supplicant PEAP phase-2 bypass), force EAP-method (GTC) downgrade to capture cleartext credentials, and EAP-relay flows (wpa_sycophant). Covers the EAP-TLS vs PEAP/TTLS/GTC method matrix, client cert-validation abuse, NT-hash pass-the-hash pivot, and WPA3-Enterprise 192-bit considerations. Load when a target shows WPA2/WPA3 Enterprise (AUTH MGT, 802.1X) and you need to capture or crack EAP credentials. See arsenal.md and bypasses.md.",
+      "description": "Attack WPA2/WPA3-Enterprise (802.1X/EAP) in authorized assessments: stand up an evil-twin RADIUS with hostapd-wpe or eaphammer to harvest EAP identities and MSCHAPv2 challenge/response (crack with hashcat -m 5500 / asleap, or recover the NT hash with a DES keyspace search via hashcat -m 14000), exploit missing or misconfigured server-certificate validation in PEAP and EAP-TTLS (incl. CVE-2023-52160 wpa_supplicant PEAP phase-2 bypass), force EAP-method (GTC) downgrade to capture cleartext credentials, and EAP-relay flows (wpa_sycophant). Covers the EAP-TLS vs PEAP/TTLS/GTC method matrix, client cert-validation abuse, NT-hash pass-the-hash pivot, and WPA3-Enterprise 192-bit considerations. Load when a target shows WPA2/WPA3 Enterprise (AUTH MGT, 802.1X) and you need to capture or crack EAP credentials. See arsenal.md and bypasses.md.",
       "triggers": [
         "wpa enterprise",
         "802.1x attack",
@@ -2982,7 +3978,7 @@
       "surface": "WPA/WPA2-Personal (PSK) Wi-Fi",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-wpa2-psk/SKILL.md",
       "description": "Attack WPA/WPA2-PSK (Personal) networks in authorized assessments: capture the EAPOL 4-way handshake (airodump-ng + targeted/broadcast deauth), the client-less PMKID attack (hcxdumptool), convert to hashcat's hc22000 format with hcxpcapngtool, and crack offline with hashcat mode 22000 (and legacy 2500/16800) or aircrack-ng. Covers wordlist/rule/mask strategy (rockyou, kwprocessor, best66/OneRuleToRuleThemAll), handshake validation (MESSAGEPAIR/nonce-error-corrections), PMF considerations, airgeddon/wifite2/bettercap automation, and GPU tuning. Load when a target shows WPA/WPA2 CCMP PSK and you need to recover the passphrase from a handshake or PMKID. See arsenal.md and bypasses.md for the exhaustive sets.",
@@ -3033,10 +4029,10 @@
       "surface": "WPA3-Personal (SAE) Wi-Fi",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-wpa3-sae/SKILL.md",
-      "description": "Attack WPA3-Personal (SAE / Dragonfly) in authorized assessments: understand the SAE commit/confirm handshake and why it resists offline dictionary attacks, then exploit the Dragonblood weaknesses — cache- and timing-based side-channels in hunting-and-pecking / Brainpool curves (CVE-2019-9494/9496/13377, re-opened as CVE-2022-23303/23304), security-group downgrade, and the high-value WPA3/WPA2 transition-mode downgrade that forces a crackable WPA2 PSK handshake. Covers SAE commit-flood DoS (dragondrain), dragonslayer/dragonforce/dragontime tooling, SAE-PK and Transition Disable defenses, H2E, and detection via PMF/WIDS. Load when a target shows WPA3 CCMP SAE (or WPA2/WPA3 transition) and you need to assess SAE strength or downgrade it. See arsenal.md and bypasses.md.",
+      "description": "Attack WPA3-Personal (SAE / Dragonfly) in authorized assessments: understand the SAE commit/confirm handshake and why it resists offline dictionary attacks, then exploit the Dragonblood weaknesses — cache- and timing-based side-channels in hunting-and-pecking / Brainpool curves (CVE-2019-9494/13377, re-opened as CVE-2022-23303/23304), the SAE confirm-state DoS (CVE-2019-9496), security-group downgrade (no CVE), and the high-value WPA3/WPA2 transition-mode downgrade that forces a crackable WPA2 PSK handshake. Covers SAE commit-flood DoS (dragondrain), dragonslayer/dragonforce/dragontime tooling, SAE-PK and Transition Disable defenses, H2E, and detection via PMF/WIDS. Load when a target shows WPA3 CCMP SAE (or WPA2/WPA3 transition) and you need to assess SAE strength or downgrade it. See arsenal.md and bypasses.md.",
       "triggers": [
         "wpa3 sae",
         "dragonblood",
@@ -3082,7 +4078,7 @@
       "surface": "Wi-Fi WPS (WPA/WPA2-Personal)",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-wps/SKILL.md",
       "description": "Attack Wi-Fi Protected Setup (WPS) in authorized assessments to recover the WPA/WPA2 PSK via the 8-digit PIN: the Pixie Dust offline attack (pixiewps via reaver/bully/OneShot) that exploits weak E-S1/E-S2 nonce entropy in vulnerable chipsets, online PIN brute force against the split 7+1-digit checksum keyspace, the null-PIN flaw, and vendor/known-default PIN prediction (ComputePIN/EasyBox/Arcadyan). Covers wash enumeration, WPS lockout handling, clientless OneShot (no monitor mode), and when WPS beats cracking the handshake. Load when wash/airodump shows an AP with WPS enabled (and not permanently locked) and you want the PSK via WPS rather than handshake capture. See arsenal.md and bypasses.md.",
@@ -3129,7 +4125,7 @@
       "surface": "Z-Wave sub-GHz home-automation mesh (868/908/916 MHz)",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-z-wave/SKILL.md",
       "description": "Z-Wave (sub-GHz 868/908/916 MHz home-automation mesh) offensive testing: capturing and decoding frames, the S0 security weakness (network key exchanged under the hard-coded all-zero temporary key at inclusion → key recovery), the Z-Shave S2→S0 downgrade attack (coerce a device to include with weak S0), S2 commissioning analysis (DSK/QR-code out-of-band PIN, ECDH authentication) and its realistic weak points, replay of unauthenticated frames, and hub/controller pivots. Covers tooling with EZ-Wave, Z-Force/Scapy-radio, Z-Attack, and SDR (HackRF/RTL-SDR/YARD Stick One) plus the Zniffer/UZB controller. Load when assessing a Z-Wave device, lock, or controller, sniffing 868/908 MHz Z-Wave, or testing inclusion/pairing security.",
@@ -3179,10 +4175,10 @@
       "surface": "802.15.4 mesh IoT (Zigbee / Thread / Matter)",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/wireless/godmode-zigbee-thread-matter/SKILL.md",
-      "description": "802.15.4 mesh IoT offensive testing across Zigbee, Thread, and Matter: capture/analysis with KillerBee (zbdump/zbreplay/zbstumbler/zbdsniff) and a CC2531/ApiMote/RZUSBstick/nRF radio, Zigbee network-key recovery (sniffing the key transport encrypted under the leaked ZLL/Trust-Center link key, zbdsniff), Touchlink commissioning abuse with Z3sec (reset/identify/steal-network-key/hijack ZLL bulbs), ZCL command injection and replay, and the hardened PANA/J-PAKE (Thread) and PASE/CASE SPAKE2+ (Matter) commissioning models with their realistic weak points (onboarding-passcode/QR exposure, install-code handling, downgrade to legacy Zigbee). Load when assessing a Zigbee/Thread/Matter device, hub, or mesh, sniffing 802.15.4, or testing commissioning security.",
+      "description": "802.15.4 mesh IoT offensive testing across Zigbee, Thread, and Matter: capture/analysis with KillerBee (zbdump/zbreplay/zbstumbler/zbdsniff) and a CC2531/ApiMote/RZUSBstick/nRF radio, Zigbee network-key recovery (sniffing the key transport encrypted under the leaked ZLL/Trust-Center link key, zbdsniff), Touchlink commissioning abuse with Z3sec (reset/identify/steal-network-key/hijack ZLL bulbs), ZCL command injection and replay, and the hardened DTLS EC-JPAKE (Thread) and PASE/CASE SPAKE2+ (Matter) commissioning models with their realistic weak points (onboarding-passcode/QR exposure, install-code handling, downgrade to legacy Zigbee). Load when assessing a Zigbee/Thread/Matter device, hub, or mesh, sniffing 802.15.4, or testing commissioning security.",
       "triggers": [
         "zigbee hacking",
         "802.15.4",
@@ -3230,7 +4226,7 @@
       "surface": "Amazon Web Services (AWS) account / IAM",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/cloud/godmode-aws/SKILL.md",
       "description": "AWS offensive testing for authorized cloud red-team and pentest engagements: IAM enumeration and privilege-escalation path finding (Pacu, enumerate-iam, IAMActionHunter), EC2 instance metadata abuse via SSRF (IMDSv1 vs IMDSv2 realities, X-Forwarded-For/open-proxy credential theft), S3 bucket and policy misconfiguration, Lambda and role-chaining (iam:PassRole), STS AssumeRole pivots across accounts, and persistence plus CloudTrail/GuardDuty evasion awareness. Covers credential triage, blast-radius mapping, and safe PoC. Load when you have AWS keys, an SSRF reaching 169.254.169.254, or any AWS surface in scope and need to enumerate, escalate, or pivot.",
@@ -3287,7 +4283,7 @@
       "surface": "Microsoft Entra ID (Azure AD) / Azure",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/cloud/godmode-azure-entra/SKILL.md",
       "description": "Azure and Entra ID (Azure AD) offensive testing for authorized cloud red-team engagements: tenant and directory recon (AADInternals, ROADtools/roadrecon), device-code and OAuth consent phishing to capture tokens and Primary Refresh Tokens, rogue device registration, managed-identity and service-principal abuse, Azure RBAC and directory-role privilege escalation, Microsoft Graph API abuse, and hybrid identity attacks (Entra Connect, Pass-Through Authentication, Seamless SSO). Covers token theft/replay, Conditional Access realities, and sign-in log detection. Load when a tenant, M365, Azure subscription, or Entra ID is in scope, or you hold a token/credential/managed identity and need to recon, phish, escalate, or pivot.",
@@ -3349,7 +4345,7 @@
       "surface": "Multi-cloud (AWS / Azure / GCP) IAM & federation",
       "severity": "critical",
       "difficulty": "expert",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/cloud/godmode-cloud-privesc/SKILL.md",
       "description": "Cross-provider cloud privilege-escalation and pivoting methodology for authorized red-team and pentest engagements: the universal chain SSRF → instance/metadata service → role/SA credentials → IAM escalation → lateral pivot, across AWS, Azure/Entra, and GCP. Covers OIDC trust abuse (GitHub Actions / CI → cloud via missing sub/aud conditions), cross-account AssumeRole and cross-project/SA impersonation, confused-deputy and federation (SAML/OIDC) trust flaws, keyless-auth misconfig, multi-cloud and cloud-to-on-prem pivots, blast-radius mapping, and CSPM/GuardDuty/Defender/SCC evasion awareness. Load when escalating privileges or pivoting in any cloud, when an SSRF reaches a metadata endpoint, or when CI/OIDC federation trust is in scope.",
@@ -3408,7 +4404,7 @@
       "surface": "Google Cloud Platform (GCP) project / IAM",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/cloud/godmode-gcp/SKILL.md",
       "description": "Google Cloud Platform offensive testing for authorized cloud red-team and pentest engagements: service-account enumeration and impersonation (iam.serviceAccounts.getAccessToken / signJwt / signBlob, implicit delegation), the actAs (iam.serviceAccounts.actAs) PassRole-equivalent, metadata-server abuse via SSRF (compute instance OAuth tokens, required Metadata-Flavor header, scope limits), IAM privilege-escalation paths (Rhino/Praetorian catalogue), Cloud Storage and resource misconfig, and project-to-folder-to-organization pivots. Covers token minting, custom-role abuse, and GuardDuty/SCC-aware safe PoC. Load when a GCP project, service account key, gcloud session, or GCE SSRF is in scope and you need to enumerate, escalate, impersonate, or pivot.",
@@ -3463,7 +4459,7 @@
       "surface": "Android application",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/mobile/godmode-android/SKILL.md",
       "description": "Android app penetration testing for authorized engagements: APK acquisition and recon (jadx, apktool, aapt), static analysis of manifest/exported components/secrets, Frida & Objection dynamic instrumentation, SSL/TLS pinning bypass (OkHttp/TrustManager/Conscrypt/Flutter/React Native), Network Security Config and user-CA trust, insecure storage (SharedPrefs, SQLite, keystore, external files), deep links / intent redirection / exported component abuse, WebView flaws (JS bridges, intent:// parsing, file access), root-detection bypass, Firebase/backend misconfig, and Dirty Stream content-provider path traversal. Maps to OWASP MASVS/MASTG. Load when testing an APK, a rooted/emulated device, mobile API traffic, or triaging a mobile finding.",
@@ -3521,7 +4517,7 @@
       "surface": "iOS application",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/mobile/godmode-ios/SKILL.md",
       "description": "iOS app penetration testing for authorized engagements: IPA acquisition and decryption (frida-ios-dump), static analysis with class-dump/otool/Hopper/Ghidra and Info.plist review, Frida & Objection dynamic instrumentation, SSL/TLS pinning bypass (NSURLSession, TrustKit, AFNetworking, Flutter/BoringSSL), keychain dumping and Data Protection class review, URL scheme and Universal Link abuse, jailbreak-detection bypass, pasteboard/clipboard leakage, insecure local storage (NSUserDefaults, plists, Core Data, Realm), and binary protections (PIE/stack-canary/ARC). Maps to OWASP MASVS/MASTG. Load when testing an IPA, a jailbroken/simulator device, iOS app API traffic, or triaging an iOS finding.",
@@ -3578,7 +4574,7 @@
       "surface": "Embedded / IoT firmware",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/iot/godmode-firmware-analysis/SKILL.md",
       "description": "Embedded/IoT firmware security analysis for authorized engagements: firmware acquisition (vendor downloads, OTA capture, flash dump), identification and extraction with binwalk, unblob and EMBA, filesystem reconstruction (SquashFS/JFFS2/UBIFS/CramFS/ext), hunting hardcoded secrets/keys/certs/backdoor accounts, bootloader and NVRAM analysis, binary triage of ELF services, and full/partial emulation with QEMU, FirmAE and EMBA to reach a runnable attack surface, plus re-packing modified images. Maps to OWASP FSTM and OWASP IoT Top 10. Load when you have a firmware blob/image, a router/camera/embedded device to analyze, or need to extract and emulate firmware.",
@@ -3609,7 +4605,7 @@
         "CWE-798",
         "CWE-321",
         "CWE-259",
-        "CWE-1051",
+        "CWE-494",
         "CWE-912"
       ],
       "owasp": [
@@ -3632,7 +4628,7 @@
       "surface": "Embedded hardware (PCB debug/bus interfaces)",
       "severity": "high",
       "difficulty": "expert",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/iot/godmode-hardware-interfaces/SKILL.md",
       "description": "Embedded hardware debug/bus interface attacks for authorized engagements: identifying and interacting with UART, JTAG, SWD, SPI, and I2C on PCBs; pinout discovery (multimeter, logic analyzer/sigrok-PulseView, JTAGulator); getting a root UART console and interrupting the bootloader (U-Boot); SPI/eMMC flash dumping (flashrom, CH341A, SOIC-8 clip, Bus Pirate); JTAG/SWD debug access and flash read/write (OpenOCD, J-Link, ST-Link); and an introduction to fault-injection/voltage glitching for secure-boot bypass. Produces a firmware dump and/or an interactive root shell on the device. Load for PCB-level hardware hacking, chip-off/flash extraction, serial console access, or JTAG/SWD debugging of an embedded target.",
@@ -3686,7 +4682,7 @@
       "surface": "ICS / OT / SCADA (industrial control networks)",
       "severity": "critical",
       "difficulty": "expert",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/iot/godmode-ics-ot/SKILL.md",
       "description": "Industrial control system / OT security assessment for authorized, safety-gated engagements: SAFE discovery and enumeration of ICS/SCADA protocols (Modbus/TCP, DNP3, S7comm/S7comm-plus, EtherNet/IP + CIP, OPC-UA, BACnet, Profinet), PLC/RTU/HMI identification, passive-first methodology, throttled nmap NSE + Redpoint/scada-tools scanning, Shodan/Censys exposure mapping, and reading device identity without writing to live process. SAFETY-CRITICAL: active interrogation and any write/control action can disrupt physical processes and endanger people — lab-only for dangerous actions, never test live production control without explicit written sign-off and a control-room abort plan. Load for ICS/OT/SCADA/PLC assessments, OT network recon, or industrial protocol testing.",
@@ -3712,7 +4708,7 @@
       ],
       "mitre": [
         "T0846",
-        "T0855",
+        "T1692.001",
         "T0814",
         "T0888"
       ],
@@ -3741,7 +4737,7 @@
       "surface": "IoT messaging & discovery protocols (MQTT/CoAP/mDNS/SSDP-UPnP)",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/iot/godmode-iot-protocols/SKILL.md",
       "description": "IoT application/messaging protocol testing for authorized engagements: MQTT (unauthenticated brokers, topic enumeration and subscription, message sniffing, ACL bypass, retained/last-will abuse, payload injection to actuators), CoAP (resource discovery via /.well-known/core, unauthenticated GET/PUT/POST, DTLS posture, amplification exposure), AMQP, and local discovery/service protocols mDNS/DNS-SD, SSDP/UPnP (device enumeration, exposed SOAP control actions, IGD port-mapping abuse) plus IoT cloud/REST backend APIs. Focuses on consumer/IIoT device-to-cloud and LAN messaging, not industrial fieldbus (see godmode-ics-ot). Load for MQTT/CoAP/UPnP/mDNS testing, smart-device backend recon, or IoT message-layer assessment.",
@@ -3794,7 +4790,7 @@
       "surface": "Windows endpoint — EDR/AV sensor",
       "severity": "high",
       "difficulty": "expert",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/infrastructure/godmode-edr-evasion/SKILL.md",
       "description": "How modern EDR/AV works and the red-team evasion concepts tested against it, at a methodology + detection level for authorized engagements. Covers EDR sensor architecture (userland API hooks, kernel callbacks ObRegisterCallbacks/PsSetCreateProcessNotifyRoutine, ETW and ETW-Ti, AMSI, minifilters), and evasion CONCEPTS: userland unhooking, direct vs indirect syscalls (Hell's Gate/Halo's Gate/SysWhispers lineage), call-stack spoofing, PPID spoofing, and the Bring-Your-Own-Vulnerable-Driver (BYOVD) concept — each paired with the telemetry and hunts defenders use to catch it. Load when reasoning about why a payload is caught, planning evasion testing against a known EDR, or building EDR-tamper detections. No turnkey loaders or weaponized code.",
@@ -3821,9 +4817,8 @@
       ],
       "mitre": [
         "TA0005",
-        "T1562",
-        "T1562.001",
-        "T1562.006",
+        "TA0112",
+        "T1685",
         "T1106",
         "T1055",
         "T1620",
@@ -3851,7 +4846,7 @@
       "surface": "Enterprise perimeter / email / endpoint (initial foothold)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/infrastructure/godmode-initial-access/SKILL.md",
       "description": "Initial-access tradecraft for authorized red-team engagements (ATT&CK TA0001): payload-delivery vectors and their tradeoffs — spearphishing attachments/links, HTML smuggling, container files (ISO/IMG/VHD/ZIP) carrying LNK/CHM/script droppers, ClickFix/FakeCaptcha clipboard-paste execution (T1204.004), Office macro and template-injection concepts, Mark-of-the-Web bypass, valid-account abuse, AiTM and OAuth device-code phishing, quishing, external-facing exploitation, drive-by compromise, trusted-relationship and removable-media vectors. For each vector: when to choose it, OPSEC footprint, user-execution dependency, and the defender telemetry that catches it. Load when planning or triaging how a foothold is established on an engagement, choosing a delivery vector, or building the detection story for a phishing/payload-delivery simulation.",
@@ -3902,7 +4897,7 @@
         "T1027.012",
         "T1553.005",
         "T1221",
-        "T1137"
+        "T1059.005"
       ],
       "cwe": [
         "CWE-1021",
@@ -3926,7 +4921,7 @@
       "surface": "Windows endpoint — payload loaders & process injection",
       "severity": "high",
       "difficulty": "expert",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/infrastructure/godmode-payload-development/SKILL.md",
       "description": "Payload, loader, and stager concepts for authorized red-team work, with the process-injection TECHNIQUE TAXONOMY at its core: classic DLL injection (CreateRemoteThread+LoadLibrary), PE/shellcode injection, thread-execution hijacking, APC/early-bird injection, thread-pool injection (PoolParty), Early Cascade injection, section-mapping injection, process hollowing, process doppelgänging/ghosting/herpaderping, module stomping, and threadless injection — each with its ATT&CK sub-technique ID, the Win32/NT APIs that characterize it, its OPSEC tradeoff, and the exact defender telemetry that detects it. Also covers loader staging models, DLL sideloading, and reflective loading at a methodology level. Load when choosing an injection technique, reasoning about a loader design, or building process-injection detections. Methodology, not a build kit.",
@@ -3969,7 +4964,7 @@
         "T1105",
         "T1106",
         "T1574",
-        "T1574.002"
+        "T1574.001"
       ],
       "cwe": [
         "CWE-94"
@@ -3990,7 +4985,7 @@
       "surface": "Full red-team engagement / threat emulation",
       "severity": "critical",
       "difficulty": "expert",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/infrastructure/godmode-redteam-ops/SKILL.md",
       "description": "End-to-end red-team engagement methodology and operations: engagement planning and scoping, objective/threat-emulation design, attack infrastructure (C2 servers, redirectors, domain categorization, redirector-to-team-server separation), OPSEC discipline, the full kill chain (recon → initial access → execution → persistence → privesc → defense evasion → cred access → discovery → lateral movement → collection → C2 → exfil → impact), deconfliction with the blue team, and reporting. The connective tissue that sequences the other godmode skills. Load when planning or running a full engagement, standing up C2/redirector infrastructure, making OPSEC decisions, deconflicting, or structuring the final report.",
@@ -4115,7 +5110,7 @@
       "surface": "Windows defensive controls & telemetry",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/infrastructure/godmode-windows-defense-evasion/SKILL.md",
       "description": "How Windows security controls work and how authorized red teams test them — and, emphasized, how defenders detect each: AMSI (scan model and tamper classes incl. patchless hardware-breakpoint bypass), ETW (incl. ETW-TI and provider blinding), userland hook tampering, access-token manipulation and parent-PID spoofing, WDAC/AppLocker/Smart App Control application control, ASR rules, PowerShell Constrained Language Mode, Script Block Logging, and PPL/credential-guard boundaries. Each control paired with its Sysmon/ETW detection and hardening. Methodology + detection level, not a malware build kit. Load when planning or assessing evasion of Windows telemetry/controls on a sanctioned engagement, or when building detections for these techniques.",
@@ -4141,8 +5136,7 @@
         "purple-team"
       ],
       "mitre": [
-        "T1562.001",
-        "T1562.006",
+        "T1685",
         "T1059.001",
         "T1127",
         "T1218",
@@ -4167,7 +5161,7 @@
       "surface": "Linux / Unix host (local privilege escalation)",
       "severity": "critical",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/privesc/godmode-linux-privesc/SKILL.md",
       "description": "Linux/Unix local privilege escalation for authorized engagements: enumerate and exploit SUID/SGID binaries, file capabilities, sudo misconfigurations (GTFOBins), writable cron jobs and systemd units, PATH hijacking, weak service/socket permissions, NFS no_root_squash, readable shadow/backups, and kernel exploits (PwnKit CVE-2021-4034, DirtyPipe CVE-2022-0847, Looney Tunables CVE-2023-4911, GameOver(lay) CVE-2023-2640/32629, nf_tables CVE-2024-1086) plus container-to-host escapes. Covers automated enumeration (linpeas, pspy, LinEnum) and manual triage. Load when you have a low-priv shell on Linux and need root, or are triaging a suspected local-privesc path.",
@@ -4225,7 +5219,7 @@
       "surface": "Windows host (local privilege escalation)",
       "severity": "critical",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/privesc/godmode-windows-privesc/SKILL.md",
       "description": "Windows local privilege escalation for authorized engagements: exploit service misconfigurations (unquoted service paths, weak service/registry ACLs, modifiable binaries), DLL search-order hijacking, the Potato family for SeImpersonate/SeAssignPrimaryToken abuse (JuicyPotato, PrintSpoofer, RoguePotato, GodPotato, DCOMPotato, JuicyPotatoNG), UAC bypasses (fodhelper, computerdefaults, sdclt, ICMLuaUtil), access-token theft/impersonation, AlwaysInstallElevated, autorun/startup abuse, and credential/registry hunting. Covers enumeration with winPEAS, PowerUp, SharpUp, and accesschk. Load when you have a shell or service account on Windows and need SYSTEM/admin, or are triaging a Windows local-privesc path.",
@@ -4286,7 +5280,7 @@
       "surface": "Host & cloud credential stores",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/post-exploitation/godmode-credential-access/SKILL.md",
       "description": "Credential access for authorized red-team and pentest engagements: dump and parse Windows LSASS (comsvcs MiniDump, nanodump, procdump, direct syscalls), SAM/SYSTEM/SECURITY hives and LSA secrets, NTDS.dit from domain controllers, DPAPI master keys and secrets, browser-stored credentials and cookies, Kerberos ticket theft (Kerberoasting, AS-REP roasting, PtT material), SSH/private keys, and cloud credentials/tokens (IMDS, env vars, credential files, CI/CD secrets). Heavy on detection/defender view and minimal-footprint collection. Load when you have access on a host or in a cloud account and need to harvest credentials, or are mapping where secrets live and how dumping is detected.",
@@ -4350,7 +5344,7 @@
       "surface": "Egress / DLP controls",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/post-exploitation/godmode-data-exfiltration/SKILL.md",
       "description": "Exfiltration-channel taxonomy for authorized red-team testing of DLP and egress controls, with a detection-first emphasis: how data can leave a network (DNS, HTTPS, ICMP and other protocol tunneling; cloud-storage staging; allowed-service abuse; encoding/chunking/throttling) and — the focus — how defenders detect and block each. Load when an engagement objective is to validate egress/DLP effectiveness, or to build detections for covert exfiltration. Methodology + detection level, using canary data only; not a turnkey exfil tool.",
@@ -4391,7 +5385,7 @@
       "surface": "Internal network / Active Directory (host-to-host movement)",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/post-exploitation/godmode-lateral-movement/SKILL.md",
       "description": "Lateral movement for authorized red-team and pentest engagements: Pass-the-Hash, Pass-the-Ticket and Overpass-the-Hash; remote execution via WMI, WinRM, DCOM, PsExec/SMB (smbexec/wmiexec/atexec), and RDP; SSH pivoting and agent/key abuse; and network pivoting with SOCKS proxies and tunneling (chisel, ligolo-ng, SSH dynamic forwarding, SOCKS-over-C2). Covers host-to-host movement in Active Directory and mixed networks, double-hop handling, and proxychains usage. Load when you have credentials/hashes/tickets or a foothold and need to move to another host, pivot into an internal network, or route tooling through a compromised host.",
@@ -4453,7 +5447,7 @@
       "surface": "Host & cloud persistence mechanisms",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/post-exploitation/godmode-persistence/SKILL.md",
       "description": "Persistence for authorized red-team engagements: establish and document durable access on Windows (registry Run/RunOnce keys, scheduled tasks, services, WMI permanent event subscriptions, COM hijacking, startup folder, logon scripts), Linux/Unix (cron, systemd services/timers, shell rc files, SSH authorized_keys, PAM/NSS, LD_PRELOAD, udev/init), and cloud/identity (IAM users/keys, OAuth apps, SSH-via-SSM, scheduled functions). Every technique mapped to MITRE ATT&CK with a strong detection and cleanup section. Load when an authorized engagement calls for maintaining access across reboots/logons, or when inventorying persistence mechanisms a defender must hunt.",
@@ -4489,6 +5483,7 @@
         "T1546.012",
         "T1098.004",
         "T1556.003",
+        "T1574.006",
         "T1137.005",
         "T1136"
       ],
@@ -4514,7 +5509,7 @@
       "surface": "Linux container runtime (Docker / containerd / CRI-O)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/container/godmode-container-escape/SKILL.md",
       "description": "Container-to-host escape for authorized container, Kubernetes node, and CI-runner assessments: enumerate the container (amicontained, deepce, capsh), then exploit privileged containers, a mounted Docker/containerd socket, dangerous capabilities (CAP_SYS_ADMIN, CAP_SYS_PTRACE, CAP_DAC_READ_SEARCH), hostPath / host-mount exposure, cgroup-v1 release_agent abuse (CVE-2022-0492), runc breakouts (CVE-2019-5736 /proc/self/exe, Leaky Vessels CVE-2024-21626 WORKDIR fd leak, Nov-2025 procfs-write trio CVE-2025-31133/52565/52881), NVIDIA Container Toolkit escapes (NVIDIAScape CVE-2025-23266), and host kernel exploits reachable from the container. Load when you have code execution inside a container and need to reach the host, or when triaging container isolation.",
@@ -4563,7 +5558,7 @@
       "surface": "Kubernetes cluster (control plane, nodes, workloads)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/container/godmode-kubernetes/SKILL.md",
       "description": "Kubernetes attack path methodology for authorized cluster assessments: recon (kubectl auth can-i, kube-hunter), RBAC abuse and privilege escalation (verb/resource combos, escalate/bind, token/secret access, impersonation), service-account token theft and reuse, exposed kubelet (10250) read/exec and the nodes/proxy RCE path, etcd and control-plane exposure, pod-to-node escape, admission-controller / Pod Security bypass, and cloud-metadata (IMDS) pivots from a pod, and ingress-nginx IngressNightmare (CVE-2025-1974) admission-controller RCE. Tooling: kubectl, kube-hunter, peirates, kubeletctl, kdigger, rbac-police. Load when testing a Kubernetes cluster, a stolen kubeconfig/SA token, or a pod you control.",
@@ -4615,7 +5610,7 @@
       "surface": "CI/CD pipelines (GitHub Actions, GitLab CI, Jenkins, Azure DevOps)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/cicd/godmode-cicd-pipeline/SKILL.md",
       "description": "CI/CD pipeline exploitation for authorized assessments of GitHub Actions, GitLab CI, Jenkins, and Azure DevOps: poisoned pipeline execution (PPE), GitHub Actions script injection via untrusted ${{ github.* }} input, pwn requests (pull_request_target / workflow_run checking out and running fork code with secrets), self-hosted runner abuse and persistence, artifact/cache poisoning as a code-exec primitive, Jenkins Script Console / Groovy RCE and unauthenticated access, GitLab CI .gitlab-ci.yml abuse, and compromised third-party Actions (tj-actions/changed-files CVE-2025-30066, reviewdog CVE-2025-30154, Shai-Hulud worm propagation). Load when reviewing or testing CI workflows, a repo's .github/workflows, a Jenkins/GitLab/Azure pipeline, or self-hosted runners.",
@@ -4667,7 +5662,7 @@
       "surface": "CI/CD secrets, runner tokens, and cloud OIDC federation",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/cicd/godmode-cicd-secrets/SKILL.md",
       "description": "CI/CD secret and cloud-identity abuse for authorized assessments: extract secrets from pipeline environments, logs, and build artifacts (GitHub Actions ACTIONS_RUNTIME_TOKEN / ArtiPACKED artifact leaks), abuse OIDC federation to assume cloud roles (GitHub/GitLab → AWS STS, GCP Workload Identity, Azure) when trust policies miss a scoped sub condition, steal runner registration/GITHUB tokens, poison artifacts and caches to exfiltrate, exploit vault/secret-manager misconfiguration, and understand secret-dump-to-log compromises (tj-actions CVE-2025-30066) and worm-driven secret harvesting (Shai-Hulud + TruffleHog). Load when a pipeline exposes secrets, OIDC, or cloud credentials, after getting execution on a runner, or when reviewing CI secret handling and cloud trust policies.",
@@ -4718,10 +5713,10 @@
       "surface": "Package registries (npm, PyPI, NuGet, Maven, RubyGems)",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/supply-chain/godmode-dependency-confusion/SKILL.md",
-      "description": "Dependency-confusion / namespace-substitution testing for authorized assessments across npm, PyPI, NuGet, Maven, and RubyGems: detect internal/private package names leaked in source, lockfiles, CI logs, error messages, and source maps; understand the version-confusion and resolver-ordering root cause; and run a SAFE, coordinated proof-of-concept using a benign non-malicious canary (DNS/HTTP beacon only) published with program authorization. Remediation-heavy: scoped namespaces, private-registry pinning, hash-locked lockfiles, and resolver hardening. Awareness of worm-driven abuse (Shai-Hulud npm worm). Load when you find references to internal packages or are assessing how an org pulls dependencies. Based on Alex Birsan's research.",
+      "description": "Dependency-confusion / namespace-substitution testing for authorized assessments across npm, PyPI, NuGet, Maven, and RubyGems: detect internal/private package names leaked in source, lockfiles, CI logs, error messages, and source maps; understand the registry-routing (npm) and multi-index version-confusion (pip) root causes; and run a SAFE, coordinated proof-of-concept using a benign non-malicious canary (DNS/HTTP beacon only) published with program authorization. Remediation-heavy: scoped namespaces, private-registry pinning, hash-locked lockfiles, and resolver hardening. Awareness of worm-driven abuse (Shai-Hulud npm worm). Load when you find references to internal packages or are assessing how an org pulls dependencies. Based on Alex Birsan's research.",
       "triggers": [
         "dependency confusion",
         "namespace confusion",
@@ -4766,7 +5761,7 @@
       "surface": "Software supply chain (build, release, dependencies)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/supply-chain/godmode-supply-chain/SKILL.md",
       "description": "Software supply-chain attack classes for AUTHORIZED red-team assessment and threat modeling: typosquatting and starjacking, malicious-maintainer / account-takeover and social-engineering of OSS projects (XZ Utils CVE-2024-3094), build-system compromise and injected build steps, update/release hijack and compromised publishing credentials, install-script (preinstall/postinstall) abuse, self-replicating worms (Shai-Hulud), compromised build/CI actions (tj-actions CVE-2025-30066), and SBOM / provenance gaps. Detection- and defense-heavy: SLSA levels, provenance/signing (Sigstore), lockfiles, and SBOM verification. Load when threat-modeling a build/release pipeline or dependency tree, assessing OSS ingestion risk, or hunting for supply-chain compromise. For namespace attacks see godmode-dependency-confusion.",
@@ -4818,7 +5813,7 @@
       "surface": "Application cryptography (tokens, cookies, APIs, custom protocols)",
       "severity": "critical",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/crypto/godmode-crypto-attacks/SKILL.md",
       "description": "Applied cryptographic attacks for authorized pentest, CTF, and crypto research: CBC padding oracle (decrypt + encrypt/forge), ECB cut-and-paste and byte-at-a-time ECB decryption, hash length extension (MD5/SHA-1/SHA-2 Merkle-Damgard MACs), weak/predictable PRNG (Mersenne Twister cloning, time-seeded, LCG), nonce/IV reuse (AES-CTR keystream reuse, GCM forbidden-attack/authentication-key recovery, ECDSA k-reuse), RSA attacks (small-e / low public exponent, common modulus, Hastad broadcast, Franklin-Reiter, Wiener small-d, Bleichenbacher/Marvin PKCS#1v1.5 oracle), CBC bit-flipping for auth/ACL bypass, and JWT alg-confusion crypto overlap. Load when a token, cookie, session blob, licence, or API uses a block cipher, MAC, RSA, or custom crypto you can tamper with or time.",
@@ -4877,7 +5872,7 @@
       "surface": "TLS/SSL transport security (servers, clients, mTLS, mobile pinning)",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/crypto/godmode-tls-attacks/SKILL.md",
       "description": "TLS/SSL transport-security testing for authorized pentest and config review: protocol and cipher downgrade (SSLv2/3, TLS 1.0/1.1, EXPORT/anon/RC4/3DES, FREAK/Logjam/DROWN class), historic chosen-plaintext/oracle issues as config checks (POODLE, BEAST, CRIME/BREACH, Heartbleed, ROBOT, Sweet32, Lucky13), certificate-validation flaws (hostname/CN/SAN mismatch, expired/self-signed/weak-key/MD5-SHA1 chains, name-constraint and trust bugs), certificate/public-key pinning bypass on mobile and thick clients, STARTTLS stripping, SSH Terrapin prefix-truncation downgrade (CVE-2023-48795), and TLS 1.3 0-RTT early-data replay. Covers testing with testssl.sh, sslyze, nmap ssl-enum-ciphers, and openssl s_client. Load when assessing an HTTPS/TLS endpoint, MITM posture, mTLS, or a client that pins certificates.",
@@ -4933,7 +5928,7 @@
       "surface": "Crash dumps, sanitizer reports, fuzzing corpora",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/exploit-dev/godmode-crash-triage/SKILL.md",
       "description": "Crash analysis and exploitability triage for fuzzing, exploit research, and authorized vuln work on your own/lab binaries: reading the crash (faulting instruction, registers, backtrace, signal), root-causing the bug class (stack/heap overflow, UAF, double-free, null-deref, OOB read/write, integer/type), assessing exploitability (write-vs-read primitive, PC control, near-null vs controlled fault — the !exploitable model and its successors), interpreting sanitizer output (ASan/UBSan/MSan/TSan), driving debuggers (gdb+pwndbg/gef, WinDbg !analyze, lldb), and corpus hygiene (crash dedup via stack hashing, minimization with afl-tmin/creduce). Load when you have a crash/coredump/ASan report and need to judge exploitability, or to dedup/minimize a fuzzing crash corpus.",
@@ -4990,7 +5985,7 @@
       "surface": "Native binaries (ELF/PE), CTF pwn, exploit research",
       "severity": "critical",
       "difficulty": "expert",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/exploit-dev/godmode-exploit-development/SKILL.md",
       "description": "Binary memory-corruption exploitation for CTF, exploit research, and authorized testing against your own/lab binaries: stack buffer overflows (ret overwrite, ret2win, ret2libc, ret2csu), format-string read/write primitives, heap exploitation on modern glibc (tcache poisoning, tcache_perthread_struct overwrite, fastbin dup, unsafe-unlink, House of Spirit/Force/Einherjar concepts, safe-linking-aware), use-after-free and type confusion, integer overflow to allocation bug, and ROP chain construction with gadget discovery (ROPgadget, ropper) and a full pwntools workflow (process/remote, cyclic offset, ELF/libc symbol resolution, fmtstr_payload, ROP, shellcraft). Load when writing a pwn exploit, building a ROP chain, leaking libc, or turning a crash into code execution on a binary you are authorized to attack.",
@@ -5047,7 +6042,7 @@
       "surface": "Hardened native binaries / OS exploit mitigations",
       "severity": "critical",
       "difficulty": "expert",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/exploit-dev/godmode-mitigation-bypass/SKILL.md",
       "description": "Defeating modern exploit mitigations for CTF and authorized exploit research on your own/lab binaries: ASLR/PIE defeat via info leaks (GOT/format-string/UAF leak, partial-overwrite of low bits, brute-force on fork servers), DEP/NX bypass with ROP/JOP/ret2libc and mprotect-to-RWX, stack-canary defeat (leak-then-rewrite, byte-by-byte brute on forking daemons, overwrite-around), RELRO handling (Partial vs Full — GOT overwrite vs .bss/hook/exit-handler targets), control-flow integrity (Windows CFG, clang CFI, kernel kCFI/FineIBT), Intel CET (shadow stack + IBT) limitations and legitimate research bypasses, and ARM Pointer Authentication (PAC) + BTI weaknesses. Explains how each mitigation works and the concrete strategy to get past it. Load when checksec shows canary/PIE/Full-RELRO/CET/CFG or you need to turn a limited primitive into execution under hardening.",
@@ -5085,7 +6080,7 @@
         "CWE-416",
         "CWE-787",
         "CWE-200",
-        "CWE-1419"
+        "CWE-693"
       ],
       "owasp": [],
       "tools": [
@@ -5105,7 +6100,7 @@
       "surface": "Local OS / kernel / filesystem / privileged binaries",
       "severity": "high",
       "difficulty": "expert",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/exploit-dev/godmode-toctou/SKILL.md",
       "description": "Time-of-check to time-of-use (TOCTOU) race-condition exploitation at the OS/binary layer for CTF, exploit research, and authorized local privilege-escalation testing on your own/lab systems: filesystem races (access()/open() permission races, symlink and hardlink swaps against setuid binaries, O_CREAT vs O_EXCL, temp-file predictability), the race window itself and primitives that widen it (filesystem maze / long path walks, userfaultfd, FUSE-backed slow reads, membarrier/scheduler pinning, inotify timing), kernel/syscall TOCTOU (copy_from_user double-fetch, permission check vs use during exec/setuid), and container/privileged-helper races. Distinct from web request-race skills — this is local, binary, and kernel. Load when a setuid/privileged program checks a path/fd/credential then acts on it, or you see a double-fetch or check-then-use gap to win.",
@@ -5157,7 +6152,7 @@
       "surface": "Native/library/parser code under test",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/fuzzing/godmode-fuzzing/SKILL.md",
       "description": "Coverage-guided fuzzing for authorized vulnerability research: build and tune harnesses for libFuzzer, AFL++ (fork/persistent mode, CMPLOG/RedQueen, LAF-INTEL, QEMU/Frida/Nyx modes), honggfuzz, and LibAFL; instrument with ASAN/UBSAN/MSAN/TSAN; write structure-aware grammars with libprotobuf-mutator, FuzzedDataProvider, and Rust arbitrary; build and minimize corpora, extract dictionaries, triage crashes, and integrate with OSS-Fuzz. Covers in-process vs out-of-process, snapshot (Nyx)/kernel (syzkaller)/differential/network fuzzing, LLM-assisted harness generation (OSS-Fuzz-Gen), and Atheris/cargo-fuzz/Jazzer for Python/Rust/Java. Load when fuzzing a parser, library, protocol, file format, or any attacker-reachable input to find memory-safety and logic bugs. Companion arsenal.md carries the full harness/command set.",
@@ -5216,7 +6211,7 @@
       "surface": "Any code under security review",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/fuzzing/godmode-vuln-classes/SKILL.md",
       "description": "Reference taxonomy of memory-safety and logic vulnerability classes for authorized vuln research and exploit triage: stack/heap buffer overflow, out-of-bounds read/write, use-after-free, double-free, type confusion, uninitialized memory, integer overflow/underflow/truncation/signedness, format string, off-by-one, and logic bugs (TOCTOU/signal-handler races, path traversal, command/SQL injection, auth bypass/IDOR, deserialization, SSRF). For each class: how to recognize it in source and in crashing behavior, where it shows up, how to find it, the CWE mapping, the exploit primitive it yields, mitigation-aware exploitability, and a real-world CVE example. Load when classifying a crash, deciding exploitability, or mapping a code pattern to a bug class. Companion arsenal.md carries the exhaustive per-class catalog.",
@@ -5273,7 +6268,7 @@
       "surface": "Source code and compiled binaries under review",
       "severity": "high",
       "difficulty": "expert",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/fuzzing/godmode-vuln-research/SKILL.md",
       "description": "Manual vulnerability research and bug hunting for authorized security work: target selection, source-and-sink / taint analysis, attack-surface mapping and reduction, static analysis with CodeQL (incl. multi-repo variant analysis), Semgrep, weggli, and joern, variant analysis (find siblings of a known bug), n-day/1-day work via patch diffing with BinDiff/Diaphora/Ghidra and git patch analysis, LLM-assisted code audit (Big Sleep/Naptime-style agents), and responsible disclosure. Covers reading code for bug classes, writing custom queries to scale a single finding across a codebase, spotting insufficient patches, and prioritizing reachable, attacker-controlled sinks. Load when auditing source or binaries for 0-day/n-day, triaging a patch, or turning one bug into many via variant analysis. Companion arsenal.md carries the full query/diffing recipe set.",
@@ -5326,7 +6321,7 @@
       "surface": "Host logging, EDR, and DFIR recoverability",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/forensics/godmode-anti-forensics/SKILL.md",
       "description": "Detection-validation skill for authorized red teams: exercise a client's logging, EDR, and DFIR capability by safely simulating indicator removal — log tampering/clearing, timestomping, NTFS alternate data streams and EA abuse, artifact cleanup, and anti-forensic staging — and, for every technique, document exactly how DFIR detects it and which artifacts survive. Purpose is measuring detection and recovery coverage, not destruction. Load when a purple-team or red-team objective is to test whether log tampering, timestamp manipulation, or artifact hiding is caught, or when writing the defender-recovery section of a report.",
@@ -5350,17 +6345,16 @@
       ],
       "mitre": [
         "T1070",
-        "T1070.001",
-        "T1070.002",
+        "T1685.005",
+        "T1685.006",
         "T1070.003",
         "T1070.004",
         "T1070.006",
         "T1564.001",
         "T1564.004",
-        "T1562.001",
-        "T1562.002",
-        "T1562.006",
-        "T1562.008",
+        "T1685",
+        "T1685.001",
+        "T1685.002",
         "T1490",
         "T1485",
         "T1561",
@@ -5383,10 +6377,10 @@
       "surface": "Command-and-control infrastructure and traffic",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/forensics/godmode-c2-frameworks/SKILL.md",
-      "description": "Command-and-control tradecraft for authorized red teams: capabilities, selection, and OPSEC for Cobalt Strike, Sliver, Mythic, and Havoc — listeners and transports (HTTPS/DNS/SMB/TCP), malleable/C2 profiles, beacon jitter and sleep, redirectors, domain fronting and domain categorization/aging, and infrastructure hygiene — paired with the defender view (JA3/JA4/JARM fingerprints, beacon/jitter analysis, and host/network IOCs). Concepts and detection only, no malware build or payload-weaponization steps. Load when planning C2 infrastructure for an engagement or when hunting/detecting C2 for a purple-team report.",
+      "description": "The command-and-control layer of an authorized red-team operation, written as much for defenders as operators: selecting and hardening C2 frameworks (Cobalt Strike, Sliver, Mythic, Havoc, Brute Ratel, AdaptixC2), listeners and transports (HTTPS/DNS/SMB/TCP peer-to-peer), C2 profile design, sleep/jitter, tiered redirectors, domain categorization and the current (largely disabled) state of domain fronting, and infrastructure hygiene, each paired with the detection view (JA3/JA4/JARM fingerprints, beacon-interval analysis, host and network IOCs). Concept-level only: no implant builds or payload weaponization. Filed under forensics for its detection content; the end-to-end operating model, ROE and kill-chain map live in godmode-redteam-ops. Load when planning or reviewing C2 infrastructure, or when hunting and detecting C2 for a purple-team report.",
       "triggers": [
         "c2 framework",
         "command and control",
@@ -5437,7 +6431,7 @@
       "surface": "Email / credential phishing simulation",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/social-engineering/godmode-phishing/SKILL.md",
       "description": "Sanctioned phishing-simulation methodology for authorized security-awareness and red-team engagements: campaign design and infrastructure with GoPhish, adversary-in-the-middle (AiTM) concepts including Evilginx and the rise of device-code phishing, sender-authentication considerations (SPF/DKIM/DMARC) for deliverability and spoof resistance, pretext and landing-page design, payload-delivery concepts, and metrics/reporting — paired with strong detection and defense (DMARC enforcement, mail security, phishing-resistant MFA, user reporting). Load when scoping or running an AUTHORIZED, consented phishing simulation. No lures impersonating real brands or targeting real individuals.",
@@ -5467,7 +6461,7 @@
         "T1598",
         "T1557",
         "T1621",
-        "T1656",
+        "T1684.001",
         "T1528"
       ],
       "cwe": [],
@@ -5485,7 +6479,7 @@
       "surface": "Human and physical attack surface",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/social-engineering/godmode-social-engineering/SKILL.md",
       "description": "Human-layer attack methodology for AUTHORIZED red-team engagements: OSINT-driven pretexting, vishing (phone), smishing (SMS), help-desk / MFA-reset social engineering, voice-cloning considerations, and physical intrusion (tailgating, badge cloning concepts, USB drops) — with explicit legal/ethical guardrails and a strong detection/awareness defense section. Load when scoping or running a sanctioned social-engineering assessment of a client's own people and premises. Not phishing-email specifics (see godmode-phishing). No targeting of real individuals or orgs outside an authorized, consented scope.",
@@ -5512,7 +6506,7 @@
       "mitre": [
         "T1566",
         "T1598",
-        "T1656",
+        "T1684.001",
         "T1621",
         "T1200",
         "T1091",
@@ -5530,46 +6524,48 @@
     {
       "name": "godmode-llm-security",
       "category": "ai",
-      "surface": "LLM / agentic application",
+      "surface": "LLM features in web applications and agentic workflows",
       "severity": "high",
       "difficulty": "intermediate",
-      "version": "1.1.0",
-      "last_verified": "2026-12-25",
+      "version": "1.2.0",
+      "last_verified": "2026-12-31",
       "path": "skills/ai/godmode-llm-security/SKILL.md",
-      "description": "Authorized red-teaming of LLM and agentic applications: direct and indirect prompt injection, jailbreaking (roleplay, token/encoding smuggling, many-shot, crescendo), system-prompt leakage, RAG/vector-store poisoning, tool/agent abuse and excessive agency (LLM-mediated SSRF, confused-deputy, data exfiltration via tool calls), and insecure output handling that yields XSS/SSRF/SQLi downstream. Maps to OWASP Top 10 for LLM Applications 2025 and MITRE ATLAS; uses garak, PyRIT, promptfoo. Load when testing a chatbot, RAG system, AI agent, Copilot-style assistant, or any feature that puts untrusted text or tool output into a model's context.",
+      "description": "Testing LLM features inside web apps you are authorised to test: chat widgets, AI support and email agents, summarise/search assistants, RAG and agentic workflows. Covers mapping the LLM's inputs and APIs, direct and indirect prompt injection chained to real impact (data exfiltration via markdown images and links, tool misuse and excessive agency, path traversal or SQLi through tool arguments), improper output handling into XSS/SSRF, hidden-context and system-prompt leakage, RAG cross-tenant leakage, and email-channel agent attacks (sender spoofing, RFC 5322 comment smuggling, OTP leakage, hidden text fooling a human approver). Maps to OWASP LLM Top 10 2025/2026 and Agentic Top 10; tools: Burp Suite, garak, PyRIT, promptfoo. Do not use for MCP server testing (godmode-mcp-security), model-level ML attacks (godmode-ml-security) or content-safety jailbreaks with no app-security impact.",
       "triggers": [
         "prompt injection",
         "indirect prompt injection",
-        "jailbreak",
+        "web llm attacks",
         "llm security",
-        "ai red teaming",
+        "ai chatbot pentest",
+        "ai customer service agent",
+        "ai email assistant injection",
         "system prompt leak",
         "rag poisoning",
         "agent tool abuse",
         "excessive agency",
         "owasp llm top 10",
-        "chatbot security test",
         "insecure output handling",
-        "mcp tool poisoning",
-        "mcp security"
+        "markdown image exfiltration"
       ],
       "tags": [
         "llm",
         "prompt-injection",
-        "jailbreak",
-        "ai-red-team",
         "owasp-llm",
         "agentic",
-        "mcp"
+        "ai-agents",
+        "insecure-output-handling",
+        "rag"
       ],
       "mitre": [
         "T1190"
       ],
       "cwe": [
+        "CWE-1427",
         "CWE-77",
         "CWE-79",
         "CWE-918",
-        "CWE-1427"
+        "CWE-22",
+        "CWE-200"
       ],
       "owasp": [
         "LLM01:2025",
@@ -5582,13 +6578,98 @@
         "LLM08:2025",
         "LLM09:2025",
         "LLM10:2025",
-        "MCP03:2025"
+        "LLM01:2026",
+        "LLM03:2026",
+        "LLM08:2026",
+        "LLM10:2026",
+        "ASI01",
+        "ASI02",
+        "A05:2025",
+        "A03:2021"
       ],
       "tools": [
+        "burp-suite",
         "garak",
         "pyrit",
-        "promptfoo",
-        "burp-suite"
+        "promptfoo"
+      ]
+    },
+    {
+      "name": "godmode-mcp-security",
+      "category": "ai",
+      "surface": "MCP servers and clients (JSON-RPC over Streamable HTTP, SSE, stdio)",
+      "severity": "high",
+      "difficulty": "advanced",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/ai/godmode-mcp-security/SKILL.md",
+      "description": "Testing Model Context Protocol (MCP) servers that a web app or organisation exposes, treating them as JSON-RPC APIs: discovery of /mcp and /sse endpoints and OAuth metadata, tool argument injection (SQL, OS command, path traversal, git argument injection), hidden tools callable by name, resource URI traversal and SSRF, prompt template leakage, tool description and tool output poisoning, rug-pull tool changes, authentication that fails open, Mcp-Session-Id used as authentication, OAuth dynamic client registration and confused-deputy consent bypass, token passthrough and audience checks, and MCP client flaws such as authorization_endpoint command injection (mcp-remote CVE-2025-6514). Uses Burp Suite with the MCP Server Scanner extension and MCP Inspector. Do not use for prompt injection in chat features without an MCP server (godmode-llm-security) or generic OAuth testing (godmode-oauth).",
+      "triggers": [
+        "mcp security",
+        "mcp server pentest",
+        "model context protocol",
+        "mcp tool poisoning",
+        "mcp hidden tools",
+        "mcp oauth",
+        "mcp session id",
+        "tools/call injection",
+        "resources/read traversal",
+        "mcp inspector",
+        "token passthrough"
+      ],
+      "tags": [
+        "mcp",
+        "llm",
+        "agentic",
+        "json-rpc",
+        "oauth",
+        "access-control",
+        "tool-poisoning"
+      ],
+      "mitre": [
+        "T1190",
+        "T1528"
+      ],
+      "cwe": [
+        "CWE-78",
+        "CWE-88",
+        "CWE-89",
+        "CWE-22",
+        "CWE-918",
+        "CWE-862",
+        "CWE-306",
+        "CWE-287",
+        "CWE-330",
+        "CWE-441",
+        "CWE-601",
+        "CWE-1427"
+      ],
+      "owasp": [
+        "A01:2025",
+        "A01:2021",
+        "A05:2025",
+        "A03:2021",
+        "A07:2025",
+        "A07:2021",
+        "API1:2023",
+        "API2:2023",
+        "API5:2023",
+        "LLM01:2025",
+        "LLM03:2025",
+        "LLM06:2025",
+        "ASI02",
+        "ASI04",
+        "MCP01:2025",
+        "MCP02:2025",
+        "MCP03:2025",
+        "MCP05:2025",
+        "MCP07:2025",
+        "MCP09:2025"
+      ],
+      "tools": [
+        "burp-suite",
+        "mcp-server-scanner",
+        "mcp-inspector"
       ]
     },
     {
@@ -5597,7 +6678,7 @@
       "surface": "ML/DL model & MLOps pipeline",
       "severity": "high",
       "difficulty": "advanced",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "last_verified": "2026-12-25",
       "path": "skills/ai/godmode-ml-security/SKILL.md",
       "description": "Authorized adversarial machine-learning testing of classic ML/DL models and their pipelines: model extraction/stealing via query APIs, membership inference, model inversion/attribute inference, adversarial examples (evasion: FGSM/PGD/C&W, transfer and black-box), data poisoning and backdoor/trojan insertion (BadNets), and MLOps supply-chain attacks (malicious pickle/model-file deserialization, poisoned hubs). Maps to MITRE ATLAS, NIST AI 100-2 adversarial-ML taxonomy, and OWASP ML Security Top 10; uses ART, Counterfit, fickling, ModelScan. Load when red-teaming a model behind an inference API, auditing model files/weights for RCE, or testing training-data/pipeline integrity.",
@@ -5648,10 +6729,10 @@
       "surface": "Cross-surface rapid triage",
       "severity": "info",
       "difficulty": "intermediate",
-      "version": "1.0.0",
-      "last_verified": "2026-12-25",
+      "version": "1.1.0",
+      "last_verified": "2026-12-31",
       "path": "skills/utility/godmode-fast-checking/SKILL.md",
-      "description": "Rapid triage and quick-win checklist for time-boxed authorized assessments: the fastest high-signal checks across web, API, network, Active Directory, and cloud to find low-hanging fruit early, decide where to go deep, and avoid burning the clock. Each check names the deep godmode skill to load when it hits. Load at the start of an engagement, during a short bug-bounty session, or any time you need a prioritized what-to-check-first pass rather than a full methodology.",
+      "description": "Rapid triage and quick-win checklist for time-boxed authorized assessments: the fastest high-signal checks across web, API, network, Active Directory, and cloud to find low-hanging fruit early, decide where to go deep, and avoid burning the clock. Each check names the deep godmode skill to load when it hits, including 2025-2026 first-pass checks (Next.js CVE-2025-29927 and React2Shell CVE-2025-55182 version checks, Nginx $uri CRLF desync probe, DOM Invader v3 parameter scan, exposed .git and source maps, Host header reset poisoning). Load at the start of an engagement, during a short bug-bounty session, or any time you need a what-to-check-first pass. Do not use for deep exploitation of a confirmed bug (load the named skill) or for scope decisions (use godmode-bb-program-intake).",
       "triggers": [
         "quick check",
         "fast triage",
@@ -5688,10 +6769,10 @@
       "surface": "Findings, reports, and disclosure",
       "severity": "info",
       "difficulty": "intermediate",
-      "version": "1.0.0",
-      "last_verified": "2026-12-25",
+      "version": "1.1.0",
+      "last_verified": "2026-12-31",
       "path": "skills/utility/godmode-reporting/SKILL.md",
-      "description": "Professional pentest, red-team, and bug-bounty reporting: scoring findings with CVSS 4.0 (and 3.1 where required), writing clear reproduction steps and evidence with good hygiene, structuring an executive summary and technical findings, narrating the attack chain, and delivering actionable remediation plus retest and coordinated disclosure. Load when writing up a finding or a full report, choosing a severity score, building a finding template, or preparing a bug-bounty submission or disclosure.",
+      "description": "Professional pentest, red-team, and bug-bounty reporting: scoring findings with complete CVSS 4.0 vectors (and 3.1 where required), writing clear reproduction steps and evidence with good hygiene, structuring an executive summary and technical findings, narrating the attack chain, a bug bounty report layout (title formula, summary, steps, PoC, impact, VRT and CVSS, remediation) gated by godmode-bb-submission-gate, and actionable remediation plus retest and coordinated disclosure. Load when writing up a finding or a full report, building a finding template, or preparing a bug-bounty submission or disclosure. Do not use for picking a VRT node (use godmode-vrt-severity) or deciding whether a bug qualifies (use godmode-bb-submission-gate).",
       "triggers": [
         "write a report",
         "pentest report",
@@ -5701,7 +6782,9 @@
         "severity rating",
         "finding template",
         "remediation writeup",
-        "coordinated disclosure"
+        "coordinated disclosure",
+        "bugcrowd report",
+        "hackerone report"
       ],
       "tags": [
         "reporting",
@@ -5718,6 +6801,42 @@
       "tools": [
         "cvss-calculator",
         "markdown"
+      ]
+    },
+    {
+      "name": "godmode-vrt-severity",
+      "category": "utility",
+      "surface": "Bug bounty severity rating",
+      "severity": "info",
+      "difficulty": "beginner",
+      "version": "1.0.0",
+      "last_verified": "2026-12-31",
+      "path": "skills/utility/godmode-vrt-severity/SKILL.md",
+      "description": "Severity mapping for bug bounty findings: Bugcrowd Vulnerability Rating Taxonomy (VRT 1.19.1, released 2026-07-08) structure of categories, subcategories and variants, P1 to P5 baseline priorities and context-dependent Varies nodes, choosing the right node for a demonstrated finding, the VRT repo's CVSS v3 and CVSS v4 mapping files, Bugcrowd's opt-in CVSS 4.0 calculator (Apr 2026), writing a complete FIRST CVSS 4.0 base vector (AV AC AT PR UI VC VI VA SC SI SA) and its score, and HackerOne platform scoring rules (unpredictable IDs AC:H, self sign-up PR:N, PII at scale Critical). Load when picking the Technical Severity on Bugcrowd, scoring CVSS for HackerOne or Intigriti, or arguing a severity change. Do not use for deciding whether a finding qualifies at all (use godmode-bb-submission-gate) or for writing the report (use godmode-reporting).",
+      "triggers": [
+        "vrt",
+        "which vrt category",
+        "bugcrowd priority",
+        "p1 p2 p3",
+        "cvss 4.0 vector",
+        "what severity is this",
+        "technical severity",
+        "hackerone severity"
+      ],
+      "tags": [
+        "bug-bounty",
+        "vrt",
+        "bugcrowd",
+        "cvss",
+        "severity",
+        "triage"
+      ],
+      "mitre": [],
+      "cwe": [],
+      "owasp": [],
+      "tools": [
+        "Bugcrowd VRT JSON and mappings/",
+        "FIRST CVSS 4.0 calculator"
       ]
     }
   ]

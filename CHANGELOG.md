@@ -2,6 +2,34 @@
 
 All notable changes to `claude-godmode`. Versions follow [SemVer](https://semver.org/); breaking = skill renames, removals, or category restructures.
 
+## [0.3.0] — 2026-12-31
+
+### Added
+- Claude Code plugin packaging (`.claude-plugin/plugin.json`, `marketplace.json`) and
+  `tools/package_skills.py` for claude.ai / Skills API ZIP uploads.
+- 19 new skills (126 total): bug bounty workflow (`godmode-bb-program-intake`,
+  `godmode-bb-submission-gate`, `godmode-vrt-severity`, `godmode-ai-assisted-hunting`),
+  web (`godmode-nextjs-rsc`, `godmode-edge-misconfiguration`, `godmode-xs-leaks`,
+  `godmode-cspt`, `godmode-dom-vulns`, `godmode-info-disclosure`, `godmode-path-traversal`,
+  `godmode-host-header`, `godmode-nosql-injection`, `godmode-orm-leak`,
+  `godmode-crlf-injection`, `godmode-niche-injection`), auth (`godmode-account-takeover`),
+  recon (`godmode-subdomain-takeover`) and AI (`godmode-mcp-security`).
+- 2025-2026 research in existing web skills: HTTP Terminator and CRLF-powered desync,
+  Successful Errors blind SSTI, redirect-loop SSRF, WAF body-inspection limits, Unicode
+  normalization, SOAPwn, WorstFit, CSS injection, DOM Invader v3, Cookie Chaos and more.
+- CI: plugin coverage check, ZIP check, body-reference check, CVE product-match warnings,
+  weekly scheduled freshness and CVE run.
+
+### Fixed
+- Install: skills now install flat into `~/.claude/skills/<skill>/`; README no longer uses
+  the non-existent `--system-file` flag.
+- About 300 accuracy issues from a file-by-file review, including the SSTI fingerprint,
+  smuggling byte counts, cloud metadata endpoints, wrong-product CVEs, the ruby-saml table,
+  MT19937 untemper, release_agent proof, certificate eviction and 15 revoked ATT&CK ids.
+- Docs now say what CI checks: every cited CVE ID exists in cvelistV5 (399 IDs, 2 rejected
+  records cited as behaviour). `last_verified` is set to 2026-12-31 only on skills re-read
+  against their sources in this release.
+
 ## [0.2.0] — 2026-12-28
 
 ### Added — depth tier + CVE provenance
