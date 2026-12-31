@@ -2,14 +2,20 @@
 """Validate every GodMode SKILL.md.
 
 Checks, in order:
-  1. YAML frontmatter parses and matches schema/skill.schema.json
+  1. YAML frontmatter parses and matches schema/skill.schema.json, with
+     `format` keywords enforced (e.g. last_verified must be a real date)
   2. `name` == folder name, and folder sits under its declared `category`
   3. No duplicate skill names
-  4. Mandatory body sections present (Detection / Defender View, Remediation, Key References)
-  5. Size discipline: atomic skills <= MAX_LINES (course-length material belongs in playbooks/)
-  6. Internal links to other skills resolve
-  7. Every http(s) URL in the body is also declared in `sources:` is NOT required,
-     but every `sources:` url must be well-formed (schema covers that)
+  4. Mandatory body sections present (Detection / Defender View, Remediation,
+     Key References); Detection and Remediation need at least
+     MIN_SECTION_WORDS words so an empty heading fails
+  5. Size discipline: SKILL.md <= MAX_LINES lines (long payload lists and
+     bypass ladders go in companion files such as arsenal.md / bypasses.md)
+  6. `prerequisites` and `related` name skills that exist
+  7. Every godmode-* name and relative link in any skill .md file resolves
+
+`sources:` URLs are checked for shape by the schema; the body is not
+cross-checked against `sources:`.
 
 Exit code 0 = clean, 1 = violations.
 """
@@ -19,14 +25,15 @@ import re
 import sys
 from pathlib import Path
 
-from jsonschema import Draft7Validator
+from jsonschema import Draft7Validator, FormatChecker
 
 from common import ROOT, SKILLS, iter_skill_files, load_skill, rel
 
 SCHEMA = json.loads((ROOT / "schema" / "skill.schema.json").read_text())
-VALIDATOR = Draft7Validator(SCHEMA)
+VALIDATOR = Draft7Validator(SCHEMA, format_checker=FormatChecker())
 
-MAX_LINES = 900  # atomic skill ceiling; longer belongs in playbooks/
+MAX_LINES = 500  # Agent Skills guidance: keep SKILL.md under 500 lines; move detail to companion files
+MIN_SECTION_WORDS = 40  # Detection / Remediation must carry real content, not just a heading
 
 # Every skill needs references. Offensive technique skills also need the
 # purple-team sections; process skills (methodology/utility) are exempt from those.
@@ -36,6 +43,23 @@ TECHNIQUE_SECTIONS = [
     r"^##\s+Remediation",
 ]
 SECTION_EXEMPT_CATEGORIES = {"methodology", "utility"}
+
+
+WORD_RE = re.compile(r"[A-Za-z0-9][\w'./-]*")
+NEXT_H2_RE = re.compile(r"^##\s", re.M)
+
+
+def section_words(body: str, start: int) -> int:
+    """Count words from the end of a `## ` heading line to the next `## ` heading.
+
+    Sub-headings (###) and code blocks inside the section count: a Sigma rule
+    or a config example is real detection/remediation content.
+    """
+    line_end = body.find("\n", start)
+    rest = body[line_end + 1:] if line_end != -1 else ""
+    nxt = NEXT_H2_RE.search(rest)
+    section = rest[: nxt.start()] if nxt else rest
+    return len(WORD_RE.findall(section))
 
 
 def check_skill(path: Path, seen_names: dict):
@@ -72,19 +96,25 @@ def check_skill(path: Path, seen_names: dict):
     if category not in SECTION_EXEMPT_CATEGORIES:
         required += TECHNIQUE_SECTIONS
     for pat in required:
-        if not re.search(pat, body, re.M):
+        m = re.search(pat, body, re.M)
+        if not m:
             errs.append(f"{rel(path)}: missing mandatory section matching /{pat}/")
+        elif pat in TECHNIQUE_SECTIONS:
+            words = section_words(body, m.end())
+            if words < MIN_SECTION_WORDS:
+                errs.append(f"{rel(path)}: section '{m.group(0).lstrip('# ').strip()}' has {words} words "
+                            f"(< {MIN_SECTION_WORDS}); write real detection/remediation content")
 
     # 5. size
-    nlines = text.count("\n") + 1
+    nlines = len(text.splitlines())
     if nlines > MAX_LINES:
-        errs.append(f"{rel(path)}: {nlines} lines > {MAX_LINES} cap (split it or move to playbooks/)")
+        errs.append(f"{rel(path)}: {nlines} lines > {MAX_LINES} cap (move payload lists/bypass ladders to arsenal.md/bypasses.md)")
 
     return errs
 
 
 def check_cross_references(all_names: set):
-    """prerequisites must resolve (error); related is a soft hint (warning)."""
+    """prerequisites and related must both name skills that exist (errors)."""
     errs, warns = [], []
     for path in iter_skill_files():
         try:
@@ -96,7 +126,7 @@ def check_cross_references(all_names: set):
                 errs.append(f"{rel(path)}: prerequisites -> unknown skill '{ref}'")
         for ref in fm.get("related", []) or []:
             if ref not in all_names:
-                warns.append(f"{rel(path)}: related -> not-yet-built skill '{ref}'")
+                errs.append(f"{rel(path)}: related -> unknown skill '{ref}'")
     return errs, warns
 
 

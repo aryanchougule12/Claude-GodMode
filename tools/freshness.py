@@ -25,6 +25,17 @@ HARD_FAIL_DAYS = 400
 
 TODAY = date.today()
 
+MEANING = [
+    "**What `last_verified` means.** It is the date the skill was last reviewed against its cited "
+    "sources and current advisories: the whole SKILL.md read, its key claims, commands and CVE references "
+    "checked. Editing a skill without that review does not move the date. A fresh date therefore says the "
+    "content was checked recently, not that every technique still works on every target.",
+    "",
+    "**When it is checked.** `tools/freshness.py --ci` runs weekly on a schedule "
+    "and on demand (`.github/workflows/scheduled.yml`), together with `tools/cve_verify.py --ci`, so skills "
+    "that age past the window and CVE records that change upstream are caught without a commit.",
+]
+
 
 def age_days(iso: str):
     try:
@@ -94,6 +105,8 @@ def markdown(rows):
     out.append("")
     out.append(f"Thresholds (days since `last_verified`): fresh ≤{WARN_DAYS}, aging ≤{STALE_DAYS}, "
                f"stale ≤{HARD_FAIL_DAYS}, expired >{HARD_FAIL_DAYS} (CI fails).")
+    out.append("")
+    out.extend(MEANING)
     out.append("")
     out.append("| Skill | Category | last_verified | Age (days) | Status |")
     out.append("|---|---|---|---:|---|")

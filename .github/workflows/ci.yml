@@ -23,5 +23,9 @@ jobs:
         run: python3 tools/validate.py
       - name: Check generated index is not stale
         run: python3 tools/build_index.py --check
+      - name: Check Claude Code plugin packaging covers every skill
+        run: python3 tools/check_plugin.py
+      - name: Check claude.ai / API upload packaging (allowed keys, name and description limits)
+        run: python3 tools/package_skills.py --check
       - name: Verify cited CVEs exist and flag product mismatches
         run: python3 tools/cve_verify.py --ci

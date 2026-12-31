@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# claude-godmode installer — copies offensive-security skills into a Claude skills directory.
+# Claude-GodMode installer — copies offensive-security skills into a Claude skills directory.
 #
 # Usage:
 #   ./install.sh                                # interactive (asks for target)

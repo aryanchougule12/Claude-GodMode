@@ -1,6 +1,6 @@
 ---
 name: godmode-<surface-or-bug-class>
-description: "<80-900 chars. Dense, specific trigger-matching paragraph. State the attack surface, the concrete techniques covered, the key tools, and exactly when Claude should load this skill. No marketing language. Pack in the terms an operator would actually say.>"
+description: "<80-900 chars (the schema caps at 900; claude.ai and the Skills API cap at 1024). Dense, specific trigger-matching paragraph. State the attack surface, the concrete techniques covered, the key tools, and exactly when Claude should load this skill. No marketing language. Pack in the terms an operator would actually say. End with one routing sentence that names the neighbouring skills it is NOT for, e.g. Do not use for object-level IDOR (use godmode-idor) or login bypass (use godmode-auth-bypass).>"
 version: "1.0.0"
 last_verified: "YYYY-MM-DD"
 category: <one of the 24 enum categories>
@@ -34,6 +34,11 @@ sources:
     date: "YYYY-MM"
     kind: <advisory|cve|research|talk|docs|tool|blog|standard|writeup>
 ---
+
+<!-- Keep SKILL.md at or under 500 lines (CI enforces it). Put long payload lists in arsenal.md and
+     bypass ladders in bypasses.md next to this file, and link them with a relative link such as
+     [arsenal](arsenal.md) so Claude reads them on demand. Detection / Defender View and Remediation
+     need at least 40 words each (methodology and utility skills are exempt). -->
 
 # <Short Skill Title>
 
@@ -125,5 +130,5 @@ sources:
 ## Key References
 
 - MITRE ATT&CK / CWE / OWASP / CAPEC IDs (mirror the frontmatter)
-- Canonical research, advisories, CVEs, conference talks, tool docs — each with a URL
-- All must also appear in the `sources:` frontmatter so CI can verify them
+- Canonical research, advisories, CVEs, conference talks, tool docs, each with a URL and a date
+- Every source cited here or anywhere in the body must also be listed in `sources:` in the frontmatter. CI checks the shape of `sources:` and that cited CVE ids exist; it does not cross-check body links against `sources:`, so reviewers do

@@ -1,0 +1,48 @@
+{
+  "name": "godmode",
+  "displayName": "GodMode offensive-security skills",
+  "version": "0.3.0",
+  "description": "Offensive-security SKILL.md library for authorized penetration testing, bug bounty and red-team work: web, API, auth, Active Directory, cloud, network, wireless, mobile, IoT and more. Each skill carries Detection and Remediation sections and cited sources.",
+  "author": {
+    "name": "Aryan Chougule",
+    "url": "https://github.com/aryanchougule12"
+  },
+  "homepage": "https://github.com/aryanchougule12/Claude-GodMode",
+  "repository": "https://github.com/aryanchougule12/Claude-GodMode",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "pentest",
+    "bug-bounty",
+    "red-team",
+    "appsec",
+    "vapt",
+    "skills"
+  ],
+  "skills": [
+    "./skills/methodology/",
+    "./skills/recon/",
+    "./skills/web/",
+    "./skills/api/",
+    "./skills/auth/",
+    "./skills/active-directory/",
+    "./skills/network/",
+    "./skills/wireless/",
+    "./skills/cloud/",
+    "./skills/mobile/",
+    "./skills/iot/",
+    "./skills/infrastructure/",
+    "./skills/privesc/",
+    "./skills/post-exploitation/",
+    "./skills/container/",
+    "./skills/cicd/",
+    "./skills/supply-chain/",
+    "./skills/crypto/",
+    "./skills/exploit-dev/",
+    "./skills/fuzzing/",
+    "./skills/forensics/",
+    "./skills/social-engineering/",
+    "./skills/ai/",
+    "./skills/utility/"
+  ]
+}

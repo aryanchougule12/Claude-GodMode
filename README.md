@@ -1,16 +1,19 @@
 <div align="center">
 
-# claude-godmode
+# Claude-GodMode
 
-**Red-team & offensive-security skills for Claude — schema-validated, source-cited, continuously-refreshed `SKILL.md` files that turn Claude into a current, context-aware offensive operator.**
+**Offensive-security skills for Claude: schema-validated `SKILL.md` files with dated sources, Detection and Remediation sections, and CI checks, for authorized pentesting, bug bounty and red-team work.**
 
+<!-- BEGIN BADGES -->
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-0.2.0-brightgreen.svg)
-![Skills](https://img.shields.io/badge/skills-107%20%2F%2024%20categories-informational.svg)
-![Depth](https://img.shields.io/badge/arsenals-166%20companion%20files-orange.svg)
-![CVEs](https://img.shields.io/badge/CVEs-223%20verified%20vs%20MITRE-success.svg)
+![Version](https://img.shields.io/badge/version-0.3.0-brightgreen.svg)
+![Skills](https://img.shields.io/badge/skills-126%20%2F%2024%20categories-informational.svg)
+![Companion files](https://img.shields.io/badge/companion%20files-185-orange.svg)
+![Cited CVE IDs](https://img.shields.io/badge/cited%20CVE%20IDs-399%2C%20existence%20checked%20in%20cvelistV5-success.svg)
 
-[Overview](#overview) • [Quickstart](#quickstart) • [What makes it different](#what-makes-it-different) • [Skill Index](#skill-index) • [Authoring](#authoring) • [Contributing](#contributing)
+<!-- END BADGES -->
+
+[Overview](#overview) • [Quickstart](#quickstart) • [What's new in 0.3.0](#whats-new-in-030) • [What each skill carries](#what-each-skill-carries) • [Skill Index](#skill-index) • [Authoring](#authoring) • [Contributing](#contributing)
 
 </div>
 
@@ -18,11 +21,11 @@
 
 ## Overview
 
-`claude-godmode` is a curated library of offensive-security skills for the [Claude Skills system](https://code.claude.com/docs). Each skill is a structured `SKILL.md` that primes Claude with expert, **current** methodology for one attack surface — recon to RCE, Active Directory to cloud identity, wireless to exploit dev.
+Claude-GodMode is a library of offensive-security skills for [Claude Code skills](https://code.claude.com/docs/en/skills) and claude.ai. Each skill is a `SKILL.md` covering one attack surface (for example SQL injection, Kerberoasting, WPA3-SAE or container escape) with its methodology, payloads and commands, detection notes and remediation.
 
-Skills load on demand from conversational triggers, so you only pay context for what you're using. Unlike a static checklist dump, every skill here carries **structured metadata** (MITRE ATT&CK / CWE / OWASP IDs, tools, severity, prerequisites), **dated sources**, a **`last_verified` date**, and mandatory **Detection** and **Remediation** sections — so it's useful to red *and* purple teams, and its currency is auditable.
+Skills load on demand: Claude reads each skill's `description` and loads the full file only when a request matches it, so you only pay context for the skills you use. Every skill also carries structured metadata (MITRE ATT&CK, CWE, OWASP and CAPEC ids, tools, severity, prerequisites), dated `sources:`, a `last_verified` review date and mandatory Detection and Remediation sections, so it is useful to red and purple teams and its age is visible.
 
-**Use cases:** authorized red-team engagements, bug-bounty hunting, CTF prep, security research, and your own pentests.
+**Use cases:** authorized red-team engagements, bug-bounty hunting, CTF preparation, security research and your own pentests.
 
 > **Authorized use only.** These skills describe techniques for systems you own or are explicitly, in-writing authorized to test. See [`SECURITY.md`](SECURITY.md) and the [`godmode-rules-of-engagement`](skills/methodology/godmode-rules-of-engagement/SKILL.md) skill. Misuse may violate computer-misuse law (CFAA, Computer Misuse Act, and equivalents).
 
@@ -30,45 +33,69 @@ Skills load on demand from conversational triggers, so you only pay context for 
 
 ## Quickstart
 
-### Claude Skills system (recommended)
+### 1. Claude Code plugin (recommended)
 
-```bash
-git clone https://github.com/aryanchougule12/claude-godmode ~/.claude/skills/godmode
+The repo is a Claude Code [plugin marketplace](https://code.claude.com/docs/en/plugins/marketplace-reference.md). Inside Claude Code:
+
+```text
+/plugin marketplace add aryanchougule12/Claude-GodMode
+/plugin install godmode@godmode-skills
 ```
 
-Claude auto-loads a matching skill from conversational triggers (e.g. mentioning SQL injection loads `godmode-sqli`).
+All skills load from the plugin's category folders (listed in [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json)). Plugin skills are namespaced under the plugin name, so a skill can also be called directly as `/godmode:godmode-sqli`. To try the plugin for one session without installing it, clone the repo and run `claude --plugin-dir ./Claude-GodMode`.
 
-Install a single category:
-
-```bash
-./install.sh --category web
-```
-
-### Claude Code (single skill)
+### 2. Copy the skills into a skills directory
 
 ```bash
-cat skills/web/godmode-sqli/SKILL.md | claude --system-file -
+git clone https://github.com/aryanchougule12/Claude-GodMode
+cd Claude-GodMode
+./install.sh                              # all skills -> ~/.claude/skills/<skill-name>/SKILL.md
+./install.sh --category web               # one category only
+./install.sh --target ./.claude/skills    # project-level install
+./install.sh --list                       # categories and skill counts
 ```
 
-### Claude.ai (manual)
+The installer copies each skill folder flat into the target, which is the layout Claude Code discovers (`~/.claude/skills/<skill-name>/SKILL.md` or `.claude/skills/<skill-name>/SKILL.md`). Run `/skills` in Claude Code to confirm they are listed.
 
-Paste a `SKILL.md` into a Project's system prompt.
+### 3. One skill for one session
+
+```bash
+claude --append-system-prompt-file skills/web/godmode-sqli/SKILL.md
+```
+
+`--append-system-prompt-file` adds the file to the default system prompt for that session, in interactive and `-p` mode ([CLI reference](https://code.claude.com/docs/en/cli-reference)). Companion files (`arsenal.md`, `bypasses.md`) are not loaded this way; point Claude at them if you need them.
+
+### 4. claude.ai and the Skills API
+
+claude.ai uploads and the Skills API accept only the frontmatter keys `name`, `description`, `license`, `compatibility`, `metadata` and `allowed-tools`, so the GodMode fields have to move under `metadata` first. The packager does that on a copy and leaves the source files untouched:
+
+```bash
+pip install -r requirements-dev.txt
+python3 tools/package_skills.py           # writes dist/claude-ai/<skill-name>.zip
+```
+
+Each ZIP holds one folder named after the skill with `SKILL.md` and its companion files. Upload it in claude.ai under **Plugins > Add > Upload plugin** (or **Customize > Skills > +** on older layouts; code execution must be enabled), as described in [Use skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude), or send it to the Skills API.
 
 ---
 
-## What makes it different
+## What's new in 0.3.0
 
-| | Typical skill dump | **claude-godmode** |
-|---|---|---|
-| Metadata | `name` + `description` only | Schema-validated: MITRE/CWE/OWASP/CAPEC, tools, severity, prerequisites, related |
-| Currency | Undated | `last_verified` date + dated `sources:` + a `Current Techniques & Recent CVEs` section |
-| Defender value | Optional | **Mandatory** Detection and Remediation sections (purple-team ready) |
-| Consistency | 100–15,000 line swings | Hard size cap; one surface per skill; course material lives in `playbooks/` |
-| Index/README | Hand-maintained, drifts | **Generated** from frontmatter; CI fails on drift |
-| Validation | None | JSON-schema + section + size + cross-ref checks in CI, no external token |
-| Sourcing | Inconsistent | Every technique traces to a real, cited source |
-| Depth | Summary bullets | **Exhaustive arsenals** — `Payload/Command Arsenal` + `Bypass Playbook` per skill, 166 companion files (`arsenal.md` / `bypasses.md` / `channels.md`) |
-| CVE accuracy | Cited from memory | **All 223 cited CVEs verified vs MITRE** `cvelistV5`; CI fails on any fabricated CVE ([manifest](docs/CVE-VERIFICATION.md)) |
+Plugin and marketplace packaging, a flat installer, upload ZIPs for claude.ai, stricter validation (500-line cap, non-empty Detection and Remediation sections, `related` links must resolve, real dates) and a weekly freshness and CVE re-check. See [`CHANGELOG.md`](CHANGELOG.md) for the full list, including the skill corrections and new skills in this release.
+
+---
+
+## What each skill carries
+
+| | |
+|---|---|
+| Metadata | Schema-validated frontmatter: MITRE ATT&CK, CWE, OWASP, CAPEC, tools, severity, prerequisites, related skills |
+| Currency | A `last_verified` review date ([what it means](docs/FRESHNESS.md)), dated `sources:` and a `Current Techniques & Recent CVEs` section |
+| Defender value | Mandatory Detection / Defender View and Remediation sections; CI fails if either has fewer than 40 words |
+| Size | `SKILL.md` capped at 500 lines; long payload lists and bypass ladders live in companion `arsenal.md` / `bypasses.md` files in the same folder |
+| Index | README tables, `godmode-skills.json`, `MINDMAP.md` and the plugin's skills list are generated from frontmatter; CI fails on drift |
+| Validation | JSON schema (with date formats), section, size, cross-reference and plugin-packaging checks in CI, no external token |
+| Sourcing | The goal is that every technique traces to a cited source; reviewers check this, CI checks only the shape of `sources:` |
+| CVE ids | CI checks that every cited CVE id exists in MITRE's [`cvelistV5`](https://github.com/CVEProject/cvelistV5) and warns when the record's product does not match the citing text ([manifest](docs/CVE-VERIFICATION.md)); it does not prove the surrounding claim |
 
 ---
 
@@ -77,30 +104,30 @@ Paste a `SKILL.md` into a Project's system prompt.
 <!-- BEGIN SKILL INDEX -->
 | Category | Skills | Focus |
 |---|---:|---|
-| [Methodology & ROE](#methodology) | 2 | Engagement orchestration |
-| [Reconnaissance](#recon) | 3 | External attack surface / web & network assets |
-| [Web Application](#web) | 22 | Web application / API |
-| [API Security](#api) | 3 | REST / JSON API business logic |
-| [Auth & Identity](#auth) | 6 | Web / API authentication flows |
-| [Active Directory](#active-directory) | 9 | On-prem Active Directory (DACLs) |
-| [Network Attacks](#network) | 3 | Dual-stack IPv6 Windows/AD network |
-| [Wireless](#wireless) | 14 | Bluetooth Low Energy (BLE) peripherals and central apps |
-| [Cloud](#cloud) | 4 | Amazon Web Services (AWS) account / IAM |
-| [Mobile](#mobile) | 2 | Android application |
-| [IoT & Embedded](#iot) | 4 | Embedded / IoT firmware |
-| [Infrastructure & Red Team](#infrastructure) | 6 | Windows endpoint — EDR/AV sensor |
-| [Privilege Escalation](#privesc) | 2 | Linux / Unix host (local privilege escalation) |
-| [Post-Exploitation](#post-exploitation) | 4 | Host & cloud credential stores |
-| [Container & Kubernetes](#container) | 2 | Linux container runtime (Docker / containerd / CRI-O) |
-| [CI/CD & Pipeline](#cicd) | 2 | CI/CD pipelines (GitHub Actions, GitLab CI, Jenkins, Azure DevOps) |
-| [Supply Chain](#supply-chain) | 2 | Package registries (npm, PyPI, NuGet, Maven, RubyGems) |
-| [Cryptography](#crypto) | 2 | Application cryptography (tokens, cookies, APIs, custom protocols) |
-| [Exploit Development](#exploit-dev) | 4 | Crash dumps, sanitizer reports, fuzzing corpora |
-| [Fuzzing & Vuln Research](#fuzzing) | 3 | Native/library/parser code under test |
-| [Forensics & C2](#forensics) | 2 | Host logging, EDR, and DFIR recoverability |
-| [Social Engineering](#social-engineering) | 2 | Email / credential phishing simulation |
-| [AI Security](#ai) | 2 | LLM / agentic application |
-| [Utility](#utility) | 2 | Cross-surface rapid triage |
+| [Methodology & ROE](#methodology--roe) | 5 | Rules of engagement and which skill to use at each engagement stage |
+| [Reconnaissance](#reconnaissance) | 4 | Asset and subdomain discovery, OSINT tooling and collection method |
+| [Web Application](#web-application) | 34 | Server-side and client-side web vulnerability classes, plus WAF bypass |
+| [API Security](#api-security) | 3 | REST/JSON API testing, API business-logic abuse and WebSockets |
+| [Auth & Identity](#auth--identity) | 7 | Login and auth bypass, sessions, MFA, JWT, OAuth and SAML |
+| [Active Directory](#active-directory) | 9 | AD enumeration, Kerberos roasting, ACLs, ADCS, delegation, DCSync and persistence |
+| [Network Attacks](#network-attacks) | 3 | Internal network attacks, LLMNR/NBT-NS poisoning and relay, IPv6 |
+| [Wireless](#wireless) | 14 | Wi-Fi (WPA2, WPA3, Enterprise, WPS, rogue AP), Bluetooth, Zigbee/Thread, Z-Wave, LoRaWAN and sub-GHz |
+| [Cloud](#cloud) | 4 | AWS, Azure / Entra ID and GCP identity, misconfiguration and privilege escalation |
+| [Mobile](#mobile) | 2 | Android and iOS application testing |
+| [IoT & Embedded](#iot--embedded) | 4 | Firmware analysis, hardware debug interfaces, IoT protocols and ICS/OT |
+| [Infrastructure & Red Team](#infrastructure--red-team) | 6 | Red-team operations and initial access; endpoint-defense skills kept to accuracy and detection |
+| [Privilege Escalation](#privilege-escalation) | 2 | Linux and Windows local privilege escalation |
+| [Post-Exploitation](#post-exploitation) | 4 | Credential access, lateral movement, persistence and data exfiltration |
+| [Container & Kubernetes](#container--kubernetes) | 2 | Container escape and Kubernetes |
+| [CI/CD & Pipeline](#cicd--pipeline) | 2 | CI/CD pipeline abuse and pipeline secrets |
+| [Supply Chain](#supply-chain) | 2 | Software supply chain and dependency confusion |
+| [Cryptography](#cryptography) | 2 | Application cryptography and TLS weaknesses |
+| [Exploit Development](#exploit-development) | 4 | Memory-corruption exploitation, mitigation bypass, crash triage and TOCTOU |
+| [Fuzzing & Vuln Research](#fuzzing--vuln-research) | 3 | Fuzzing, source-level bug hunting and vulnerability-class reference |
+| [Forensics & C2](#forensics--c2) | 2 | Anti-forensics (detection-first) and C2 frameworks |
+| [Social Engineering](#social-engineering) | 2 | Phishing simulation and social-engineering assessments |
+| [AI Security](#ai-security) | 3 | LLM application security and ML model attacks |
+| [Utility](#utility) | 3 | Rapid triage and report writing |
 
 ### Methodology & ROE
 
@@ -108,8 +135,11 @@ Paste a `SKILL.md` into a Project's system prompt.
 
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
-| [`godmode-engagement-workflow`](skills/methodology/godmode-engagement-workflow/SKILL.md) | info | 2026-12-25 | The orchestration map for the whole GodMode library: given a target type (external web/app, internal network/AD, cloud, wireless, mobile, de… |
-| [`godmode-rules-of-engagement`](skills/methodology/godmode-rules-of-engagement/SKILL.md) | info | 2026-12-25 | Pre-engagement gate and operating discipline for every offensive task: confirm authorization, scope, and rules of engagement before any acti… |
+| [`godmode-ai-assisted-hunting`](skills/methodology/godmode-ai-assisted-hunting/SKILL.md) | info | 2026-12-31 | Using AI agents in authorized web testing and bug bounty without breaking scope or platform rules: Burp AT (/goal, custom skills, per-action… |
+| [`godmode-bb-program-intake`](skills/methodology/godmode-bb-program-intake/SKILL.md) | info | 2026-12-31 | Bug bounty program intake for Bugcrowd, HackerOne and Intigriti: reading a brief (in-scope and out-of-scope targets, target groups, wildcard… |
+| [`godmode-bb-submission-gate`](skills/methodology/godmode-bb-submission-gate/SKILL.md) | info | 2026-12-31 | Pre-submission gate for bug bounty findings on Bugcrowd, HackerOne and Intigriti: checks the finding against the program scope and target li… |
+| [`godmode-engagement-workflow`](skills/methodology/godmode-engagement-workflow/SKILL.md) | info | 2026-12-31 | The orchestration map for the whole GodMode library: given a target type (external web/app and API, bug bounty program, internal network/AD,… |
+| [`godmode-rules-of-engagement`](skills/methodology/godmode-rules-of-engagement/SKILL.md) | info | 2026-12-31 | Pre-engagement gate and operating discipline for every offensive task: confirm authorization, scope, and rules of engagement before any acti… |
 
 ### Reconnaissance
 
@@ -120,6 +150,7 @@ Paste a `SKILL.md` into a Project's system prompt.
 | [`godmode-asset-discovery`](skills/recon/godmode-asset-discovery/SKILL.md) | medium | 2026-12-25 | Attack-surface mapping for authorized bug bounty and pentest: expand a scope into the full set of reachable assets |
 | [`godmode-osint`](skills/recon/godmode-osint/SKILL.md) | medium | 2026-12-25 | Open-source intelligence tooling for authorized recon: enumerate an organization's people, emails, domains, hosts, credentials and exposed d… |
 | [`godmode-osint-methodology`](skills/recon/godmode-osint-methodology/SKILL.md) | info | 2026-12-25 | Structured intelligence-collection methodology for authorized recon: run OSINT as a disciplined process rather than ad-hoc googling |
+| [`godmode-subdomain-takeover`](skills/recon/godmode-subdomain-takeover/SKILL.md) | high | 2026-12-31 | Subdomain takeover for authorized bug bounty and pentest: find DNS records that still point at deprovisioned third-party resources and prove… |
 
 ### Web Application
 
@@ -127,28 +158,40 @@ Paste a `SKILL.md` into a Project's system prompt.
 
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
-| [`godmode-access-control`](skills/web/godmode-access-control/SKILL.md) | high | 2026-12-25 | Broken access control for authorized web and API testing (OWASP A01, the #1 risk): vertical and horizontal privilege escalation, forced brow… |
+| [`godmode-access-control`](skills/web/godmode-access-control/SKILL.md) | high | 2026-12-31 | Broken access control for authorized web and API testing (OWASP A01): vertical and horizontal privilege escalation, forced browsing, missing… |
 | [`godmode-business-logic`](skills/web/godmode-business-logic/SKILL.md) | high | 2026-12-25 | Business logic and workflow abuse for authorized web/API testing: state-machine and multi-step workflow bypass (skip/replay/reorder steps), … |
-| [`godmode-clickjacking`](skills/web/godmode-clickjacking/SKILL.md) | medium | 2026-12-25 | Clickjacking / UI-redress testing for authorized web engagements: iframe framing attacks and overlays, X-Frame-Options and CSP frame-ancesto… |
-| [`godmode-cors`](skills/web/godmode-cors/SKILL.md) | high | 2026-12-25 | CORS misconfiguration testing for authorized web/API engagements: detect and exploit reflected/arbitrary origin reflection, null-origin trus… |
-| [`godmode-csrf`](skills/web/godmode-csrf/SKILL.md) | high | 2026-12-25 | Cross-site request forgery for authorized web/API testing: classic form-based CSRF, JSON and multipart/text-plain content-type tricks, SameS… |
-| [`godmode-deserialization`](skills/web/godmode-deserialization/SKILL.md) | critical | 2026-12-25 | Insecure deserialization / object injection for authorized web and API testing across Java (ysoserial gadget chains, JNDI sinks, Java 17+ re… |
+| [`godmode-clickjacking`](skills/web/godmode-clickjacking/SKILL.md) | medium | 2026-12-31 | Clickjacking / UI-redress testing for authorized web engagements: iframe overlays, X-Frame-Options and CSP frame-ancestors detection and byp… |
+| [`godmode-cors`](skills/web/godmode-cors/SKILL.md) | high | 2026-12-31 | CORS misconfiguration testing for authorized web/API engagements: detect and exploit reflected/arbitrary origin reflection, null-origin trus… |
+| [`godmode-crlf-injection`](skills/web/godmode-crlf-injection/SKILL.md) | medium | 2026-12-31 | CRLF and header injection for authorized web testing: response header injection and HTTP response splitting through redirect targets, cookie… |
+| [`godmode-cspt`](skills/web/godmode-cspt/SKILL.md) | high | 2026-12-31 | Client-side path traversal (CSPT) for authorized web testing: attacker input that the front end concatenates into a fetch(), XMLHttpRequest … |
+| [`godmode-csrf`](skills/web/godmode-csrf/SKILL.md) | high | 2026-12-31 | Cross-site request forgery for authorized web/API testing: classic form-based CSRF, JSON and multipart/text-plain content-type tricks, SameS… |
+| [`godmode-deserialization`](skills/web/godmode-deserialization/SKILL.md) | critical | 2026-12-31 | Insecure deserialization / object injection for authorized web and API testing across Java (ysoserial gadget chains, JNDI sinks, Java 17+ re… |
+| [`godmode-dom-vulns`](skills/web/godmode-dom-vulns/SKILL.md) | high | 2026-12-31 | DOM-based vulnerabilities for authorized web testing: tracing attacker-controlled sources (location, referrer, window.name, postMessage, sto… |
+| [`godmode-edge-misconfiguration`](skills/web/godmode-edge-misconfiguration/SKILL.md) | high | 2026-12-31 | Testing documented CDN, edge, proxy and storage features that trust or reveal too much, per PortSwigger's Pwned as intended (Dec 2026): Akam… |
 | [`godmode-file-upload`](skills/web/godmode-file-upload/SKILL.md) | critical | 2026-12-25 | File upload attacks for authorized web and API testing: bypassing extension allow/deny lists, Content-Type and magic-byte validation, and si… |
 | [`godmode-graphql`](skills/web/godmode-graphql/SKILL.md) | high | 2026-12-25 | GraphQL offensive testing for authorized web/API engagements: introspection enumeration and bypass (field-suggestion leakage / Clairvoyance … |
-| [`godmode-idor`](skills/web/godmode-idor/SKILL.md) | high | 2026-12-25 | IDOR / Broken Object Level Authorization (BOLA) for authorized web and API testing: finding and exploiting object references that the server… |
-| [`godmode-open-redirect`](skills/web/godmode-open-redirect/SKILL.md) | medium | 2026-12-25 | Open redirect testing for authorized web/API engagements: detect redirect sinks (redirect/return/next/url/callback params, Location headers,… |
+| [`godmode-host-header`](skills/web/godmode-host-header/SKILL.md) | high | 2026-12-31 | HTTP Host header attacks for authorized web and bug bounty testing: password reset poisoning (CVE-2025-61132), dangling markup in emails, ro… |
+| [`godmode-idor`](skills/web/godmode-idor/SKILL.md) | high | 2026-12-31 | IDOR / Broken Object Level Authorization (BOLA) for authorized web and API testing: finding and exploiting object references that the server… |
+| [`godmode-info-disclosure`](skills/web/godmode-info-disclosure/SKILL.md) | high | 2026-12-31 | Information disclosure for authorized web and bug bounty testing: exposed .git directories and backup files (git-dumper), JavaScript source … |
+| [`godmode-nextjs-rsc`](skills/web/godmode-nextjs-rsc/SKILL.md) | critical | 2026-12-31 | Next.js and React Server Components (RSC) testing for authorized web work: fingerprint Next.js, App vs Pages Router and patch level (x-power… |
+| [`godmode-niche-injection`](skills/web/godmode-niche-injection/SKILL.md) | medium | 2026-12-31 | Lower-volume injection classes for authorized web testing, each with detection probes, payloads and a safe proof: LDAP filter injection (aut… |
+| [`godmode-nosql-injection`](skills/web/godmode-nosql-injection/SKILL.md) | high | 2026-12-31 | NoSQL injection for authorized web and API testing, MongoDB first: operator injection in JSON bodies, form and query-string arrays ($ne, $gt… |
+| [`godmode-open-redirect`](skills/web/godmode-open-redirect/SKILL.md) | medium | 2026-12-31 | Open redirect testing for authorized web/API engagements: detect redirect sinks (redirect/return/next/url/callback params, Location headers,… |
+| [`godmode-orm-leak`](skills/web/godmode-orm-leak/SKILL.md) | high | 2026-12-31 | ORM Leak (ORM filter injection) for authorized web and API testing: user-controlled filter field names, relations and operators that let an … |
 | [`godmode-parameter-pollution`](skills/web/godmode-parameter-pollution/SKILL.md) | high | 2026-12-25 | HTTP Parameter Pollution (HPP) and parameter/parser-discrepancy abuse for authorized web testing: exploit server-specific handling of duplic… |
-| [`godmode-prototype-pollution`](skills/web/godmode-prototype-pollution/SKILL.md) | critical | 2026-12-25 | JavaScript prototype pollution for authorized web and API testing: client-side (DOM) and server-side (Node.js) pollution via __proto__, cons… |
+| [`godmode-path-traversal`](skills/web/godmode-path-traversal/SKILL.md) | high | 2026-12-31 | Path traversal and local file inclusion (LFI) for authorized web and bug bounty testing: ../ traversal in download, template, language and i… |
+| [`godmode-prototype-pollution`](skills/web/godmode-prototype-pollution/SKILL.md) | critical | 2026-12-31 | JavaScript prototype pollution for authorized web and API testing: client-side (DOM) and server-side (Node.js) pollution via __proto__, cons… |
 | [`godmode-race-condition`](skills/web/godmode-race-condition/SKILL.md) | high | 2026-12-25 | Web race condition / TOCTOU testing for authorized engagements: detect and exploit limit-overrun races (coupon reuse, gift-card/withdrawal d… |
-| [`godmode-rce`](skills/web/godmode-rce/SKILL.md) | critical | 2026-12-25 | Remote code / command execution for authorized web and API testing: detect and exploit OS command injection (in-band, blind, time-based), ar… |
-| [`godmode-request-smuggling`](skills/web/godmode-request-smuggling/SKILL.md) | critical | 2026-12-25 | HTTP request smuggling / desync for authorized web testing: detect and exploit CL.TE, TE.CL, TE.TE, and the modern CL.0 / 0.CL / H2.CL / H2.… |
-| [`godmode-sqli`](skills/web/godmode-sqli/SKILL.md) | critical | 2026-12-25 | SQL injection for authorized web and API testing: detect and exploit error-based, UNION, boolean/time-based blind, out-of-band (OAST), secon… |
-| [`godmode-ssrf`](skills/web/godmode-ssrf/SKILL.md) | critical | 2026-12-25 | Server-side request forgery for authorized web and API testing: detect and exploit full-read, blind, and semi-blind SSRF to reach internal s… |
-| [`godmode-ssti`](skills/web/godmode-ssti/SKILL.md) | critical | 2026-12-25 | Server-side template injection for authorized web testing: detect, fingerprint, and exploit SSTI to RCE across Jinja2, Twig, Freemarker, Vel… |
-| [`godmode-waf-bypass`](skills/web/godmode-waf-bypass/SKILL.md) | high | 2026-12-25 | Web Application Firewall evasion for authorized testing: fingerprint the WAF (wafw00f), then bypass it via encoding/normalization gaps (URL/… |
-| [`godmode-web-cache-poisoning`](skills/web/godmode-web-cache-poisoning/SKILL.md) | high | 2026-12-25 | Web cache poisoning and web cache deception for authorized testing: identify unkeyed inputs (headers, cookies, query params) with Param Mine… |
-| [`godmode-xss`](skills/web/godmode-xss/SKILL.md) | high | 2026-12-25 | Cross-site scripting for authorized web testing: detect and exploit reflected, stored, DOM-based, and mutation (mXSS) XSS across classic and… |
-| [`godmode-xxe`](skills/web/godmode-xxe/SKILL.md) | high | 2026-12-25 | XML external entity injection for authorized web and API testing: detect and exploit classic in-band, error-based, blind, and out-of-band (O… |
+| [`godmode-rce`](skills/web/godmode-rce/SKILL.md) | critical | 2026-12-31 | Remote code / command execution for authorized web and API testing: detect and exploit OS command injection (in-band, blind, time-based), ar… |
+| [`godmode-request-smuggling`](skills/web/godmode-request-smuggling/SKILL.md) | critical | 2026-12-31 | HTTP request smuggling / desync for authorized web testing: detect and exploit CL.TE, TE.CL, TE.TE, and the modern CL.0 / 0.CL / H2.CL / H2.… |
+| [`godmode-sqli`](skills/web/godmode-sqli/SKILL.md) | critical | 2026-12-31 | SQL injection for authorized web and API testing: detect and exploit error-based, UNION, boolean/time-based blind, out-of-band (OAST), secon… |
+| [`godmode-ssrf`](skills/web/godmode-ssrf/SKILL.md) | critical | 2026-12-31 | Server-side request forgery for authorized web and API testing: detect and exploit full-read, blind, and semi-blind SSRF to reach internal s… |
+| [`godmode-ssti`](skills/web/godmode-ssti/SKILL.md) | critical | 2026-12-31 | Server-side template injection for authorized web testing: detect, fingerprint, and exploit SSTI to RCE across Jinja2, Twig, Freemarker, Vel… |
+| [`godmode-waf-bypass`](skills/web/godmode-waf-bypass/SKILL.md) | high | 2026-12-31 | Web Application Firewall and input-filter bypass for authorized testing: fingerprint the WAF, isolate the trigger, then bypass via documente… |
+| [`godmode-web-cache-poisoning`](skills/web/godmode-web-cache-poisoning/SKILL.md) | high | 2026-12-31 | Web cache poisoning and web cache deception for authorized testing: identify unkeyed inputs (headers, cookies, query params) with Param Mine… |
+| [`godmode-xs-leaks`](skills/web/godmode-xs-leaks/SKILL.md) | medium | 2026-12-31 | Cross-site leaks (XS-Leaks) for authorized web testing: infer a victim's cross-origin state from an attacker page via browser side channels |
+| [`godmode-xss`](skills/web/godmode-xss/SKILL.md) | high | 2026-12-31 | Cross-site scripting for authorized web testing: detect and exploit reflected, stored, DOM-based, and mutation (mXSS) XSS across classic and… |
+| [`godmode-xxe`](skills/web/godmode-xxe/SKILL.md) | high | 2026-12-31 | XML external entity injection for authorized web and API testing: detect and exploit classic in-band, error-based, blind, and out-of-band (O… |
 
 ### API Security
 
@@ -166,8 +209,9 @@ Paste a `SKILL.md` into a Project's system prompt.
 
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
-| [`godmode-auth-bypass`](skills/auth/godmode-auth-bypass/SKILL.md) | critical | 2026-12-25 | Broad authentication bypass for authorized web/API testing: logic flaws (skipping steps, forced browsing to post-auth pages, response/status… |
-| [`godmode-jwt`](skills/auth/godmode-jwt/SKILL.md) | critical | 2026-12-25 | JSON Web Token attacks for authorized web/API/mobile testing: forge and tamper with JWTs via alg:none, RS256->HS256 algorithm confusion (pub… |
+| [`godmode-account-takeover`](skills/auth/godmode-account-takeover/SKILL.md) | critical | 2026-12-31 | Chain-first account takeover (ATO) for authorized web and bug bounty testing: reset token flaws (weak PRNG, unbound, reusable, leaked), rese… |
+| [`godmode-auth-bypass`](skills/auth/godmode-auth-bypass/SKILL.md) | critical | 2026-12-31 | Broad authentication bypass for authorized web/API testing: logic flaws (skipping steps, forced browsing to post-auth pages, response/status… |
+| [`godmode-jwt`](skills/auth/godmode-jwt/SKILL.md) | critical | 2026-12-31 | JSON Web Token attacks for authorized web/API/mobile testing: forge and tamper with JWTs via alg:none, RS256->HS256 algorithm confusion (pub… |
 | [`godmode-mfa-bypass`](skills/auth/godmode-mfa-bypass/SKILL.md) | high | 2026-12-25 | Multi-factor / 2FA bypass for authorized web/API testing: OTP brute-force and rate-limit/lockout bypass, response and status manipulation to… |
 | [`godmode-oauth`](skills/auth/godmode-oauth/SKILL.md) | critical | 2026-12-25 | OAuth 2.0 / OpenID Connect attacks for authorized testing: redirect_uri validation bypass (path confusion, parameter pollution, suffix/subdo… |
 | [`godmode-saml`](skills/auth/godmode-saml/SKILL.md) | critical | 2026-12-25 | SAML SSO attacks for authorized testing: XML Signature Wrapping (XSW1-8), signature exclusion/stripping, XML comment and canonicalization in… |
@@ -348,7 +392,7 @@ Paste a `SKILL.md` into a Project's system prompt.
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
 | [`godmode-anti-forensics`](skills/forensics/godmode-anti-forensics/SKILL.md) | high | 2026-12-25 | Detection-validation skill for authorized red teams: exercise a client's logging, EDR, and DFIR capability by safely simulating indicator re… |
-| [`godmode-c2-frameworks`](skills/forensics/godmode-c2-frameworks/SKILL.md) | high | 2026-12-25 | Command-and-control tradecraft for authorized red teams: capabilities, selection, and OPSEC for Cobalt Strike, Sliver, Mythic, and Havoc — l… |
+| [`godmode-c2-frameworks`](skills/forensics/godmode-c2-frameworks/SKILL.md) | high | 2026-12-25 | The command-and-control layer of an authorized red-team operation, written as much for defenders as operators: selecting and hardening C2 fr… |
 
 ### Social Engineering
 
@@ -365,7 +409,8 @@ Paste a `SKILL.md` into a Project's system prompt.
 
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
-| [`godmode-llm-security`](skills/ai/godmode-llm-security/SKILL.md) | high | 2026-12-25 | Authorized red-teaming of LLM and agentic applications: direct and indirect prompt injection, jailbreaking (roleplay, token/encoding smuggli… |
+| [`godmode-llm-security`](skills/ai/godmode-llm-security/SKILL.md) | high | 2026-12-31 | Testing LLM features inside web apps you are authorised to test: chat widgets, AI support and email agents, summarise/search assistants, RAG… |
+| [`godmode-mcp-security`](skills/ai/godmode-mcp-security/SKILL.md) | high | 2026-12-31 | Testing Model Context Protocol (MCP) servers that a web app or organisation exposes, treating them as JSON-RPC APIs: discovery of /mcp and /… |
 | [`godmode-ml-security`](skills/ai/godmode-ml-security/SKILL.md) | high | 2026-12-25 | Authorized adversarial machine-learning testing of classic ML/DL models and their pipelines: model extraction/stealing via query APIs, membe… |
 
 ### Utility
@@ -374,8 +419,9 @@ Paste a `SKILL.md` into a Project's system prompt.
 
 | Skill | Sev | Verified | Description |
 |---|---|---|---|
-| [`godmode-fast-checking`](skills/utility/godmode-fast-checking/SKILL.md) | info | 2026-12-25 | Rapid triage and quick-win checklist for time-boxed authorized assessments: the fastest high-signal checks across web, API, network, Active … |
-| [`godmode-reporting`](skills/utility/godmode-reporting/SKILL.md) | info | 2026-12-25 | Professional pentest, red-team, and bug-bounty reporting: scoring findings with CVSS 4.0 (and 3.1 where required), writing clear reproductio… |
+| [`godmode-fast-checking`](skills/utility/godmode-fast-checking/SKILL.md) | info | 2026-12-31 | Rapid triage and quick-win checklist for time-boxed authorized assessments: the fastest high-signal checks across web, API, network, Active … |
+| [`godmode-reporting`](skills/utility/godmode-reporting/SKILL.md) | info | 2026-12-31 | Professional pentest, red-team, and bug-bounty reporting: scoring findings with complete CVSS 4.0 vectors (and 3.1 where required), writing … |
+| [`godmode-vrt-severity`](skills/utility/godmode-vrt-severity/SKILL.md) | info | 2026-12-31 | Severity mapping for bug bounty findings: Bugcrowd Vulnerability Rating Taxonomy (VRT 1.19.1, released 2026-07-08) structure of categories, … |
 
 <!-- END SKILL INDEX -->
 
@@ -386,9 +432,11 @@ Paste a `SKILL.md` into a Project's system prompt.
 Skills follow [`templates/SKILL.template.md`](templates/SKILL.template.md) and must pass:
 
 ```bash
-pip install pyyaml jsonschema
-python3 tools/validate.py        # schema + sections + size + cross-refs
-python3 tools/build_index.py     # regenerate manifest, README index, MINDMAP
+pip install -r requirements-dev.txt
+python3 tools/validate.py              # schema + sections + size + cross-refs
+python3 tools/build_index.py           # regenerate manifest, README badges/index, MINDMAP, plugin skills list
+python3 tools/check_plugin.py          # plugin.json / marketplace.json cover every skill
+python3 tools/package_skills.py --check  # upload ZIPs would pass the claude.ai / API frontmatter limits
 ```
 
 The frontmatter contract is [`schema/skill.schema.json`](schema/skill.schema.json). The quality bar is [`docs/QUALITY-BAR.md`](docs/QUALITY-BAR.md).
@@ -397,7 +445,7 @@ The frontmatter contract is [`schema/skill.schema.json`](schema/skill.schema.jso
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md). One skill, one surface; cite real sources; keep Detection and Remediation; let the index be generated.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). One skill, one surface; cite real sources; keep Detection and Remediation; let the index be generated. Planned work is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## License
 
